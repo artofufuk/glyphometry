@@ -1,0 +1,118 @@
+glyphometry 0.8.0
+0.8.0
+Apple clang version 17.0.0 (clang-1700.6.3.2)
+Target: arm64-apple-darwin25.5.0
+cmake version 4.4.0
+
+baseline source
+3ca1e1bcba185a966670a62668ff78acbd33e3277c1dd2b3962029b9ded9abfe
+
+source font and role manifest, sha256
+3fdf69cabf06049ea70a00b5919340e2ce1e6d02b0cc3c4b44fb6801bd1e0d22  fixtures/historical/DejaVuSans-2.35.ttf
+18ffa62e2bde3822883a8c08d0f1df044ccbee90c775f603f77525472c8d97b9  fixtures/components/dejavu-odiaeresis.json
+
+release with freetype
+ 1/32 Test #17: natural_envelope .................   Passed    0.74 sec
+ 2/32 Test #31: controlled_real_font_geometry ....   Passed    1.91 sec
+ 3/32 Test #25: clearance_location_cli ...........   Passed    3.03 sec
+ 4/32 Test #24: turkish_profile ..................   Passed    0.92 sec
+ 5/32 Test #11: independent_verifier .............   Passed    0.57 sec
+ 6/32 Test #16: filled-measure-replay ............   Passed    0.44 sec
+ 7/32 Test #13: polygon_fill_replay ..............   Passed    0.78 sec
+ 8/32 Test #28: natural_vertical_section .........   Passed    0.83 sec
+ 9/32 Test #29: contour_motion_cli ...............   Passed    0.76 sec
+10/32 Test #14: clearance ........................   Passed    0.52 sec
+11/32 Test #15: clearance_location ...............   Passed    0.43 sec
+12/32 Test #12: chord_envelope_replay ............   Passed    0.48 sec
+13/32 Test #18: contour_motion_replay ............   Passed    0.60 sec
+14/32 Test #30: measure_cli ......................   Passed    0.77 sec
+15/32 Test  #4: representation ...................   Passed    0.62 sec
+16/32 Test #19: contour_weight_intervals .........   Passed    0.54 sec
+17/32 Test #23: component_cli ....................   Passed    0.15 sec
+18/32 Test #21: cmap .............................   Passed    0.02 sec
+19/32 Test  #5: filled-measures ..................   Passed    0.01 sec
+20/32 Test  #1: font .............................   Passed    0.02 sec
+21/32 Test  #8: optimal_contour_motion ...........   Passed    0.02 sec
+22/32 Test #20: native_audit .....................   Passed    0.02 sec
+23/32 Test  #6: natural_moments ..................   Passed    0.03 sec
+24/32 Test  #9: components .......................   Passed    0.01 sec
+25/32 Test  #2: geometry .........................   Passed    0.01 sec
+26/32 Test #22: cli ..............................   Passed    0.13 sec
+27/32 Test  #7: natural_location_reference .......   Passed    0.02 sec
+28/32 Test #27: component_evidence_replay ........   Passed    0.80 sec
+29/32 Test #10: reader_coordinates ...............   Passed    0.01 sec
+30/32 Test  #3: cff ..............................   Passed    0.00 sec
+31/32 Test #32: reader_differential ..............   Passed    0.02 sec
+32/32 Test #26: verifier_serialized_cli ..........   Passed    0.03 sec
+100% tests passed out of 32
+Total Test time (real) =   7.63 sec
+
+address and undefined behavior sanitizers, leak detection disabled
+Homebrew clang version 22.1.8
+100% tests passed out of 31
+Total Test time (real) =  16.53 sec
+
+restricted native tool path, no python or shell on path
+100% tests passed out of 31
+Total Test time (real) =  12.24 sec
+Square area lies in [4, 4]
+
+font-specific monotonicity and rational bisection reference
+exact_x=713 visits=382,406 coarse_x=[373714909/524288,713] fine_x=[6124571813077/8589934592,713]
+exact_x=901 visits=382,406 coarse_x=[901,1889924681/2097152] fine_x=[901,120931052809/134217728]
+exact_x=777 visits=374,406 coarse_x=[407130541/524288,777] fine_x=[26071536181/33554432,777]
+exact_x=713 visits=382,406 coarse_x=[373714909/524288,713] fine_x=[6124571813077/8589934592,713]
+
+standalone replay and paired comparison
+baseline-left_dot verified clearance-location-v1
+baseline-right_dot verified clearance-location-v1
+left_x_plus_64-left_dot verified clearance-location-v1
+left_x_plus_64-right_dot verified clearance-location-v1
+left_y_plus_16-left_dot verified clearance-location-v1
+left_y_plus_16-right_dot verified clearance-location-v1
+unchanged-left_dot verified clearance-location-v1
+unchanged-right_dot verified clearance-location-v1
+left_x_plus_64 left_dot {"status":"verified","before":["326395398781/2147483648","5222343372477/34359738368"],"after":["1266900410245/8589934592","5067606947685/34359738368"],"delta":["-154741731497/34359738368","-154719432811/34359738368"],"direction":"decreased","basis":"intervals","comparison_upm":2048,"frame":"glyph-origin-x-right-y-up"}
+left_x_plus_64 right_dot {"status":"verified","before":["1305862414333/8589934592","5223466704885/34359738368"],"after":["1305862414333/8589934592","5223466704885/34359738368"],"delta":["0","0"],"direction":"unchanged","basis":"identical-effective-outlines","comparison_upm":2048,"frame":"glyph-origin-x-right-y-up"}
+left_y_plus_16 left_dot {"status":"verified","before":["326395398781/2147483648","5222343372477/34359738368"],"after":["360755137149/2147483648","5772099186365/34359738368"],"delta":["549738821907/34359738368","549772805869/34359738368"],"direction":"increased","basis":"intervals","comparison_upm":2048,"frame":"glyph-origin-x-right-y-up"}
+left_y_plus_16 right_dot {"status":"verified","before":["1305862414333/8589934592","5223466704885/34359738368"],"after":["1305862414333/8589934592","5223466704885/34359738368"],"delta":["0","0"],"direction":"unchanged","basis":"identical-effective-outlines","comparison_upm":2048,"frame":"glyph-origin-x-right-y-up"}
+unchanged left_dot {"status":"verified","before":["326395398781/2147483648","5222343372477/34359738368"],"after":["326395398781/2147483648","5222343372477/34359738368"],"delta":["0","0"],"direction":"unchanged","basis":"identical-effective-outlines","comparison_upm":2048,"frame":"glyph-origin-x-right-y-up"}
+unchanged right_dot {"status":"verified","before":["1305862414333/8589934592","5223466704885/34359738368"],"after":["1305862414333/8589934592","5223466704885/34359738368"],"delta":["0","0"],"direction":"unchanged","basis":"identical-effective-outlines","comparison_upm":2048,"frame":"glyph-origin-x-right-y-up"}
+
+repeat generation and stored evidence
+17 of 17 files identical across runs and extracted evidence archive
+
+scalar wire compatibility
+20 scalar certificates and 4 input packets identical to originals
+  20 verified clearance-v1
+constant-run verified representation-v1
+odiaeresis verified filled-measure-v1
+-- All 646 verifier verdicts matched
+
+scan benchmark on static font fixtures
+bangers {"paired_denominator":583,"new_summary":{"equal":7,"different":576,"inconclusive":0,"unpaired_left":3,"unpaired_right":10,"added_mappings":1,"removed_mappings":2},"verification":{"verified":583},"comparison_ms":258.550714,"proof_and_verification_ms":301.6424559999998,"peak_bytes":8421376}
+historical {"paired_denominator":6241,"new_summary":{"equal":6203,"different":37,"inconclusive":1,"unpaired_left":0,"unpaired_right":12,"added_mappings":12,"removed_mappings":0},"verification":{"verified":6240,"inconclusive":1},"comparison_ms":38.15644999999996,"proof_and_verification_ms":2067.5605440000054,"peak_bytes":31604736}
+holdout {"paired_denominator":7,"new_summary":{"equal":4,"different":3,"inconclusive":0,"unpaired_left":0,"unpaired_right":0,"added_mappings":0,"removed_mappings":0},"verification":{"verified":7},"comparison_ms":0.9861660000000001,"proof_and_verification_ms":5.836502,"peak_bytes":3457024}
+atkinson-self {"paired_denominator":369,"new_summary":{"equal":369,"different":0,"inconclusive":0,"unpaired_left":0,"unpaired_right":0,"added_mappings":0,"removed_mappings":0},"verification":{"verified":369},"comparison_ms":2.170667000000001,"proof_and_verification_ms":126.773296,"peak_bytes":6062080}
+
+package consumer checks
+-- parent-configure passed
+-- parent-build passed
+-- parent-inventory passed
+-- parent-run passed
+-- full-consumer-configure passed
+-- full-consumer-build passed
+-- full-consumer-run passed
+-- full-unknown-consumer-configure passed
+-- core-configure passed
+-- core-build passed
+-- core-install passed
+-- core-consumer-configure passed
+-- core-consumer-build passed
+-- core-consumer-run passed
+-- core-verifier-consumer-configure passed
+-- core-motion_weights-consumer-configure passed
+-- core-unknown_component-consumer-configure passed
+
+installed verifier-only c++ client
+clearance-location-v1 upper_x=713 upm=2048

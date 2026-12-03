@@ -87,6 +87,26 @@ VerticalGapResult local_vertical_clearance(const Outline &body,
                                            const Outline &mark,
                                            const GapLimits &limits = {});
 
+struct ClearanceLocationCertificate {
+  VerticalGapCertificate clearance;
+  std::vector<GapInterval> possible_x;
+};
+struct ClearanceLocationResult {
+  VerticalGapResult clearance;
+  // Sorted disjoint closed intervals in horizontal font units. For polygons
+  // this is the exact minimizer set. Curved envelopes may admit other x.
+  std::vector<GapInterval> possible_x;
+  GapStatus location_status = GapStatus::invalid_input;
+  // Present when a width was requested and a complete cover is available.
+  std::optional<bool> x_tolerance_met;
+};
+
+// A location target bounds the width of each connected output interval.
+// An exact flat polygon minimum can have positive width.
+ClearanceLocationResult local_vertical_clearance_location(
+    const Outline &body, const Outline &mark, const GapLimits &limits = {},
+    std::optional<Rational> x_tolerance = std::nullopt);
+
 enum class ConvexRelation {
   unknown,
   disjoint,

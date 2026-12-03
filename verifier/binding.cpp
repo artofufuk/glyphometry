@@ -1,5 +1,6 @@
 #include "internal.hpp"
 #include "polygon_wire.hpp"
+#include <glyphometry/gap_verifier.hpp>
 #include <glyphometry/representation.hpp>
 #include "measure_wire.hpp"
 #include "gap_wire.hpp"
@@ -158,7 +159,9 @@ std::string encode_difference(const Inputs& in, const Point& p, const std::array
     return wrap_evidence(in,"winding-difference-v1",json::serialize(json::object{
                           {"point",internal::point_value(p)},{"winding",json::array{wind[0],wind[1]}}}));
 }
-Verdict verify_serialized(std::string_view input_text, std::string_view evidence_text, const VerifyLimits& limits) {
+namespace {
+Verdict replay(std::string_view input_text, std::string_view evidence_text, const VerifyLimits& limits,
+               std::optional<VerifiedClearance>* measurement) {
     try {
         using namespace internal;
         Budget budget{limits};
@@ -179,12 +182,17 @@ Verdict verify_serialized(std::string_view input_text, std::string_view evidence
         need(e.at("binding") == binding(in,effective), "evidence binding mismatch");
         auto family = string(e.at("family"));
         const auto& p = e.at("proof");
+        std::optional<GapInterval> signed_bounds;
+        std::vector<GapInterval> possible_x;
         budget.poll();
         if (family == "representation-v1") replay_representation(effective,p,budget);
         else if (family == "polygon-fill-v1") replay_polygon(effective,p,budget);
         else if (family == "winding-difference-v1") replay_difference(effective,p,budget);
         else if (family == "filled-measure-v1") check_measure(effective[0],effective[1],p,budget);
         else if (family == "clearance-v1") check_gap(effective[0],effective[1],p,budget);
+        else if (family == "clearance-location-v1")
+            signed_bounds = check_clearance_location(effective[0],effective[1],p,budget,
+                                                     measurement ? &possible_x : nullptr);
         else if (family == "contour-motion-v1" || family == "contour-motion-sensitivity-v1") {
             const std::array<Rational, 6> identity{1, 0, 0, 1, 0, 0};
             need(in.left.raw.units_per_em == in.comparison_upm &&
@@ -198,9 +206,26 @@ Verdict verify_serialized(std::string_view input_text, std::string_view evidence
         }
         else throw std::invalid_argument("unsupported evidence family");
         budget.poll();
-        return {true,family};
+        if (measurement) {
+            need(signed_bounds.has_value(), "expected clearance-location-v1");
+            measurement->emplace(VerifiedClearance{std::move(effective[0]), std::move(effective[1]),
+                                                   std::move(*signed_bounds), std::move(possible_x)});
+        }
+        return {true,std::move(family)};
     } catch (const std::exception& error) {
         return {false,error.what()};
     }
+}
+} // namespace
+
+Verdict verify_serialized(std::string_view inputs, std::string_view evidence, const VerifyLimits& limits) {
+    return replay(inputs, evidence, limits, nullptr);
+}
+
+ClearanceReplay verify_clearance_location(std::string_view inputs, std::string_view evidence,
+                                         const VerifyLimits& limits) {
+    ClearanceReplay result;
+    result.reason = replay(inputs, evidence, limits, &result.measurement).reason;
+    return result;
 }
 }

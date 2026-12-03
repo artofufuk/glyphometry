@@ -439,8 +439,50 @@ struct EnvelopeCell {
   std::size_t child{};
 };
 
+struct ProjectedLeaf {
+  std::size_t cell;
+  GapInterval x;
+  Rational lower;
+};
+
+// A minimizer in a leaf has gap at least its lower bound and at most the
+// global upper bound. The complementary open gaps can therefore be excluded.
+std::vector<std::size_t> locate_leaves(
+    const std::vector<EnvelopeCell> &cells, const std::vector<ProjectedLeaf> &projections,
+    const Rational &upper, const std::optional<Rational> &target, unsigned depth,
+    ClearanceLocationResult &result) {
+  std::vector<const ProjectedLeaf *> candidates;
+  for (const auto &p : projections)
+    if (cells[p.cell].split == '.' && p.lower <= upper)
+      candidates.push_back(&p);
+  std::sort(candidates.begin(), candidates.end(), [](const auto *a, const auto *b) {
+    return a->x.lower != b->x.lower ? a->x.lower < b->x.lower : a->cell < b->cell;
+  });
+  result.possible_x.clear();
+  if (target) result.x_tolerance_met = true;
+  std::vector<std::size_t> refine;
+  for (std::size_t i = 0; i < candidates.size();) {
+    const auto begin = i;
+    GapInterval range = candidates[i++]->x;
+    while (i < candidates.size() && candidates[i]->x.lower <= range.upper) {
+      range.upper = std::max(range.upper, candidates[i]->x.upper);
+      ++i;
+    }
+    if (target && range.upper - range.lower > *target) {
+      result.x_tolerance_met = false;
+      for (auto j = begin; j < i; ++j) {
+        const auto id = candidates[j]->cell;
+        if (cells[id].depth < depth) refine.push_back(id);
+      }
+    }
+    result.possible_x.push_back(std::move(range));
+  }
+  return refine;
+}
+
 VerticalGapResult curve_clearance(const Outline &body, const Outline &mark,
-                                  Work &work) {
+                                  Work &work, ClearanceLocationResult *location,
+                                  const std::optional<Rational> &x_tolerance) {
   const auto a = chord_exterior(body, work), b = chord_exterior(mark, work);
   CurveEnvelopeCertificate proof{a.index, b.index, intersection(a.x, b.x), {}, {}};
   if (proof.common_x.lower > proof.common_x.upper)
@@ -449,6 +491,7 @@ VerticalGapResult curve_clearance(const Outline &body, const Outline &mark,
   if (bases.size() > (work.cap() - work.visited) / marks.size())
     throw Stop{GapStatus::node_limit};
   std::vector<EnvelopeCell> cells;
+  std::vector<ProjectedLeaf> projections;
   std::priority_queue<Entry, std::vector<Entry>, Earlier> active;
   std::optional<Rational> upper;
   auto add = [&](EnvelopeCell cell) {
@@ -460,7 +503,9 @@ VerticalGapResult curve_clearance(const Outline &body, const Outline &mark,
       const Rational leaf_upper = dot.upper - base.lower;
       if (!upper || leaf_upper < *upper)
         upper = leaf_upper;
-      active.push({dot.lower - base.upper, cells.size()});
+      const Rational lower = dot.lower - base.upper;
+      active.push({lower, cells.size()});
+      if (location) projections.push_back({cells.size(), x, lower});
       cell.split_body = base.upper - base.lower >= dot.upper - dot.lower;
     }
     cells.push_back(std::move(cell));
@@ -471,6 +516,19 @@ VerticalGapResult curve_clearance(const Outline &body, const Outline &mark,
       add({base, dot});
     }
   const auto roots = cells.size();
+  auto split_cell = [&](std::size_t id) {
+    auto &parent = cells[id];
+    const bool split_body = parent.split_body;
+    parent.split = split_body ? 'a' : 'b';
+    parent.child = cells.size();
+    EnvelopeCell child{parent.body, parent.mark, parent.depth + 1};
+    auto &arc = split_body ? child.body : child.mark;
+    auto halves = bisect(arc);
+    arc = std::move(halves[0]);
+    add(child);
+    arc = std::move(halves[1]);
+    add(std::move(child));
+  };
   VerticalGapResult result;
   for (;;) {
     const auto first = active.top();
@@ -491,22 +549,45 @@ VerticalGapResult curve_clearance(const Outline &body, const Outline &mark,
       result.status = GapStatus::node_limit;
       break;
     }
-    auto &parent = cells[first.cell];
-    if (parent.depth >= std::min(work.limits.max_depth, hard_depth)) {
+    if (cells[first.cell].depth >= std::min(work.limits.max_depth, hard_depth)) {
       result.status = GapStatus::depth_limit;
       break;
     }
     active.pop();
-    const bool split_body = parent.split_body;
-    parent.split = split_body ? 'a' : 'b';
-    parent.child = cells.size();
-    EnvelopeCell child{parent.body, parent.mark, parent.depth + 1};
-    auto &arc = split_body ? child.body : child.mark;
-    auto halves = bisect(arc);
-    arc = std::move(halves[0]);
-    add(child);
-    arc = std::move(halves[1]);
-    add(std::move(child));
+    split_cell(first.cell);
+  }
+  if (location) {
+    const unsigned depth = std::min(work.limits.max_depth, hard_depth);
+    // Each pass refines all remaining candidates in overly wide components.
+    // Child projections are nested and upper bounds only decrease, so a
+    // component that meets the target cannot join an overly wide one later.
+    for (;;) {
+      auto refine = locate_leaves(cells, projections, *upper, x_tolerance, depth, *location);
+      if (work.limits.cancel.stop_requested()) {
+        location->location_status = GapStatus::cancelled;
+        break;
+      }
+      if (!x_tolerance || *location->x_tolerance_met) {
+        location->location_status = GapStatus::bounded;
+        break;
+      }
+      if (refine.empty() || work.cap() - work.visited < 2) {
+        location->location_status = refine.empty() ? GapStatus::depth_limit : GapStatus::node_limit;
+        break;
+      }
+      for (const auto id : refine) {
+        if (work.limits.cancel.stop_requested() || work.cap() - work.visited < 2) break;
+        split_cell(id);
+      }
+    }
+    // The location pass may split a leaf other than the scalar queue's head.
+    while (cells[active.top().cell].split != '.') active.pop();
+    proof.signed_bounds = {active.top().lower, *upper};
+    if (result.status != GapStatus::cancelled) {
+      if (proof.signed_bounds.lower == *upper) result.status = GapStatus::exact;
+      else if (*upper - proof.signed_bounds.lower <= work.limits.vertical_tolerance)
+        result.status = GapStatus::bounded;
+    }
   }
   proof.partitions.resize(roots);
   for (std::size_t i = 0; i < roots; ++i)
@@ -622,13 +703,18 @@ RawDistanceResult raw_trace_distance_squared(const Outline &a, const Outline &b,
   return result;
 }
 
-VerticalGapResult local_vertical_clearance(const Outline &body,
-                                           const Outline &mark,
-                                           const GapLimits &limits) {
+namespace {
+VerticalGapResult vertical_clearance(const Outline &body, const Outline &mark,
+                                    const GapLimits &limits, ClearanceLocationResult *location,
+                                    const std::optional<Rational> &x_tolerance) {
   Work work{limits};
   VerticalGapResult result;
   try {
     validate_pair(body, mark, work, limits.vertical_tolerance);
+    if (x_tolerance) {
+      if (*x_tolerance < 0) throw Stop{GapStatus::invalid_input};
+      if (width(*x_tolerance) > std::min(limits.max_input_bits, 512u)) throw Stop{GapStatus::bit_limit};
+    }
     auto body_x = horizontal_extent(body), mark_x = horizontal_extent(mark);
     if (body_x[1] < mark_x[0] || mark_x[1] < body_x[0])
       throw Stop{GapStatus::no_common_x};
@@ -639,7 +725,7 @@ VerticalGapResult local_vertical_clearance(const Outline &body,
     } catch (Stop e) {
       if (e.status != GapStatus::unsupported_envelope)
         throw;
-      result = curve_clearance(body, mark, work);
+      result = curve_clearance(body, mark, work, location, x_tolerance);
       result.visited = work.visited;
       return result;
     }
@@ -660,11 +746,24 @@ VerticalGapResult local_vertical_clearance(const Outline &body,
           }
         std::sort(xs.begin(), xs.end());
         xs.erase(std::unique(xs.begin(), xs.end()), xs.end());
-        for (const auto &x : xs) {
+        bool previous_minimum = false;
+        for (std::size_t i = 0; i < xs.size(); ++i) {
+          const auto &x = xs[i];
           Rational d =
               envelope_y(b, x, false, work) - envelope_y(a, x, true, work);
-          if (!minimum || d < *minimum)
+          if (!minimum || d < *minimum) {
             minimum = d;
+            if (location) location->possible_x.clear();
+            previous_minimum = false;
+          }
+          if (location && d == *minimum) {
+            // The gap is affine between consecutive vertex x coordinates.
+            if (previous_minimum) location->possible_x.back().upper = x;
+            else location->possible_x.push_back({x, x});
+            previous_minimum = true;
+          } else {
+            previous_minimum = false;
+          }
         }
       }
     if (!minimum)
@@ -672,10 +771,40 @@ VerticalGapResult local_vertical_clearance(const Outline &body,
     result.status = GapStatus::exact;
     result.bounds = GapInterval{*minimum, *minimum};
     result.certificate = VerticalGapCertificate{*minimum, {}};
+    if (location) {
+      auto &ranges = location->possible_x;
+      // Distinct exterior pairs have disjoint x domains.
+      std::sort(ranges.begin(), ranges.end(),
+                [](const GapInterval &a, const GapInterval &b) { return a.lower < b.lower; });
+      location->location_status = GapStatus::exact;
+      if (x_tolerance)
+        location->x_tolerance_met = std::all_of(ranges.begin(), ranges.end(), [&](const auto &r) {
+          return r.upper - r.lower <= *x_tolerance;
+        });
+    }
   } catch (Stop e) {
     result.status = e.status;
+    if (location) {
+      location->location_status = e.status;
+      location->possible_x.clear();
+      location->x_tolerance_met.reset();
+    }
   }
   result.visited = work.visited;
+  return result;
+}
+} // namespace
+
+VerticalGapResult local_vertical_clearance(const Outline &body, const Outline &mark,
+                                           const GapLimits &limits) {
+  return vertical_clearance(body, mark, limits, nullptr, std::nullopt);
+}
+
+ClearanceLocationResult local_vertical_clearance_location(
+    const Outline &body, const Outline &mark, const GapLimits &limits,
+    std::optional<Rational> x_tolerance) {
+  ClearanceLocationResult result;
+  result.clearance = vertical_clearance(body, mark, limits, &result, x_tolerance);
   return result;
 }
 

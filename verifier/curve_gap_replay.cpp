@@ -104,9 +104,28 @@ Range section_y(const Segment &s, const Range &common, bool body) {
   return ordered(at(common[0]), at(common[1]));
 }
 
+struct CurveMinimum {
+  const Rational &claimed_upper;
+  gap_detail::LocationCover *locations;
+  std::optional<Range> bounds;
+
+  void include(const Range &x, const Range &local, Budget &budget) {
+    if (!bounds) {
+      bounds = local;
+    } else {
+      (*bounds)[0] = std::min((*bounds)[0], local[0]);
+      (*bounds)[1] = std::min((*bounds)[1], local[1]);
+    }
+    // A strict lower bound above the global upper excludes this leaf.
+    // Equality can still contain a minimizer, even on a shared endpoint.
+    if (locations && local[0] <= claimed_upper)
+      locations->include(x, budget);
+  }
+};
+
 void check_tree(const Segment &a, const Segment &b, Range t, Range u,
                 std::string_view tree, std::size_t &pos, unsigned depth,
-                std::optional<Range> &minimum, Budget &budget) {
+                CurveMinimum &minimum, Budget &budget) {
   budget.visit();
   need(depth <= 60 && pos < tree.size(),
        "incomplete or excessive chord partition");
@@ -135,12 +154,7 @@ void check_tree(const Segment &a, const Segment &b, Range t, Range u,
   // values exist. Their difference is <= this upper bound. Covering every
   // such section by every segment pair supplies the global lower bound.
   const Range local{mark[0] - body[1], mark[1] - body[0]};
-  if (!minimum) {
-    minimum = local;
-  } else {
-    (*minimum)[0] = std::min((*minimum)[0], local[0]);
-    (*minimum)[1] = std::min((*minimum)[1], local[1]);
-  }
+  minimum.include(x, local, budget);
 }
 Range read_range(const json::value &v, Budget &budget) {
   const auto &pair = internal::array(v, 2);
@@ -149,8 +163,9 @@ Range read_range(const json::value &v, Budget &budget) {
 }
 } // namespace
 
-void replay_curve_gap(const Outline &body, const Outline &mark,
-                      const json::value &proof, Budget &budget) {
+GapInterval replay_curve_gap(const Outline &body, const Outline &mark,
+                      const json::value &proof, Budget &budget,
+                      gap_detail::LocationCover *locations) {
   const auto &obj =
       internal::object(proof, {"method", "body_exterior", "mark_exterior",
                                "common_x", "signed_bounds", "partition"});
@@ -172,7 +187,7 @@ void replay_curve_gap(const Outline &body, const Outline &mark,
   const Range claimed = read_range(obj.at("signed_bounds"), budget);
   need(claimed[0] <= claimed[1], "reversed signed gap bounds");
   std::size_t root = 0, tokens = 0;
-  std::optional<Range> minimum;
+  CurveMinimum minimum{claimed[1], locations, {}};
   for (const Segment &s : a)
     for (const Segment &q : b) {
       const auto &tree = partition[root++].as_string();
@@ -183,7 +198,8 @@ void replay_curve_gap(const Outline &body, const Outline &mark,
                  minimum, budget);
       need(pos == tree.size(), "extra chord partition nodes");
     }
-  need(minimum && *minimum == claimed, "chord envelope bounds mismatch");
+  need(minimum.bounds && *minimum.bounds == claimed, "chord envelope bounds mismatch");
+  return {claimed[0], claimed[1]};
 }
 
 json::value curve_gap_payload(const CurveEnvelopeCertificate &c) {

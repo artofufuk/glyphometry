@@ -12,4 +12,25 @@ std::string encode_raw_distance(const Inputs &inputs,
 // encodes its closed common x interval, signed bounds and complete pair trees.
 std::string encode_vertical_gap(const Inputs &inputs,
                                 const VerticalGapCertificate &certificate);
+// Replays the scalar and the complete x-location union against the bound
+// snapshots. Curved locations enclose every minimizer of the signed gap.
+std::string encode_clearance_location(const Inputs &inputs,
+                                      const ClearanceLocationCertificate &certificate);
+
+struct VerifiedClearance {
+  Outline body, mark; // Effective coordinates in the verified comparison frame.
+  GapInterval signed_bounds;
+  std::vector<GapInterval> possible_x; // Closed intervals in the same units.
+};
+
+struct ClearanceReplay {
+  std::optional<VerifiedClearance> measurement;
+  std::string reason;
+};
+
+// The measurement is present only after the input binding, signed bounds and
+// complete minimizer cover of a clearance-location-v1 packet pass replay.
+ClearanceReplay verify_clearance_location(std::string_view inputs_json,
+                                         std::string_view evidence_json,
+                                         const VerifyLimits &limits = {});
 } // namespace glyphometry::verification

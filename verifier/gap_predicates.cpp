@@ -1,5 +1,6 @@
 #include "gap_predicates.hpp"
 #include <algorithm>
+#include <iterator>
 
 namespace glyphometry::verification::gap_detail {
 using internal::Budget;
@@ -85,5 +86,47 @@ std::vector<Point> hull(std::vector<Point> pts, Budget &budget) {
        top = chain(pts.rbegin(), pts.rend());
   bottom.insert(bottom.end(), top.begin(), top.end());
   return bottom;
+}
+
+void LocationCover::include(Range x, Budget &budget) {
+  budget.visit();
+  auto next = intervals.lower_bound(x[0]);
+  if (next != intervals.begin()) {
+    const auto prev = std::prev(next);
+    if (prev->second >= x[1])
+      return;
+    if (prev->second >= x[0]) {
+      x[0] = prev->first;
+      intervals.erase(prev);
+    }
+  }
+  while (next != intervals.end() && next->first <= x[1]) {
+    budget.visit();
+    x[1] = std::max(x[1], next->second);
+    next = intervals.erase(next);
+  }
+  need(intervals.size() < std::min<std::size_t>(budget.limits.pieces, 131072),
+       "clearance location interval budget");
+  intervals.emplace_hint(next, std::move(x[0]), std::move(x[1]));
+}
+
+void LocationCover::check(const json::value &claim, Budget &budget,
+                          std::vector<GapInterval> *verified) const {
+  need(!intervals.empty(), "empty clearance location");
+  const auto &ranges = internal::array(claim, intervals.size());
+  std::size_t i = 0;
+  for (const auto &[lo, hi] : intervals) {
+    budget.visit();
+    const auto &pair = internal::array(ranges[i++], 2);
+    need(field(pair[0], budget) == lo && field(pair[1], budget) == hi,
+         "incorrect clearance location union");
+  }
+  if (verified) {
+    verified->reserve(intervals.size());
+    for (const auto &[lo, hi] : intervals) {
+      budget.poll();
+      verified->push_back({lo, hi});
+    }
+  }
 }
 } // namespace glyphometry::verification::gap_detail

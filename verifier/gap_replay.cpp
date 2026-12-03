@@ -202,8 +202,9 @@ Range edge_y(const Point &p, const Point &q, const Rational &x) {
   Rational y = ((q.x - x) * p.y + (x - p.x) * q.y) / (q.x - p.x);
   return {y, y};
 }
-void vertical_replay(const Outline &a, const Outline &b,
-                     const json::value &proof, Budget &budget) {
+GapInterval vertical_replay(const Outline &a, const Outline &b,
+                     const json::value &proof, Budget &budget,
+                     gap_detail::LocationCover *locations = nullptr) {
   const auto &obj = internal::object(proof, {"method", "signed_gap"});
   Rational claimed = field(obj.at("signed_gap"), budget);
   auto base = boundaries(a, budget), mark = boundaries(b, budget);
@@ -223,13 +224,22 @@ void vertical_replay(const Outline &a, const Outline &b,
           Rational hi = std::min(std::max(p.x, q.x), std::max(r.x, s.x));
           if (lo > hi)
             continue;
-          for (const auto &x : {lo, hi}) {
-            Rational difference = edge_y(r, s, x)[0] - edge_y(p, q, x)[1];
-            if (!infimum || difference < *infimum)
-              infimum = difference;
+          auto gap_at = [&](const Rational &x) -> Rational {
+            return edge_y(r, s, x)[0] - edge_y(p, q, x)[1];
+          };
+          const Rational left = gap_at(lo), right = gap_at(hi);
+          const Rational &least = std::min(left, right);
+          if (!infimum || least < *infimum)
+            infimum = least;
+          if (locations && least == claimed) {
+            // An affine difference is minimal at the endpoint with the
+            // smaller value, or throughout the span if both values tie.
+            const Range x{left == least ? lo : hi, right == least ? hi : lo};
+            locations->include(x, budget);
           }
         }
   need(infimum && *infimum == claimed, "vertical envelope value or domain");
+  return {claimed, claimed};
 }
 } // namespace
 boost::json::value gap_payload(const RawDistanceCertificate &c) {
@@ -261,6 +271,24 @@ void check_gap(const Outline &a, const Outline &b, const json::value &proof,
   else
     throw std::invalid_argument("unknown clearance method");
 }
+
+GapInterval check_clearance_location(const Outline &a, const Outline &b,
+                                     const json::value &proof, Budget &budget,
+                                     std::vector<GapInterval> *possible_x) {
+  const auto &obj = internal::object(proof, {"clearance", "possible_x"});
+  const auto &clearance = obj.at("clearance");
+  const auto method = internal::string(clearance.as_object().at("method"));
+  gap_detail::LocationCover locations;
+  GapInterval bounds;
+  if (method == "local-vertical-exterior-polygons/1")
+    bounds = vertical_replay(a, b, clearance, budget, &locations);
+  else if (method == "local-vertical-chord-envelopes/1")
+    bounds = replay_curve_gap(a, b, clearance, budget, &locations);
+  else
+    throw std::invalid_argument("unknown vertical clearance location method");
+  locations.check(obj.at("possible_x"), budget, possible_x);
+  return bounds;
+}
 std::string encode_raw_distance(const Inputs &inputs,
                                 const RawDistanceCertificate &proof) {
   return wrap_evidence(inputs, "clearance-v1",
@@ -270,5 +298,14 @@ std::string encode_vertical_gap(const Inputs &inputs,
                                 const VerticalGapCertificate &proof) {
   return wrap_evidence(inputs, "clearance-v1",
                        json::serialize(gap_payload(proof)));
+}
+std::string encode_clearance_location(const Inputs &inputs,
+                                      const ClearanceLocationCertificate &proof) {
+  json::array intervals;
+  for (const auto &x : proof.possible_x)
+    intervals.emplace_back(json::array{x.lower.str(), x.upper.str()});
+  const json::object payload{{"clearance", gap_payload(proof.clearance)},
+                             {"possible_x", std::move(intervals)}};
+  return wrap_evidence(inputs, "clearance-location-v1", json::serialize(payload));
 }
 } // namespace glyphometry::verification

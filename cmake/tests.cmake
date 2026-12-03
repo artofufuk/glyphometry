@@ -21,6 +21,9 @@ target_include_directories(measure_test PRIVATE tests/fixtures)
 add_executable(natural_moments_test tests/integration/natural_moments.cpp)
 target_link_libraries(natural_moments_test PRIVATE glyphometry)
 add_test(NAME natural_moments COMMAND natural_moments_test "${fixtures}/historical/DejaVuSans-2.35.ttf")
+add_executable(natural_location_test tests/integration/natural_location_test.cpp)
+target_link_libraries(natural_location_test PRIVATE glyphometry)
+add_test(NAME natural_location_reference COMMAND natural_location_test "${fixtures}/historical/DejaVuSans-2.35.ttf")
 glyphometry_cpp_test(optimal_contour_motion motion_test tests/unit/motion_test.cpp glyphometry)
 
 add_executable(component_test tests/unit/component_test.cpp)
@@ -37,6 +40,7 @@ if(TARGET glyphometry_verifier)
     glyphometry_cpp_test(chord_envelope_replay curve_gap_replay_test tests/verifier/curve_gap_test.cpp glyphometry::verifier)
     glyphometry_cpp_test(polygon_fill_replay polygon_replay_test tests/verifier/polygon_test.cpp glyphometry::verifier)
     glyphometry_cpp_test(clearance gap_test tests/unit/gap_test.cpp glyphometry glyphometry::verifier)
+    glyphometry_cpp_test(clearance_location clearance_location_test tests/verifier/clearance_location_test.cpp glyphometry glyphometry::verifier)
     glyphometry_cpp_test(filled-measure-replay measure_replay_test tests/verifier/measure_replay_test.cpp
         glyphometry glyphometry::verifier glyphometry_json)
     target_include_directories(measure_replay_test PRIVATE tests/fixtures)
@@ -90,6 +94,10 @@ if(GLYPHOMETRY_BUILD_CLI)
 endif()
 
 if(TARGET glyphometry_verify)
+    add_test(NAME clearance_location_cli COMMAND "${CMAKE_COMMAND}"
+        "-DDEMO=$<TARGET_FILE:glyphometry_clearance_location>" "-DVERIFY=$<TARGET_FILE:glyphometry_verify>"
+        "-DCERTIFY=$<TARGET_FILE:glyphometry_certify>" "-DFIXTURES=${fixtures}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/location-test"
+        -P "${integration}/clearance_location.cmake")
     add_test(NAME verifier_serialized_cli COMMAND "${CMAKE_COMMAND}"
         "-DVERIFY=$<TARGET_FILE:glyphometry_verify>"
         "-DCASES=${CMAKE_CURRENT_SOURCE_DIR}/evidence/deep/representation" "-DSCRATCH=${CMAKE_CURRENT_BINARY_DIR}"

@@ -9,14 +9,26 @@ using namespace glyphometry;
 int main(int argc, char **argv) try {
   if (argc < 4)
     throw std::invalid_argument(
-        "Usage: glyphometry-certify inputs|fill|distance-squared|vertical OLD "
-        "NEW [--gid L R] [--witness X Y]");
+        "Usage: glyphometry-certify inputs|fill|distance-squared|vertical|vertical-location OLD "
+        "NEW [--gid L R] [--witness X Y]\n"
+        "vertical-location accepts --x-tolerance R (nonnegative font units).");
+  const std::string_view op = argv[1];
   std::optional<GlyphId> left, right;
+  std::optional<Rational> x_tolerance;
   std::vector<Point> witnesses;
-  for (int i = 4; i < argc; i += 3) {
+  for (int i = 4; i < argc;) {
+    const std::string_view arg = argv[i];
+    if (arg == "--x-tolerance") {
+      if (op != "vertical-location" || x_tolerance || i + 1 >= argc)
+        throw std::invalid_argument("Use --x-tolerance R once with vertical-location");
+      x_tolerance = cli::parse_rational(argv[i + 1]);
+      if (*x_tolerance < 0)
+        throw std::invalid_argument("Expected a nonnegative x tolerance");
+      i += 2;
+      continue;
+    }
     if (i + 2 >= argc)
       throw std::invalid_argument("Missing option values");
-    std::string_view arg = argv[i];
     if (arg == "--gid" && !left) {
       left = cli::parse_gid(argv[i + 1]);
       right = cli::parse_gid(argv[i + 2]);
@@ -25,6 +37,7 @@ int main(int argc, char **argv) try {
           {cli::parse_rational(argv[i + 1]), cli::parse_rational(argv[i + 2])});
     else
       throw std::invalid_argument("Invalid option or witness limit");
+    i += 3;
   }
   v::Inputs in;
   in.left = cli::select_outline(argv[2], left);
@@ -35,7 +48,6 @@ int main(int argc, char **argv) try {
     throw std::invalid_argument("Raw inputs must share frame and units per em");
   in.comparison_upm = a.units_per_em;
   in.mapping = left ? "explicit-gid-pair" : "whole-outlines-in-input-order";
-  std::string_view op = argv[1];
   std::string out, reason;
   if (op == "inputs")
     out = v::encode_inputs(in);
@@ -66,6 +78,18 @@ int main(int argc, char **argv) try {
     if (r.certificate)
       out = v::encode_vertical_gap(in, *r.certificate);
     reason = gap_status_name(r.status);
+  } else if (op == "vertical-location") {
+    auto r = local_vertical_clearance_location(a, b, {}, x_tolerance);
+    if (r.clearance.certificate && !r.possible_x.empty())
+      out = v::encode_clearance_location(in, {*r.clearance.certificate, r.possible_x});
+    reason = gap_status_name(r.location_status);
+    if (x_tolerance) {
+      boost::json::object refinement{{"requested_x_tolerance", x_tolerance->str()},
+                                    {"location_status", reason}, {"x_tolerance_met", nullptr}};
+      if (r.x_tolerance_met.has_value())
+        refinement["x_tolerance_met"] = *r.x_tolerance_met;
+      std::cerr << boost::json::serialize(refinement) << '\n';
+    }
   } else
     throw std::invalid_argument("Unknown proposition");
   if (out.empty()) {

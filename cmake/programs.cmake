@@ -35,6 +35,10 @@ if(TARGET glyphometry_verifier)
     target_include_directories(glyphometry_natural_vertical PRIVATE src/support)
     target_link_libraries(glyphometry_natural_vertical PRIVATE glyphometry_app_common glyphometry::verifier)
 
+    glyphometry_program(glyphometry_clearance_location glyphometry-clearance-location experiments/natural-vertical/location.cpp)
+    target_include_directories(glyphometry_clearance_location PRIVATE src/support)
+    target_link_libraries(glyphometry_clearance_location PRIVATE glyphometry_app_common glyphometry::verifier)
+
     glyphometry_program(glyphometry_motion glyphometry-motion apps/motion/main.cpp)
     target_link_libraries(glyphometry_motion PRIVATE glyphometry glyphometry::motion_weights)
 endif()

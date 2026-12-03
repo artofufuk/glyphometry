@@ -39,6 +39,21 @@ in this glyph the bounding boxes give a gap of 147 font units. at the same
 horizontal position, the curved body and the left dot are about 151.99 units
 apart. the certified interval is narrower than 0.008 units.
 
+to locate that minimum and measure what happens when one dot moves, run the
+example on the 2.35 outlines. it writes eight measurements and their proofs.
+
+```sh
+install/bin/glyphometry-clearance-location fixtures location-run
+before=location-run/baseline-left_dot
+after=location-run/left_x_plus_64-left_dot
+install/bin/glyphometry-verify --clearance-change "$before-inputs.json" "$before-proof.json" "$after-inputs.json" "$after-proof.json"
+```
+
+moving the left dot 64 units to the right brings it about 4.50 units closer
+to the curved body. the other dot keeps the same clearance. for custom
+outlines, `glyphometry-certify vertical-location body.json mark.json --x-tolerance 1/100`
+writes the location proof to standard output and the width status to standard error.
+
 to measure the area and first moments of `Ö` in dejavu sans 2.35, select
 gid 152 and compare it with the empty space glyph, gid 3. the left region
 in the certificate describes the whole `Ö`.
@@ -53,7 +68,7 @@ install/bin/glyphometry-verify inputs.json moments.json
 use the library
 
 ```cmake
-find_package(glyphometry 0.7 CONFIG REQUIRED COMPONENTS core verifier)
+find_package(glyphometry 0.8 CONFIG REQUIRED COMPONENTS core verifier)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry glyphometry::verifier)
 ```
 

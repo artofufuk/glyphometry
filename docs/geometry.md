@@ -300,6 +300,42 @@ at depth 16 both certified widths fell below 0.008 units, meeting the
 requested width before the depth 24 run could refine further.
 [dejavu proof packets](../evidence/natural-vertical/).
 
+## where the clearance is smallest
+
+`local_vertical_clearance_location` returns the signed clearance and a sorted
+union of closed x intervals containing every position that attains it. on the
+supported polygons this union is exact. the gap is affine between consecutive
+vertex abscissae. a minimum at both ends of such a span includes the full span.
+separated ties remain separate, even when the common domain is disconnected.
+
+on supported curved exteriors the union is an outer bound. each leaf has a
+common horizontal projection, a lower gap bound and an upper gap bound. let
+`u` be the smallest upper bound over all leaves. at a true minimizing position
+at least one leaf contains points of the two envelopes attaining the minimum.
+its lower bound cannot exceed `u`. retaining the closed projections of all
+such candidates and merging overlaps covers every minimizer. retaining equality
+in this test preserves ties. extra positions and even extra components may
+remain until the tree is refined. `verification::verify_clearance_location`
+returns the effective body and mark, signed gap bounds and x intervals after
+reconstructing the bounds and canonical interval union from the recorded partition.
+
+the optional x tolerance is a maximum width per connected interval in font
+units. after scalar refinement, eligible leaves in intervals wider than the
+target can be split further. tighter height and location targets can require
+different numbers of visits. the returned location status and
+`x_tolerance_met` report the outcome. an exact flat minimum can be wider
+than the requested target. a depth or node limit after a complete cover
+leaves a valid enclosure. before a complete cover exists there is no claim.
+
+`glyphometry-verify --clearance-change` checks two location proofs in a common
+frame and upm. given height bounds `[a,b]` before and `[c,d]` after, the
+signed change lies in `[c-b,d-a]`. a strictly positive or negative interval
+establishes direction. an exact zero proves unchanged clearance. identical
+effective body and mark records also prove zero, including when their
+individual height bounds have positive width. a wider interval containing
+zero leaves the direction indeterminate. these statements concern the two
+selected outlines. the reader and role manifest supply their identities.
+
 ## contour motion
 
 `minimum_contour_motion` asks for a bijection of all contour indices
