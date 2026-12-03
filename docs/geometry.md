@@ -18,6 +18,12 @@ truetype expansion allows 4,096 glyph visits including the root, 32 child
 levels and 200,000 stored points. cff expansion limits each glyph to 32,768
 segments, 100,000 operations and ten nested subroutine calls.
 
+the public character inventory contains unicode scalar values. a format 13
+many-to-one group may span the utf-16 surrogate range in a last-resort font.
+the reader checks the group order and glyph id, then emits the scalar values
+on either side. a surrogate code point alone has no inventory entry.
+[opentype format 13](https://learn.microsoft.com/en-us/typography/opentype/spec/cmap#format-13-many-to-one-range-mappings)
+
 coordinates are unhinted design units, x right and y up, relative to the
 horizontal glyph origin. truetype applies `F2DOT14` component matrices and
 explicit xy operands to unshifted child coordinates. an unspecified offset
@@ -94,11 +100,14 @@ and compares power coefficients. if the first nonzero order is k, a common
 nonzero coordinate gives the candidate ratio `s^k = P[k]/Q[k]`. exact
 integer roots of numerator and denominator must yield positive rational s.
 both coordinates and all orders must then satisfy `P(t) = Q(s*t)`.
-matching a pair of constant maps at one point advances both. each accepted
-step consumes the remainder of at least one segment. this admits stationary
+when both sides contain a run of constant segments at the same point, the
+search pairs their common prefix. it divides the last segment on the shorter
+side into positive rational intervals to cover the remaining records on the
+longer side. every record on both sides appears in the certificate. each
+accepted step consumes the remainder of at least one segment. this admits stationary
 starts, exact rational subdivision, degree elevation and compatible merges.
 collinear controls alone can encode retracing or nonuniform speed. missing
-shared knots, inserted constant segments, non-affine reparametrizations and
+shared knots, a constant run on only one side, non-affine reparametrizations and
 ambiguous contour pairings can leave the search inconclusive. the verifier
 checks the submitted bijection, coverage and polynomial identities
 independently of their discovery.
@@ -171,12 +180,19 @@ performs its own winding tests.
 
 a full cell of area `S` contributes `S` and its center times `S` to the two first
 moments. an empty cell contributes zero. an uncertain boolean occupancy
-contributes area `[0,S]` and, for x extent [u,v], x moment
-`[S*min(0,u), S*max(0,v)]`. apply the same formula to y. summation covers
-negative coordinates. first x moment means the integral of x over area.
-the four endpoint quotients bound each centroid coordinate if the area
-lower bound is positive. units are linear for centroids, squared for area
-and cubed for first moments.
+contributes area `[0,S]`. its smallest possible x moment is the integral
+of x over the part of the cell where x is negative. its largest possible
+x moment is the integral over the positive part. for example, an unknown
+cell spanning x from -2 to 2 and y from -1 to 1 contributes an x moment
+between -4 and 4. these endpoints are attained by the left and right halves.
+the same construction applies to y. if the area lower bound is positive,
+the centroid lies in both the interval obtained by dividing moment by area
+and the root box. units are linear for centroids, squared for area and
+cubed for first moments.
+
+the verifier replays `dyadic-hull-chords-v2` by integrating the coordinate
+and its absolute value independently. it also accepts archived
+`dyadic-hull-chords-v1` records under their original cell-extrema rule.
 
 each preorder partition node has either four children in southwest,
 southeast, northwest, northeast order or two leaf occupancy labels.

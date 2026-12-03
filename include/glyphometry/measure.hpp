@@ -35,6 +35,7 @@ struct MeasureLimits {
 };
 
 enum class MeasureStatus { bounded, invalid_input, unsupported, limit, cancelled };
+enum class MomentRule { cell_extrema, signed_integral };
 enum class MeasureStop {
     complete,
     depth_limit,
@@ -54,6 +55,8 @@ struct MeasureCertificate {
     std::array<Rational, 4> box{}; // xmin, ymin, xmax, ymax
     std::string tree;
     std::array<RegionMeasures, 7> regions;
+    // Certificates assembled with the original aggregate use its replay rule.
+    MomentRule moment_rule = MomentRule::cell_extrema;
 };
 
 struct MeasureResult {

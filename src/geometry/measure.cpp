@@ -125,9 +125,24 @@ unsigned classify(const std::vector<Piece> &pieces, const Box &box, const Point 
     return winding != 0;
 }
 
+MeasureInterval unknown_moment(const Rational &lo, const Rational &hi,
+                               const Rational &cross_extent, const Rational &full_moment) {
+    if (lo >= 0) return {0, full_moment};
+    if (hi <= 0) return {full_moment, 0};
+    // The most negative contribution occupies the entire negative half of the cell.
+    const Rational negative = -cross_extent * lo * lo / 2;
+    return {negative, full_moment - negative};
+}
+
 void accumulate(MeasureCertificate &cert, const Box &b, Labels labels) {
-    const Rational area = (b[2] - b[0]) * (b[3] - b[1]);
+    const Rational width = b[2] - b[0], height = b[3] - b[1];
+    const Rational area = width * height;
     const Rational mx = area * (b[0] + b[2]) / 2, my = area * (b[1] + b[3]) / 2;
+    MeasureInterval partial_x, partial_y;
+    if (labels[0] == 2 || labels[1] == 2) {
+        partial_x = unknown_moment(b[0], b[2], height, mx);
+        partial_y = unknown_moment(b[1], b[3], width, my);
+    }
     std::array<bool, 7> guaranteed, possible{};
     guaranteed.fill(true);
     for (unsigned x = 0; x < 2; ++x)
@@ -152,23 +167,20 @@ void accumulate(MeasureCertificate &cert, const Box &b, Labels labels) {
             r.moment_y.lower += my;
             r.moment_y.upper += my;
         } else {
-            if (b[0] < 0)
-                r.moment_x.lower += area * b[0];
-            if (b[2] > 0)
-                r.moment_x.upper += area * b[2];
-            if (b[1] < 0)
-                r.moment_y.lower += area * b[1];
-            if (b[3] > 0)
-                r.moment_y.upper += area * b[3];
+            r.moment_x.lower += partial_x.lower;
+            r.moment_x.upper += partial_x.upper;
+            r.moment_y.lower += partial_y.lower;
+            r.moment_y.upper += partial_y.upper;
         }
     }
 }
 
-MeasureInterval quotient(const MeasureInterval &m, const MeasureInterval &a) {
+MeasureInterval centroid_range(const MeasureInterval &m, const MeasureInterval &a,
+                               const Rational &axis_min, const Rational &axis_max) {
     std::array<Rational, 4> ends{m.lower / a.lower, m.upper / a.lower, m.lower / a.upper,
                                  m.upper / a.upper};
     auto [lo, hi] = std::minmax_element(ends.begin(), ends.end());
-    return {*lo, *hi};
+    return {std::max(*lo, axis_min), std::min(*hi, axis_max)};
 }
 
 struct Walker {
@@ -234,6 +246,7 @@ MeasureResult measure_regions(const Outline &left, const Outline &right, const M
         geometry.append(left, 0, limits, cancel);
         geometry.append(right, 1, limits, cancel);
         auto &cert = result.certificate.emplace();
+        cert.moment_rule = MomentRule::signed_integral;
         cert.curve_depth = limits.curve_depth;
         cert.max_depth = limits.max_depth;
         cert.box = geometry.bounds.value_or(Box{0, 0, 1, 1});
@@ -246,8 +259,8 @@ MeasureResult measure_regions(const Outline &left, const Outline &right, const M
         Walker{geometry, limits, cancel, result, cert}.visit(cert.box, 0, {2, 2});
         for (auto &region : cert.regions)
             if (region.area.lower > 0) {
-                region.centroid_x = quotient(region.moment_x, region.area);
-                region.centroid_y = quotient(region.moment_y, region.area);
+                region.centroid_x = centroid_range(region.moment_x, region.area, cert.box[0], cert.box[2]);
+                region.centroid_y = centroid_range(region.moment_y, region.area, cert.box[1], cert.box[3]);
             }
     } catch (const Stopped &stopped) {
         result.status = stopped.status;

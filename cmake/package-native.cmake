@@ -45,6 +45,10 @@ bin/glyphometry-verify motion-run/inputs.json motion-run/proof.json
 bin/glyphometry-verify motion-run/inputs.json motion-run/weights.json
 bin/glyphometry-natural-vertical share/glyphometry/fixtures vertical-run
 bin/glyphometry-verify vertical-run/2.36-left_dot-inputs.json vertical-run/2.36-left_dot-depth-24.json
+font=share/glyphometry/fixtures/historical/DejaVuSans-2.35.ttf
+bin/glyphometry-measure --glyphs "$font" 152 "$font" 3 4 --inputs > selected.json
+bin/glyphometry-measure --glyphs "$font" 152 "$font" 3 4 > moments.json
+bin/glyphometry-verify selected.json moments.json
 bin/glyphometry scan share/glyphometry/fixtures/bangers/Bangers-2.000.ttf share/glyphometry/fixtures/bangers/Bangers-2.100.ttf -o bangers.json
 bin/glyphometry-verify share/glyphometry/examples/bangers/494-505.inputs.json share/glyphometry/examples/bangers/494-505.proof.json
 bin/glyphometry-verify share/glyphometry/examples/representation/inputs.json share/glyphometry/examples/representation/equal.json

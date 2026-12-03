@@ -34,6 +34,32 @@ void boolean_rectangles() {
     exact(r.moment_y, 24);
 }
 
+void uncertain_cell_moments() {
+    MeasureLimits no_work;
+    no_work.max_work = 0;
+    auto centered = run(shape({rect(-2, -1, 2, 1)}), {}, no_work).regions[0];
+    require(centered.area == MeasureInterval{0, 8} && !centered.centroid_x,
+            "an unknown cell has no positive area guarantee");
+    require(centered.moment_x == MeasureInterval{-4, 4} && centered.moment_y == MeasureInterval{-2, 2},
+            "signed half-cell moments across both axes");
+
+    auto shifted = run(shape({rect(3, -9, 7, -7)}), {}, no_work).regions[0];
+    require(shifted.moment_x == MeasureInterval{0, 40} && shifted.moment_y == MeasureInterval{-64, 0},
+            "one-sided unknown cell moment ranges");
+
+    MeasureLimits coarse;
+    coarse.max_depth = 2;
+    auto triangle = run(shape({polygon({{100, 200}, {104, 200}, {100, 204}})}), {}, coarse).regions[0];
+    require(triangle.area.lower > 0 && triangle.area.lower < triangle.area.upper,
+            "triangle has both certified interior and uncertain boundary cells");
+    contains(triangle.area, 8);
+    contains(triangle.centroid_x.value(), Rational(304, 3));
+    contains(triangle.centroid_y.value(), Rational(604, 3));
+    require(triangle.centroid_x->lower >= 100 && triangle.centroid_x->upper <= 104 &&
+            triangle.centroid_y->lower >= 200 && triangle.centroid_y->upper <= 204,
+            "a nonempty fill's centroid is in its enclosing box");
+}
+
 void winding_cases() {
     auto ring = shape({rect(0, 0, 4, 4), rect(1, 3, 3, 1)});
     auto doubled = shape({rect(0, 0, 4, 4), rect(0, 0, 4, 4)});
@@ -129,6 +155,7 @@ void curves_and_limits() {
 int main() {
     try {
         boolean_rectangles();
+        uncertain_cell_moments();
         winding_cases();
         curves_and_limits();
         return 0;

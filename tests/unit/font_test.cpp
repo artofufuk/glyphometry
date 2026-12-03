@@ -1,6 +1,7 @@
 #include "sfnt_cmap.hpp"
 
 #include <array>
+#include <initializer_list>
 #include <iostream>
 #include <stdexcept>
 #include <vector>
@@ -57,6 +58,35 @@ void check_uvs_and_bounds() {
     expect(rejected, "out-of-range glyph ID accepted");
 }
 
+Buffer last_resort_table(std::initializer_list<std::array<unsigned, 3>> groups) {
+    Buffer bytes;
+    put16(bytes, 0); put16(bytes, 1);
+    put16(bytes, 0); put16(bytes, 4); put32(bytes, 12);
+    put16(bytes, 13); put16(bytes, 0); put32(bytes, 16 + 12 * groups.size());
+    put32(bytes, 0); put32(bytes, groups.size());
+    for (const auto& [first, last, glyph] : groups) {
+        put32(bytes, first); put32(bytes, last); put32(bytes, glyph);
+    }
+    return bytes;
+}
+
+void check_last_resort() {
+    // LastResort.otf assigns distinct glyphs to high and low surrogates.
+    // Restrict the outer groups here to keep the test inventory small.
+    auto bytes = last_resort_table({{0xd7fe, 0xd7ff, 4}, {0xd800, 0xdbff, 5},
+                                    {0xdc00, 0xdfff, 6}, {0xe000, 0xe001, 4},
+                                    {0x10ffff, 0x10ffff, 4}});
+    const auto map = glyphometry::sfnt::read_cmap({bytes}, 7);
+    expect(map.size() == 5 && map.at({0xd7fe}) == 4 && map.at({0xd7ff}) == 4 &&
+           map.at({0xe000}) == 4 && map.at({0xe001}) == 4 && map.at({0x10ffff}) == 4,
+           "last-resort scalar inventory");
+
+    bytes = last_resort_table({{0xd7ff, 0xe000, 3}});
+    const auto spanning = glyphometry::sfnt::read_cmap({bytes}, 7);
+    expect(spanning.size() == 2 && spanning.at({0xd7ff}) == 3 && spanning.at({0xe000}) == 3,
+           "scalar endpoints of a format 13 group spanning the surrogate block");
+}
+
 void check_lira(const char* path, unsigned expected_gid, int ymin, int ymax) {
     glyphometry::Font font(path);
     auto gid = font.mappings().at({0x20ba});
@@ -75,6 +105,7 @@ int main(int argc, char** argv) {
     try {
         if (argc != 3) throw std::runtime_error("Need both historical DejaVu Sans files");
         check_uvs_and_bounds();
+        check_last_resort();
         check_lira(argv[1], 2959, 5, 1498);
         check_lira(argv[2], 2960, 0, 1493);
     } catch (const std::exception& error) {

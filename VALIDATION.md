@@ -1,61 +1,62 @@
-glyphometry 0.6.2 validation
+glyphometry 0.7.0 validation
 
-the release was built on macos arm64 with appleclang 17. the freetype
-configuration passed all 27 ctest cases. the scanner produced byte-identical
-json to v0.6.1 for the fira fixture, dejavu sans 2.35/2.36, bangers
-2.000/2.100 and the incomplete raleway self-comparison. the comparison
-covered the entire report, including unpaired glyphs and unicode mappings.
+natural glyph measurement
 
-the standalone c++ verifier replayed 646 archived certificates against their
-outline inputs. all 616 winding witnesses, 20 curved-clearance intervals,
-five contour-motion certificates and five weight certificates matched the
-recorded verdicts, in order. the sha-256 of the resulting tsv is
-`7e3fb156f6318433bd3a7aabcd428a7aba2fc43c53ca767165ffc89744189af7`.
-
-for `Ö`, the two dejavu releases use the same contour roles and yield the same
-intervals. at depth 16 the left and right interval widths are each below
-0.008 font units. the quantity is the minimum signed vertical gap on the
-shared horizontal domain of each dot and the curved body.
-
-for bangers, the comparison covers 583 paired glyphs. the spatial search
-identified a difference in 576 and equality was established for seven.
-among the 423 pairs the frozen search left inconclusive, the expanded
-legacy grid found 113 differences. the spatial search found a winding
-witness for all 423. three left and ten right glyphs had no partner.
-these counts describe one pair of font releases. in the original timed
-run, comparison took 224.3 ms with the legacy search and 408.4 ms with the
-spatial search. certificate generation and replay took 107.5 and 460.6 ms.
-
-a separate build with a restricted program path passed all 26 tests and
-ran a relocated c++ consumer without a python interpreter. the motion
-study reproduced all 6,824 paired rows, including 612 outside the translation
-model. the verifier accepted the other 6,212 certificates.
-
-downstream integration
+the two runs below use dejavu sans 2.35, gid 152 (`Ö`) and gid 3 (space).
+the space has no contours. the reported bounds apply to the whole filled
+region of the first glyph in its own 2,048-unit frame. both runs stopped at
+cell depth 4, with 253 cells, 72 curve pieces and 18,216 charged piece checks.
 
 ```text
-consumer               0.6.0                  0.6.2
-embedded project       target name conflict   parent test passed
-installed verifier     package lookup failed  linked and ran
-both static archives   duplicate symbols      linked and ran
+interval width             0.6.2          0.7.0       unit
+first moment of x   1,131,722,597  1,074,166,086      font units cubed
+first moment of y   1,208,427,877  1,126,643,861      font units cubed
+centroid x               9,937.42       1,382.00      font units
+centroid y              10,639.21       1,792.51      font units
 ```
 
-the embedded project registers one test of its own. the installed client
-requests the verifier by its component name. the archive check forces both
-static libraries into the same executable.
+first-moment widths are rounded to the nearest whole unit. the area bounds
+and subdivision tree matched exactly. the centroid also uses the enclosing
+box, so its width reduction includes that constraint. an independent c++ test
+integrates the line and quadratic arcs of this specific glyph. the exact area
+is `10417531/12`. the exact first moments are `83963751221/120` and
+`29256087891/40`. the intervals at depths 0, 4 and 6 enclose all three
+values. at depth 0 the area lower bound is zero and the centroid is absent.
 
-reproduce from the source root
+equivalent contour records
+
+one input has a stationary quadratic, a quadratic arch and a closing line.
+the second records the stationary point three times and splits the arch
+in two. 0.6.2 left this case inconclusive. 0.7.0 supplied six parameter
+interval pairs. the 0.6.2 verifier accepted them and rejected a copy with
+a gap in the stationary intervals.
+
+character inventory
+
+one installed last-resort font has seven glyphs. 0.6.2 stopped on its
+format 13 surrogate entries. 0.7.0 returned 1,112,064 scalar mappings,
+all of which agreed with freetype 2.15.0 on that file. its cff font matrix
+remains outside the outline reader's supported frame. the portable test
+uses a small generated cmap. the system font digest is in the run log.
+
+compatibility and replay
+
+the new verifier reads both moment methods. a verifier from 0.6.2 rejects
+the new method. for c++ clients, rebuild against the 0.7 headers and libraries.
+the four complete scan reports for fira, dejavu, bangers and raleway matched
+0.6.2 byte for byte. all 646 archived verifier verdicts matched. in the full
+motion study, all 6,824 paired rows matched the reference.
+
+the [run log](https://github.com/artofufuk/glyphometry/blob/v0.7.0/evidence/releases/0.7.0/run.log)
+records the test configurations. the [release packets](https://github.com/artofufuk/glyphometry/tree/v0.7.0/evidence/releases/0.7.0)
+contain the selected outlines and certificates. the measurement verifier
+checks the supplied outlines. the native font reader performs the extraction.
 
 ```sh
 cmake --preset release
 cmake --build --preset release --parallel 4
 ctest --preset release
-cmake -DVERIFY="$PWD/out/build/release/glyphometry-verify" \
-  -DWORK="$PWD/out/proof-replay" -P tests/packaging/replay-certificates.cmake
+packets=evidence/releases/0.7.0
+out/build/release/glyphometry-verify "$packets/odiaeresis.inputs.json" "$packets/odiaeresis.proof.json"
+out/build/release/glyphometry-verify "$packets/constant-run.inputs.json" "$packets/constant-run.proof.json"
 ```
-
-the [release test log](https://github.com/artofufuk/glyphometry/blob/v0.6.2/evidence/releases/0.6.2.log)
-records the local run. the [experiment guide](https://github.com/artofufuk/glyphometry/blob/v0.6.2/docs/experiments.md)
-gives the corpus, budgets and additional replay commands.
-the [geometry reference](https://github.com/artofufuk/glyphometry/blob/v0.6.2/docs/geometry.md)
-defines the accepted outlines, certificate checks and stopping conditions.

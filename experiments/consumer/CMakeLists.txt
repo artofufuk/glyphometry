@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(type_consumer LANGUAGES CXX)
-find_package(glyphometry 0.6 CONFIG REQUIRED)
+find_package(glyphometry 0.7 CONFIG REQUIRED)
 add_executable(consumer main.cpp)
 target_link_libraries(consumer PRIVATE glyphometry::glyphometry)
 if(TARGET glyphometry::motion_weights)

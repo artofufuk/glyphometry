@@ -102,6 +102,38 @@ void stationary_knots() {
     const auto line = shape({{{0,0},{1,0}}, {{1,0},{0,0}}});
     check(!compare_representation(retrace,line).proof, "collinear retrace collapsed to line");
 }
+void constant_subdivisions() {
+    const Point p{0,0};
+    const Segment hold{p,p,p};
+    auto a = arch({0,1});
+    a.contours[0].insert(a.contours[0].begin(), hold);
+    auto b = arch({0,Rational(1,2),1});
+    auto& segments = b.contours[0];
+    segments.insert(segments.begin(), {Segment{p,p}, hold, Segment{p,p,p,p}});
+    const auto proof = proved(a,b);
+    const auto& pieces = proof.contours.front().pieces;
+    check(pieces.size() == 6, "constant and nonconstant splits must cover six pieces");
+    check(pieces[0].left.end == Rational(1,3) && pieces[1].left.end == Rational(2,3),
+          "constant interval did not tile the original record");
+    check(compare_region(a,b).proof.has_value(), "fill comparison missed constant-run proof");
+    proved(b,a);
+    std::rotate(segments.begin(), segments.begin()+1, segments.end());
+    segments = reversed(segments);
+    check(proved(a,b).reversed, "reversed constant run crossing the cyclic seam");
+
+    const auto short_run = shape({hold, hold});
+    const auto long_run = shape({hold, hold, hold, hold, hold});
+    check(proved(short_run,long_run).contours.front().pieces.size() == 5,
+          "all-constant contour needs only one piece per longer-side record");
+    ComparisonLimits limits;
+    limits.max_certificate_pieces = 4;
+    check(compare_representation(short_run,long_run,limits).stop_reason == StopReason::certificate_limit,
+          "constant-run pieces ignored the certificate budget");
+    check(!compare_representation(a,arch({0,1})).proof, "unpaired hold omitted from traversal");
+    auto loop = long_run;
+    loop.contours[0][1] = {p,{1,2},{2,1},p};
+    check(!compare_representation(short_run,loop).proof, "closed cubic mistaken for a constant");
+}
 void fill_scope() {
     const Contour outer = {{{0,0},{10,0}},{{10,0},{10,10}},{{10,10},{0,10}},{{0,10},{0,0}}};
     const Contour inner = {{{2,2},{2,3}},{{2,3},{3,3}},{{3,3},{3,2}},{{3,2},{2,2}}};
@@ -216,6 +248,7 @@ int main() {
     try {
         rational_transformations();
         stationary_knots();
+        constant_subdivisions();
         fill_scope();
         result_contract();
         spatial_difference();

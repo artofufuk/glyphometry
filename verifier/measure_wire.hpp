@@ -9,6 +9,6 @@ void check_measure(const Outline &a, const Outline &b, const boost::json::value 
 namespace internal {
 std::array<RegionMeasures, 7> replay_measure_tree(const Outline &a, const Outline &b, unsigned curve_depth,
                                                   unsigned max_depth, const boost::json::value &box,
-                                                  std::string_view tree, Budget &budget);
+                                                  std::string_view tree, MomentRule rule, Budget &budget);
 }
 } // namespace glyphometry::verification

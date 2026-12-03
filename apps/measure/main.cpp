@@ -1,10 +1,17 @@
-#include "report.hpp"
+#include "evidence_selection.hpp"
 #include <glyphometry/measure_evidence.hpp>
 
 #include <charconv>
 #include <iostream>
 
 namespace {
+constexpr std::string_view usage =
+    "glyphometry-measure a.json b.json [depth] [--inputs]\n"
+    "glyphometry-measure --glyphs old.ttf old_gid new.ttf new_gid [depth] [--inputs]\n"
+    "select each decimal gid in its own static font. both outlines must share a frame and upm.\n"
+    "depth is an integer from 0 through 12 (default 6). the certificate goes to stdout.\n"
+    "--inputs writes the input packet for glyphometry-verify instead.\n";
+
 const char *reason(glyphometry::MeasureStop stop) {
     using enum glyphometry::MeasureStop;
     switch (stop) {
@@ -38,11 +45,17 @@ const char *reason(glyphometry::MeasureStop stop) {
 int main(int argc, char **argv) {
     using namespace glyphometry;
     try {
-        if (argc < 3 || argc > 5)
-            throw std::invalid_argument("Usage: glyphometry-measure A.json B.json [depth] [--inputs]");
+        if (argc == 2 && (std::string_view(argv[1]) == "--help" || std::string_view(argv[1]) == "-h")) {
+            std::cout << usage;
+            return std::cout ? 0 : 2;
+        }
+        const bool glyphs = argc > 1 && std::string_view(argv[1]) == "--glyphs";
+        const int first_option = glyphs ? 6 : 3;
+        if (argc < first_option || argc > first_option + 2)
+            throw std::invalid_argument(std::string(usage));
         MeasureLimits limits;
         bool inputs_only = false, have_depth = false;
-        for (int i = 3; i < argc; ++i) {
+        for (int i = first_option; i < argc; ++i) {
             std::string_view arg = argv[i];
             if (arg == "--inputs" && !inputs_only)
                 inputs_only = true;
@@ -55,15 +68,20 @@ int main(int argc, char **argv) {
             }
         }
         verification::Inputs inputs;
-        inputs.left.raw = cli::read_outline(argv[1], &inputs.left.source_sha256);
-        inputs.right.raw = cli::read_outline(argv[2], &inputs.right.source_sha256);
-        inputs.comparison_upm = inputs.left.raw.units_per_em;
-        for (auto side : {&inputs.left, &inputs.right})
-            side->snapshot_method = "outline-json-schema-1";
-        inputs.mapping = "whole-outlines-in-input-order";
+        if (glyphs) {
+            const auto left_gid = cli::parse_gid(argv[3]), right_gid = cli::parse_gid(argv[5]);
+            inputs.left = cli::select_outline(argv[2], left_gid);
+            inputs.right = cli::select_outline(argv[4], right_gid);
+            inputs.mapping = "explicit-gid-pair";
+        } else {
+            inputs.left = cli::select_outline(argv[1], std::nullopt);
+            inputs.right = cli::select_outline(argv[2], std::nullopt);
+            inputs.mapping = "whole-outlines-in-input-order";
+        }
         if (inputs.left.raw.units_per_em != inputs.right.raw.units_per_em ||
             inputs.left.raw.frame != inputs.right.raw.frame)
             throw std::invalid_argument("Whole-outline measurement requires a common frame and UPM");
+        inputs.comparison_upm = inputs.left.raw.units_per_em;
         if (inputs_only)
             std::cout << verification::encode_inputs(inputs) << '\n';
         else {

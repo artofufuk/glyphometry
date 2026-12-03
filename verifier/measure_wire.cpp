@@ -5,6 +5,23 @@ namespace glyphometry::verification {
 namespace {
 namespace json = boost::json;
 
+constexpr char cell_extrema_method[] = "dyadic-hull-chords-v1";
+constexpr char signed_integral_method[] = "dyadic-hull-chords-v2";
+
+const char *method_name(MomentRule rule) {
+    switch (rule) {
+    case MomentRule::cell_extrema: return cell_extrema_method;
+    case MomentRule::signed_integral: return signed_integral_method;
+    }
+    throw std::invalid_argument("unknown measurement moment rule");
+}
+
+MomentRule parse_method(const json::value &method) {
+    if (method == cell_extrema_method) return MomentRule::cell_extrema;
+    if (method == signed_integral_method) return MomentRule::signed_integral;
+    throw std::invalid_argument("unknown measurement method");
+}
+
 json::value interval(const MeasureInterval &i) { return json::array{i.lower.str(), i.upper.str()}; }
 
 json::object fields(const std::array<RegionMeasures, 7> &regions) {
@@ -35,7 +52,7 @@ boost::json::value measure_payload(const MeasureCertificate &cert) {
     json::array box;
     for (const auto &x : cert.box)
         box.push_back(json::value(x.str()));
-    return json::object{{"method", "dyadic-hull-chords-v1"},
+    return json::object{{"method", method_name(cert.moment_rule)},
                         {"curve_depth", cert.curve_depth},
                         {"max_depth", cert.max_depth},
                         {"box", std::move(box)},
@@ -52,14 +69,14 @@ void check_measure(const Outline &a, const Outline &b, const json::value &payloa
                    internal::Budget &budget) {
     using namespace internal;
     auto &o = object(payload, {"method", "curve_depth", "max_depth", "box", "tree", "units", "regions"});
-    need(o.at("method") == "dyadic-hull-chords-v1" && o.at("units") == units(),
-         "wrong measurement convention");
+    const MomentRule rule = parse_method(o.at("method"));
+    need(o.at("units") == units(), "wrong measurement convention");
     auto d = index(o.at("curve_depth"), 5);
     auto m = index(o.at("max_depth"), 12);
     const auto &tree = o.at("tree").as_string();
     need(!tree.empty() && tree.size() <= 65533, "measurement tree size");
     const auto regions = replay_measure_tree(a, b, static_cast<unsigned>(d), static_cast<unsigned>(m),
-                                             o.at("box"), {tree.data(), tree.size()}, budget);
+                                             o.at("box"), {tree.data(), tree.size()}, rule, budget);
     need(o.at("regions") == fields(regions), "incorrect area, first moment, or centroid");
 }
 } // namespace glyphometry::verification

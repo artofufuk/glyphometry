@@ -18,6 +18,9 @@ target_include_directories(cff_test PRIVATE src/font)
 glyphometry_cpp_test(representation representation_test tests/unit/representation_test.cpp glyphometry)
 glyphometry_cpp_test(filled-measures measure_test tests/unit/measure_test.cpp glyphometry)
 target_include_directories(measure_test PRIVATE tests/fixtures)
+add_executable(natural_moments_test tests/integration/natural_moments.cpp)
+target_link_libraries(natural_moments_test PRIVATE glyphometry)
+add_test(NAME natural_moments COMMAND natural_moments_test "${fixtures}/historical/DejaVuSans-2.35.ttf")
 glyphometry_cpp_test(optimal_contour_motion motion_test tests/unit/motion_test.cpp glyphometry)
 
 add_executable(component_test tests/unit/component_test.cpp)
@@ -105,4 +108,8 @@ if(TARGET glyphometry_verify)
         "-DMOTION=$<TARGET_FILE:glyphometry_motion>" "-DVERIFY=$<TARGET_FILE:glyphometry_verify>"
         "-DFONTS=${fixtures}/historical" "-DSCRATCH=${CMAKE_CURRENT_BINARY_DIR}"
         -P "${integration}/motion_cli.cmake")
+    add_test(NAME measure_cli COMMAND "${CMAKE_COMMAND}"
+        "-DMEASURE=$<TARGET_FILE:glyphometry_measure>" "-DVERIFY=$<TARGET_FILE:glyphometry_verify>"
+        "-DFIXTURES=${fixtures}" "-DSCRATCH=${CMAKE_CURRENT_BINARY_DIR}/measure-cli"
+        -P "${integration}/measure_cli.cmake")
 endif()

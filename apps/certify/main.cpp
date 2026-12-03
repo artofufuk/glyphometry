@@ -1,5 +1,4 @@
-#include "report.hpp"
-#include <charconv>
+#include "evidence_selection.hpp"
 #include <glyphometry/gap_verifier.hpp>
 #include <glyphometry/polygon_verifier.hpp>
 #include <glyphometry/representation.hpp>
@@ -7,29 +6,6 @@
 
 namespace v = glyphometry::verification;
 using namespace glyphometry;
-namespace {
-GlyphId gid(std::string_view s) {
-  GlyphId id{};
-  auto [end, error] = std::from_chars(s.data(), s.data() + s.size(), id);
-  if (error != std::errc{} || end != s.data() + s.size())
-    throw std::invalid_argument("Expected decimal GID");
-  return id;
-}
-v::Selection select(const char *path, std::optional<GlyphId> id) {
-  v::Selection s;
-  if (id) {
-    Font f(path);
-    s.raw = f.outline(*id);
-    s.source_sha256 = f.sha256();
-    s.glyph = std::to_string(*id);
-    s.snapshot_method = "static-font-explicit-gid";
-  } else {
-    s.raw = cli::read_outline(path, &s.source_sha256);
-    s.snapshot_method = "outline-json-schema-1";
-  }
-  return s;
-}
-} // namespace
 int main(int argc, char **argv) try {
   if (argc < 4)
     throw std::invalid_argument(
@@ -42,8 +18,8 @@ int main(int argc, char **argv) try {
       throw std::invalid_argument("Missing option values");
     std::string_view arg = argv[i];
     if (arg == "--gid" && !left) {
-      left = gid(argv[i + 1]);
-      right = gid(argv[i + 2]);
+      left = cli::parse_gid(argv[i + 1]);
+      right = cli::parse_gid(argv[i + 2]);
     } else if (arg == "--witness" && witnesses.size() < 32)
       witnesses.push_back(
           {cli::parse_rational(argv[i + 1]), cli::parse_rational(argv[i + 2])});
@@ -51,8 +27,8 @@ int main(int argc, char **argv) try {
       throw std::invalid_argument("Invalid option or witness limit");
   }
   v::Inputs in;
-  in.left = select(argv[2], left);
-  in.right = select(argv[3], right);
+  in.left = cli::select_outline(argv[2], left);
+  in.right = cli::select_outline(argv[3], right);
   auto &a = in.left.raw;
   auto &b = in.right.raw;
   if (a.units_per_em != b.units_per_em || a.frame != b.frame)

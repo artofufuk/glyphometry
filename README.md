@@ -39,10 +39,21 @@ in this glyph the bounding boxes give a gap of 147 font units. at the same
 horizontal position, the curved body and the left dot are about 151.99 units
 apart. the certified interval is narrower than 0.008 units.
 
+to measure the area and first moments of `Ö` in dejavu sans 2.35, select
+gid 152 and compare it with the empty space glyph, gid 3. the left region
+in the certificate describes the whole `Ö`.
+
+```sh
+font=fixtures/historical/DejaVuSans-2.35.ttf
+install/bin/glyphometry-measure --glyphs "$font" 152 "$font" 3 4 --inputs > inputs.json
+install/bin/glyphometry-measure --glyphs "$font" 152 "$font" 3 4 > moments.json
+install/bin/glyphometry-verify inputs.json moments.json
+```
+
 use the library
 
 ```cmake
-find_package(glyphometry 0.6 CONFIG REQUIRED COMPONENTS core verifier)
+find_package(glyphometry 0.7 CONFIG REQUIRED COMPONENTS core verifier)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry glyphometry::verifier)
 ```
 

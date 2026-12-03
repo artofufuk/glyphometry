@@ -1,0 +1,100 @@
+glyphometry 0.7.0, macos arm64
+0.7.0
+Apple clang version 17.0.0 (clang-1700.6.3.2)
+Target: arm64-apple-darwin25.5.0
+cmake version 4.4.0
+
+release with freetype
+ 1/29 Test  #1: font .............................   Passed    0.02 sec
+ 2/29 Test  #2: geometry .........................   Passed    0.01 sec
+ 3/29 Test  #3: cff ..............................   Passed    0.01 sec
+ 4/29 Test  #4: representation ...................   Passed    0.03 sec
+ 5/29 Test  #5: filled-measures ..................   Passed    0.01 sec
+ 6/29 Test  #6: natural_moments ..................   Passed    0.34 sec
+ 7/29 Test  #7: optimal_contour_motion ...........   Passed    0.03 sec
+ 8/29 Test  #8: components .......................   Passed    0.01 sec
+ 9/29 Test  #9: reader_coordinates ...............   Passed    0.01 sec
+10/29 Test #10: independent_verifier .............   Passed    0.01 sec
+11/29 Test #11: chord_envelope_replay ............   Passed    0.01 sec
+12/29 Test #12: polygon_fill_replay ..............   Passed    0.01 sec
+13/29 Test #13: clearance ........................   Passed    0.01 sec
+14/29 Test #14: filled-measure-replay ............   Passed    0.01 sec
+15/29 Test #15: natural_envelope .................   Passed    0.03 sec
+16/29 Test #16: contour_motion_replay ............   Passed    0.02 sec
+17/29 Test #17: contour_weight_intervals .........   Passed    0.08 sec
+18/29 Test #18: native_audit .....................   Passed    0.02 sec
+19/29 Test #19: cmap .............................   Passed    0.03 sec
+20/29 Test #20: cli ..............................   Passed    0.18 sec
+21/29 Test #21: component_cli ....................   Passed    0.21 sec
+22/29 Test #22: turkish_profile ..................   Passed    0.28 sec
+23/29 Test #23: verifier_serialized_cli ..........   Passed    0.03 sec
+24/29 Test #24: component_evidence_replay ........   Passed    0.10 sec
+25/29 Test #25: natural_vertical_section .........   Passed    0.15 sec
+26/29 Test #26: contour_motion_cli ...............   Passed    0.08 sec
+27/29 Test #27: measure_cli ......................   Passed    0.42 sec
+28/29 Test #28: controlled_real_font_geometry ....   Passed    0.07 sec
+29/29 Test #29: reader_differential ..............   Passed    0.02 sec
+100% tests passed out of 29
+Total Test time (real) =   2.29 sec
+
+address and undefined behavior sanitizers, leak detection disabled
+Homebrew clang version 22.1.8
+100% tests passed out of 28
+
+restricted program path, relocated installed c++ client
+100% tests passed out of 28
+Square area lies in [4, 4]
+
+archived packets
+-- All 646 verifier verdicts matched.
+7e3fb156f6318433bd3a7aabcd428a7aba2fc43c53ca767165ffc89744189af7  replayed-verdicts.tsv
+-- Verified 35 separate proof replays across the baseline and candidate
+archived v1 measurement packets: fused cedilla and both shantell-grid and snapshot-o runs
+verified filled-measure-v1
+verified filled-measure-v1
+verified filled-measure-v1
+verified filled-measure-v1
+verified filled-measure-v1
+
+full scan json matching v0.6.2 (sha-256)
+0a326e876d7f1c025ebdeb32068a671fcf687cb6ba50ebbe24e756bac5976575  bangers.json
+14c0da11654a09802774d6e85e7f68a9d6d48d840f484cc7de5036a8b633289d  fira.json
+524bd6339ad162ad63c3a53970521941ac4c0624233a2a7fc989f8ea41e1c203  historical.json
+43606cb7e348892bb3f0dd29d455da675fae0e68d967cfd050421ee3982be86f  raleway.json
+
+motion study
+generate historical paired=6241 accepted=6205 rejected=0 elapsed_s=2.79092
+generate bangers paired=583 accepted=7 rejected=0 elapsed_s=0.0922783
+replay historical paired=6241 accepted=6205 rejected=0 elapsed_s=2.06836
+replay bangers paired=583 accepted=7 rejected=0 elapsed_s=0.0602205
+-- Every corpus row, selected CLI packet and enumeration matched the reference
+
+bangers paired run, frozen verifier
+{"paired_denominator":583,"original_inconclusive_new_decisions":{"different":423},"frozen_verifier":{"accepted":576,"no_difference_claim":7},"rejected_claims":0}
+
+natural dejavu sans 2.35, gid 152 measured against empty gid 3, depth 4
+{"status":"bounded","stop":"depth_limit","checked":"not_run","cells":253,"charged_piece_checks":18216,"pieces":72,"max_cells":4097,"max_work":1000000,"max_depth":4,"curve_depth":2}
+v0.6.2 selected outline measurement
+{"method":"dyadic-hull-chords-v1","left":{"area":["3936627/32","93166839/64"],"moment_x":["1586460681/16","1260417422979/1024"],"moment_y":["7019005941/64","1349734240773/1024"],"centroid":[["4836/71","320177/32"],["5349/71","1028597/96"]]}}
+v0.7.0 direct font measurement
+{"method":"dyadic-hull-chords-v2","left":{"area":["3936627/32","93166839/64"],"moment_x":["1586460681/16","37546236117/32"],"moment_y":["7219436019/64","2538388580847/2048"],"centroid":[["115","1497"],["3482603/44943","1870"]]}}
+verified filled-measure-v1
+
+stationary run with a split quadratic
+{"status":"no_replayable_certificate","method_or_stop":"unresolved_curves"}
+verified representation-v1
+rejected interval gap or overlap
+
+system last-resort format 13 font inventory, v0.6.2
+Invalid OpenType font: cmap character or glyph
+exit=7
+v0.7.0, freetype scalar comparison
+sha256=31eee5cd991e615fa7c8288555ace70b1170b4c18e35cbd18cf49428aa41838c
+glyph_count=7
+mappings=1112064
+limitation=CFF font matrix outside the common design-unit frame
+freetype_scalar_queries=1112064
+matching_nonzero=1112064
+FT_Get_Char_Index_D800=5
+FT_Get_Char_Index_DC00=6
+exit=0

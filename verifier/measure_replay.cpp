@@ -129,29 +129,39 @@ bool certify_label(const std::vector<Arc> &arcs, const Rect &r, const Point &sam
     return true;
 }
 
-void integrate(RegionMeasures &m, bool full, const Rect &r) {
+void integrate(RegionMeasures &m, bool full, const Rect &r, MomentRule rule) {
     Rational s = (r.hi.x - r.lo.x) * (r.hi.y - r.lo.y);
     m.area.upper += s;
     if (full)
         m.area.lower += s;
-    auto axis = [&](MeasureInterval &target, const Rational &lo, const Rational &hi) {
+    auto axis = [&](MeasureInterval &target, const Rational &lo, const Rational &hi,
+                    const Rational &cross_span) {
         if (full) {
             const Rational integral = s * (lo + hi) / 2;
             target.lower += integral;
             target.upper += integral;
-        } else {
+        } else if (rule == MomentRule::cell_extrema) {
             target.lower += s * std::min(Rational(0), lo);
             target.upper += s * std::max(Rational(0), hi);
+        } else {
+            // For any subset of the cell, its first moment lies between the
+            // integrals of the negative and positive parts. Recover both
+            // from the signed integral and the integral of |coordinate|.
+            const Rational integral = s * (lo + hi) / 2;
+            const Rational absolute = cross_span * (hi * abs(hi) - lo * abs(lo)) / 2;
+            target.lower += (integral - absolute) / 2;
+            target.upper += (integral + absolute) / 2;
         }
     };
-    axis(m.moment_x, r.lo.x, r.hi.x);
-    axis(m.moment_y, r.lo.y, r.hi.y);
+    axis(m.moment_x, r.lo.x, r.hi.x, r.hi.y - r.lo.y);
+    axis(m.moment_y, r.lo.y, r.hi.y, r.hi.x - r.lo.x);
 }
 
 struct Replay {
     const InputCurves &inputs;
     std::string_view tree;
     unsigned max_depth;
+    MomentRule rule;
     Budget &budget;
     std::array<RegionMeasures, 7> results{};
     std::size_t pos = 0, work = 0;
@@ -208,14 +218,14 @@ struct Replay {
         unsigned possibilities = (a == 2 ? 15u : a ? 12u : 3u) & (b == 2 ? 15u : b ? 10u : 5u);
         for (unsigned op = 0; op < 7; ++op)
             if (possibilities & masks[op])
-                integrate(results[op], (possibilities & ~masks[op]) == 0, box);
+                integrate(results[op], (possibilities & ~masks[op]) == 0, box, rule);
     }
 };
 } // namespace
 
 std::array<RegionMeasures, 7> replay_measure_tree(const Outline &a, const Outline &b, unsigned curve_depth,
                                                   unsigned max_depth, const json::value &claimed_box,
-                                                  std::string_view tree, Budget &budget) {
+                                                  std::string_view tree, MomentRule rule, Budget &budget) {
     need(a.frame == b.frame && !a.frame.empty() && a.units_per_em == b.units_per_em && a.units_per_em,
          "measurement frame mismatch");
     InputCurves geometry;
@@ -228,7 +238,7 @@ std::array<RegionMeasures, 7> replay_measure_tree(const Outline &a, const Outlin
         ++root.hi.y;
     need(claimed_box == json::array{root.lo.x.str(), root.lo.y.str(), root.hi.x.str(), root.hi.y.str()},
          "measurement root extent");
-    Replay replay{geometry, tree, max_depth, budget};
+    Replay replay{geometry, tree, max_depth, rule, budget};
     replay.common.resize(tree.size());
     replay.read_tree(0);
     need(replay.pos == tree.size(), "trailing measurement cells");
@@ -236,12 +246,17 @@ std::array<RegionMeasures, 7> replay_measure_tree(const Outline &a, const Outlin
     replay.node(root, {2, 2});
     for (auto &m : replay.results)
         if (m.area.lower > 0) {
-            auto ratio = [&](const MeasureInterval &v) -> MeasureInterval {
-                return {v.lower / (v.lower < 0 ? m.area.lower : m.area.upper),
-                        v.upper / (v.upper < 0 ? m.area.upper : m.area.lower)};
+            auto centroid = [&](const MeasureInterval &v, const Rational &lo, const Rational &hi) {
+                MeasureInterval range{v.lower / (v.lower < 0 ? m.area.lower : m.area.upper),
+                                      v.upper / (v.upper < 0 ? m.area.upper : m.area.lower)};
+                if (rule == MomentRule::signed_integral) {
+                    range.lower = std::max(range.lower, lo);
+                    range.upper = std::min(range.upper, hi);
+                }
+                return range;
             };
-            m.centroid_x = ratio(m.moment_x);
-            m.centroid_y = ratio(m.moment_y);
+            m.centroid_x = centroid(m.moment_x, root.lo.x, root.hi.x);
+            m.centroid_y = centroid(m.moment_y, root.lo.y, root.hi.y);
         }
     return replay.results;
 }

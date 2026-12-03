@@ -50,7 +50,12 @@ public:
                     invalid("invalid or overlapping cmap groups");
                 if (start >= num_glyphs || (format == 12 && last - first >= num_glyphs - start))
                     invalid("cmap glyph outside inventory");
-                for (auto cp = first; cp <= last; ++cp) simple(cp, format == 12 ? start + cp - first : start);
+                for (auto cp = first; cp <= last; ++cp) {
+                    // Some last-resort fonts assign fallback glyphs to UTF-16
+                    // surrogate code points. They are absent from the scalar inventory.
+                    if (format == 13 && !scalar(cp)) continue;
+                    simple(cp, format == 12 ? start + cp - first : start);
+                }
                 previous = last;
             }
         } else {

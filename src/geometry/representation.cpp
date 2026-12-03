@@ -90,11 +90,32 @@ std::optional<Rational> parameter_ratio(const Polynomial& p, const Polynomial& q
     return ratio;
 }
 
+bool constant_at(const Segment& segment, const Point& point) {
+    return std::all_of(segment.begin(), segment.end(), [&](const Point& p) { return p == point; });
+}
+
 struct Cursor {
     const Contour& contour;
     bool reversed;
     std::size_t index, finished = 0;
     Rational begin = 0;
+
+    std::size_t next(std::size_t i) const {
+        return reversed ? (i ? i - 1 : contour.size() - 1) : (i + 1) % contour.size();
+    }
+
+    // The current segment is constant. Stop at the end of this circuit.
+    std::size_t constant_run(ComparisonBudget& cost) const {
+        std::size_t count = 1, i = index;
+        const Point& point = contour[index].front();
+        while (count < contour.size() - finished) {
+            cost.visit();
+            i = next(i);
+            if (!constant_at(contour[i], point)) break;
+            ++count;
+        }
+        return count;
+    }
 
     PieceInterval take(const Rational& end, ComparisonBudget& cost) {
         PieceInterval interval{index, begin, end};
@@ -106,8 +127,7 @@ struct Cursor {
         if (end == 1) {
             ++finished;
             begin = 0;
-            if (reversed) index = index ? index - 1 : contour.size() - 1;
-            else index = (index + 1) % contour.size();
+            index = next(index);
         }
         return interval;
     }
@@ -115,10 +135,34 @@ struct Cursor {
 
 std::optional<std::vector<PieceMatch>> align(Cursor a, Cursor b, ComparisonBudget& cost) {
     std::vector<PieceMatch> pieces;
+    auto append = [&](const Rational& end_a, const Rational& end_b) {
+        if (pieces.size() >= cost.limits.max_certificate_pieces - cost.stats.certificate_pieces)
+            throw StopReason::certificate_limit;
+        pieces.push_back({a.take(end_a, cost), b.take(end_b, cost)});
+    };
     while (a.finished != a.contour.size() && b.finished != b.contour.size()) {
         cost.visit();
         const auto& left = a.contour[a.index];
         const auto& right = b.contour[b.index];
+        if (a.begin == 0 && b.begin == 0 &&
+            constant_at(left, left.front()) && constant_at(right, left.front())) {
+            const auto n = a.constant_run(cost);
+            const auto m = b.constant_run(cost);
+            // Pair the common prefix. Tile the last segment on the shorter
+            // side by the remaining constant segments on the longer side.
+            const auto prefix = std::min(n, m) - 1;
+            for (std::size_t i = 0; i < prefix; ++i) {
+                cost.visit();
+                append(1, 1);
+            }
+            const auto remaining = std::max(n, m) - prefix;
+            for (std::size_t i = 1; i <= remaining; ++i) {
+                cost.visit();
+                const Rational t = cost.bounded(Rational(i, remaining));
+                append(n < m ? t : Rational(1), m < n ? t : Rational(1));
+            }
+            continue;
+        }
         const bool same_whole = a.begin == 0 && b.begin == 0 && left.size() == right.size() &&
             (b.reversed ? std::equal(left.begin(), left.end(), right.rbegin()) : left == right);
         Rational end_a = 1, end_b = 1;
@@ -130,9 +174,7 @@ std::optional<std::vector<PieceMatch>> align(Cursor a, Cursor b, ComparisonBudge
             if (*ratio < 1) end_b = cost.bounded(b.begin + cost.bounded(cost.bounded(1 - b.begin) * *ratio));
             if (*ratio > 1) end_a = cost.bounded(a.begin + cost.bounded(cost.bounded(1 - a.begin) / *ratio));
         }
-        if (pieces.size() >= cost.limits.max_certificate_pieces - cost.stats.certificate_pieces)
-            throw StopReason::certificate_limit;
-        pieces.push_back({a.take(end_a, cost), b.take(end_b, cost)});
+        append(end_a, end_b);
     }
     if (a.finished != a.contour.size() || b.finished != b.contour.size())
         return std::nullopt;
