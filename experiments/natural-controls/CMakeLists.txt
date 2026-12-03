@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.20)
+project(real_geometry_control_replay LANGUAGES CXX)
+find_package(glyphometry CONFIG REQUIRED)
+set(GLYPHOMETRY_BUILD_EXPERIMENTS ON)
+set(BUILD_TESTING OFF)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/natural-controls.cmake")

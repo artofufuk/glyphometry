@@ -1,0 +1,93 @@
+{
+  "family": "Bangers",
+  "style": "Regular",
+  "license": "SIL OFL 1.1",
+  "project_url": "https://github.com/googlefonts/bangers",
+  "license_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/bangers/OFL.txt",
+  "versions": {
+    "2.000": {
+      "filename": "Bangers-2.000.ttf",
+      "sha256": "6c5874194064636ba5247288704aa31f3b48345df405598a0f4cee4b066a7009",
+      "size_bytes": 95664,
+      "name_id_5": "Version 2.000",
+      "name_id_6": "Bangers-Regular",
+      "name_id_0": "Copyright 2010 The Bangers Project Authors (contact@sansoxygen.com)",
+      "name_id_13": "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: http://scripts.sil.org/OFL",
+      "upem": 1000,
+      "glyph_count": 586,
+      "distinct_best_cmap_glyphs": 558,
+      "best_cmap_entries": 558,
+      "sfnt_tables": [
+        "GDEF",
+        "GPOS",
+        "GSUB",
+        "OS/2",
+        "cmap",
+        "cvt ",
+        "fpgm",
+        "gasp",
+        "glyf",
+        "head",
+        "hhea",
+        "hmtx",
+        "loca",
+        "maxp",
+        "name",
+        "post",
+        "prep"
+      ],
+      "physical_tables": 17,
+      "best_cmap_unencoded_glyph_count": 28,
+      "os2_weight": 400,
+      "os2_width": 5,
+      "distribution": "Roblox macOS 0.745.0.7451137 (7451137), Contents/Resources/content/fonts/Bangers-Regular.ttf"
+    },
+    "2.100": {
+      "filename": "Bangers-2.100.ttf",
+      "sha256": "1f9bcc5a779979918a0b8bbff38c87378040f0e52a45eecd47be7b2c6da363c2",
+      "size_bytes": 92468,
+      "name_id_5": "Version 2.100; ttfautohint (v1.8.4.7-5d5b);gftools[0.9.31]",
+      "name_id_6": "Bangers-Regular",
+      "name_id_0": "Copyright 2010 The Bangers Project Authors (https://github.com/googlefonts/bangers)",
+      "name_id_13": "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://scripts.sil.org/OFL",
+      "upem": 1000,
+      "glyph_count": 593,
+      "distinct_best_cmap_glyphs": 557,
+      "best_cmap_entries": 557,
+      "sfnt_tables": [
+        "GDEF",
+        "GPOS",
+        "GSUB",
+        "OS/2",
+        "cmap",
+        "cvt ",
+        "fpgm",
+        "gasp",
+        "glyf",
+        "head",
+        "hhea",
+        "hmtx",
+        "loca",
+        "maxp",
+        "name",
+        "post",
+        "prep"
+      ],
+      "physical_tables": 17,
+      "best_cmap_unencoded_glyph_count": 36,
+      "os2_weight": 400,
+      "os2_width": 5,
+      "distribution": "Google Fonts versioned TTF endpoint, pinned in the local acquisition manifest",
+      "source_url": "https://fonts.gstatic.com/s/bangers/v25/FeVQS0BTqb0h60ACL5la2bxii28.ttf"
+    }
+  },
+  "best_cmap_overlap_count": 556,
+  "best_cmap_union_count": 559,
+  "left_only_scalars": [
+    "U+0000",
+    "U+00AD"
+  ],
+  "right_only_scalars": [
+    "U+0312"
+  ]
+}

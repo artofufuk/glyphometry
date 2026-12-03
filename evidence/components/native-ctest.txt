@@ -1,0 +1,9 @@
+Test project <workspace>/work/deep/component-build
+    Start  9: components
+1/2 Test  #9: components .......................   Passed    0.02 sec
+    Start 10: component_cli
+2/2 Test #10: component_cli ....................   Passed    0.41 sec
+
+100% tests passed out of 2
+
+Total Test time (real) =   0.44 sec

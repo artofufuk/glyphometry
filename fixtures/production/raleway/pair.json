@@ -1,0 +1,97 @@
+{
+  "axes": {
+    "wght": 100
+  },
+  "codepoint": "U+04A0",
+  "font_design_revision_from_metadata": "938ac770222935d0d9d7b7b60e9373afd0cc5543",
+  "fonttools_pipeline": "subset.Subsetter then instantiateVariableFont(wght=100, overlap=OverlapMode.REMOVE); see build_pair.py",
+  "hb_invocation": [
+    "hb-subset",
+    "--unicodes=04A0",
+    "--variations=wght=100",
+    "--no-hinting",
+    "--no-layout-closure",
+    "--no-bidi-closure",
+    "--glyph-names",
+    "--name-IDs=0,1,2,3,4,5,6,13,14",
+    "<input.ttf>",
+    "-o",
+    "<temporary.ttf>"
+  ],
+  "input_format": "OpenType variable TrueType, Raleway 4.026",
+  "negative_control": {
+    "on_curve_after": [
+      677,
+      0
+    ],
+    "on_curve_before": [
+      676,
+      0
+    ],
+    "parent": "union.ttf"
+  },
+  "outputs": {
+    "changed.ttf": {
+      "bounds": [
+        0,
+        0,
+        677,
+        710
+      ],
+      "contours": 1,
+      "gid": 1,
+      "glyf_table_sha256": "56925eb8985ceacc346c48ce7d9868f746f4aada29c7c27791260824ecf70d95",
+      "metrics": [
+        683,
+        0
+      ],
+      "name": "uni04A0",
+      "sha256": "0d80be2a183b9272d52a0f1215beb3aa08c9f21461cb5e835c922a6cbb085937",
+      "upem": 1000
+    },
+    "keep.ttf": {
+      "bounds": [
+        0,
+        0,
+        676,
+        710
+      ],
+      "contours": 2,
+      "gid": 1,
+      "glyf_table_sha256": "24d122e70b9ab01bf5b50e8ebcbb3baed0ecaeeb814b415fc765155c54f210ad",
+      "metrics": [
+        683,
+        0
+      ],
+      "name": "uni04A0",
+      "sha256": "69813afcf0e5efaafd005a4173f89dd74a70dc69589f646f2eb25c654b423c58",
+      "upem": 1000
+    },
+    "union.ttf": {
+      "bounds": [
+        0,
+        0,
+        676,
+        710
+      ],
+      "contours": 1,
+      "gid": 1,
+      "glyf_table_sha256": "b4f98e03a889513dde611d97ef3bf49d2103de0718eb34d29969b3b0e99c98be",
+      "metrics": [
+        683,
+        0
+      ],
+      "name": "uni04A0",
+      "sha256": "0d1b976ce9d771f21c299fb475d62de38aea8c0348551df8df0c55d2d6580878",
+      "upem": 1000
+    }
+  },
+  "source_gid": 567,
+  "source_sha256": "8bbcc3eb8275c388f4bcd998832f8a4b943eadbaf6a595205312774b5951aefb",
+  "source_url": "https://raw.githubusercontent.com/google/fonts/06bfe0d62a98375cb09c942fa18e68bd32cff057/ofl/raleway/Raleway%5Bwght%5D.ttf",
+  "tools": {
+    "fontTools": "4.62.1",
+    "hb-subset": "hb-subset (HarfBuzz) 15.2.0",
+    "skia-pathops": "0.9.2"
+  }
+}

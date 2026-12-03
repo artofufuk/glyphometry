@@ -1,0 +1,208 @@
+{
+  "schema": "glyphometry.production-selection/1",
+  "preregistration_sha256": "ce744463b889c7002e1d897fe50079a612b7385cf0f236c70fc33284127b7004",
+  "files": {
+    "dj35": {
+      "path": "historical/DejaVuSans-2.35.ttf",
+      "sha256": "3fdf69cabf06049ea70a00b5919340e2ce1e6d02b0cc3c4b44fb6801bd1e0d22"
+    },
+    "dj36": {
+      "path": "historical/DejaVuSans-2.36.ttf",
+      "sha256": "511f7641ba7f59b2fc6bef4a53e4cc7ee1b0fbe8aae4a097a875d32af07b7d2d"
+    },
+    "b20": {
+      "path": "bangers/Bangers-2.000.ttf",
+      "sha256": "6c5874194064636ba5247288704aa31f3b48345df405598a0f4cee4b066a7009"
+    },
+    "b21": {
+      "path": "bangers/Bangers-2.100.ttf",
+      "sha256": "1f9bcc5a779979918a0b8bbff38c87378040f0e52a45eecd47be7b2c6da363c2"
+    },
+    "grid-pre": {
+      "path": "shantell/shantell-before.json",
+      "sha256": "1bcdb1082dd17cdbc6b801ddbd5175be3a035fcbe5fc61571501a4873baaf14f"
+    },
+    "grid-post": {
+      "path": "shantell/shantell-after.json",
+      "sha256": "a8e9f366bee5f5b4f9aeeae6997da98e50ba499068b0530ec401c1c4170b96f2"
+    },
+    "keep": {
+      "path": "production/raleway/keep.ttf",
+      "sha256": "69813afcf0e5efaafd005a4173f89dd74a70dc69589f646f2eb25c654b423c58"
+    },
+    "union": {
+      "path": "production/raleway/union.ttf",
+      "sha256": "0d1b976ce9d771f21c299fb475d62de38aea8c0348551df8df0c55d2d6580878"
+    },
+    "fontc": {
+      "path": "production/raleway/fontc.ttf",
+      "sha256": "ff80a2b83f8353ea42aa0917ab14d64736b092ce0f0c9214a84c105e431dbef9"
+    },
+    "fonttools-union": {
+      "path": "production/raleway/fonttools-union.ttf",
+      "sha256": "6dfb136c7c9f12aeb5c5184ba26f0034c3e9aa7182ad95852ccd86b0f7c6c7b6"
+    },
+    "components": {
+      "path": "production/source-sans/components.ttf",
+      "sha256": "93a4706bef8a281cec57e9d3cc97f7a23f1ea72dd0b182fcbf38fce75cf0f3ec"
+    },
+    "decomposed": {
+      "path": "production/source-sans/decomposed.ttf",
+      "sha256": "9eec294a0c97506d573f9dac60b00745fe86f0d61a90e0abc6a1e419710503a5"
+    },
+    "scp-otf": {
+      "path": "production/source-code/SourceCodePro-Regular.otf",
+      "sha256": "1b87680aa1b825253e65d051755664ade67cd6b842c19cb669a88a0dc57ddae0"
+    },
+    "scp-ttf": {
+      "path": "production/source-code/SourceCodePro-Regular.ttf",
+      "sha256": "50b50d9fad5a49ac34129b606027a80e1b7ccd799bb91734bb4f60cdaaeb0ac0"
+    }
+  },
+  "cases": {
+    "djv-dots": {
+      "group": "release_revision",
+      "files": [
+        "dj35",
+        "dj36"
+      ],
+      "selector": "gid",
+      "values": [
+        6199,
+        6211
+      ]
+    },
+    "djv-qof": {
+      "group": "release_revision",
+      "files": [
+        "dj35",
+        "dj36"
+      ],
+      "selector": "cmap",
+      "values": [
+        1511,
+        1511
+      ]
+    },
+    "djv-lira": {
+      "group": "release_revision",
+      "files": [
+        "dj35",
+        "dj36"
+      ],
+      "selector": "cmap",
+      "values": [
+        8378,
+        8378
+      ]
+    },
+    "bangers-kra": {
+      "group": "distribution_revision",
+      "files": [
+        "b20",
+        "b21"
+      ],
+      "selector": "cmap",
+      "values": [
+        312,
+        312
+      ]
+    },
+    "raleway-instance": {
+      "group": "production_workflow",
+      "files": [
+        "keep",
+        "union"
+      ],
+      "selector": "cmap",
+      "values": [
+        1184,
+        1184
+      ]
+    },
+    "raleway-compiler": {
+      "group": "production_workflow",
+      "files": [
+        "fontc",
+        "fonttools-union"
+      ],
+      "selector": "cmap",
+      "values": [
+        1184,
+        1184
+      ]
+    },
+    "shantell-grid": {
+      "group": "production_workflow",
+      "files": [
+        "grid-pre",
+        "grid-post"
+      ],
+      "selector": "outline_json",
+      "values": [
+        917,
+        917
+      ]
+    },
+    "source-decompose": {
+      "group": "production_workflow",
+      "files": [
+        "components",
+        "decomposed"
+      ],
+      "selector": "cmap",
+      "values": [
+        304,
+        304
+      ]
+    },
+    "controlled-split": {
+      "group": "controlled_mutation",
+      "files": [
+        "keep",
+        "keep"
+      ],
+      "selector": "gid",
+      "values": [
+        1,
+        1
+      ]
+    },
+    "identical": {
+      "group": "same_file_control",
+      "files": [
+        "keep",
+        "keep"
+      ],
+      "selector": "gid",
+      "values": [
+        1,
+        1
+      ]
+    },
+    "holdout-h": {
+      "group": "heldout_production",
+      "files": [
+        "scp-otf",
+        "scp-ttf"
+      ],
+      "selector": "cmap",
+      "values": [
+        72,
+        72
+      ]
+    },
+    "holdout-o": {
+      "group": "heldout_production",
+      "files": [
+        "scp-otf",
+        "scp-ttf"
+      ],
+      "selector": "cmap",
+      "values": [
+        111,
+        111
+      ]
+    }
+  }
+}

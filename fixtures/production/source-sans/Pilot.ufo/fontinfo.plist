@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>familyName</key><string>Glyphometry Component Pilot</string>
+<key>styleName</key><string>Regular</string>
+<key>unitsPerEm</key><integer>1000</integer>
+<key>ascender</key><integer>1000</integer><key>descender</key><integer>-200</integer>
+<key>copyright</key><string>Copyright 2010-2020 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.</string>
+<key>openTypeNameLicense</key><string>SIL Open Font License, Version 1.1</string>
+<key>openTypeHeadCreated</key><string>2000/01/01 00:00:00</string>
+</dict></plist>

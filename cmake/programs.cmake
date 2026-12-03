@@ -1,0 +1,40 @@
+function(glyphometry_program target output)
+    add_executable(${target} ${ARGN})
+    set_target_properties(${target} PROPERTIES OUTPUT_NAME ${output} CXX_EXTENSIONS OFF)
+    install(TARGETS ${target} RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+endfunction()
+
+glyphometry_program(glyphometry_cli glyphometry apps/scan/main.cpp apps/scan/scan.cpp)
+target_link_libraries(glyphometry_cli PRIVATE glyphometry_app_common)
+target_compile_definitions(glyphometry_cli PRIVATE GLYPHOMETRY_VERSION_STRING="${PROJECT_VERSION}")
+glyphometry_program(glyphometry_explain glyphometry-explain apps/explain/main.cpp)
+target_link_libraries(glyphometry_explain PRIVATE glyphometry_app_common)
+
+glyphometry_program(glyphometry_profile glyphometry-profile apps/profile/main.cpp)
+target_include_directories(glyphometry_profile PRIVATE src/support)
+target_link_libraries(glyphometry_profile PRIVATE glyphometry glyphometry_json)
+install(DIRECTORY profiles/ DESTINATION "${CMAKE_INSTALL_DATADIR}/glyphometry/profiles")
+
+if(TARGET glyphometry_verifier)
+    target_link_libraries(glyphometry_profile PRIVATE glyphometry::verifier)
+    target_compile_definitions(glyphometry_profile PRIVATE GLYPHOMETRY_PROFILE_REPLAY)
+
+    glyphometry_program(glyphometry_verify glyphometry-verify apps/verify/main.cpp)
+    target_link_libraries(glyphometry_verify PRIVATE glyphometry::verifier)
+
+    glyphometry_program(glyphometry_proof_demo glyphometry-proof-demo examples/proof/main.cpp)
+    target_link_libraries(glyphometry_proof_demo PRIVATE glyphometry glyphometry::verifier)
+
+    glyphometry_program(glyphometry_certify glyphometry-certify apps/certify/main.cpp)
+    target_link_libraries(glyphometry_certify PRIVATE glyphometry_app_common glyphometry::verifier)
+
+    glyphometry_program(glyphometry_measure glyphometry-measure apps/measure/main.cpp)
+    target_link_libraries(glyphometry_measure PRIVATE glyphometry_app_common glyphometry::verifier)
+
+    glyphometry_program(glyphometry_natural_vertical glyphometry-natural-vertical experiments/natural-vertical/main.cpp)
+    target_include_directories(glyphometry_natural_vertical PRIVATE src/support)
+    target_link_libraries(glyphometry_natural_vertical PRIVATE glyphometry_app_common glyphometry::verifier)
+
+    glyphometry_program(glyphometry_motion glyphometry-motion apps/motion/main.cpp)
+    target_link_libraries(glyphometry_motion PRIVATE glyphometry glyphometry::motion_weights)
+endif()

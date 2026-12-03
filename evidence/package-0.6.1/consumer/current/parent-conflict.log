@@ -1,0 +1,14 @@
+-- The CXX compiler identification is AppleClang 17.0.0.17000603
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring done (4.7s)
+-- Generating done (0.2s)
+-- Build files have been written to: <workspace>/work/consumer-checks/green/parent
+[1/2] Building CXX object CMakeFiles/component_test.dir/probe.cpp.o
+[2/2] Linking CXX executable component_test
+Test project <workspace>/work/consumer-checks/green/parent
+
+Total Tests: 0

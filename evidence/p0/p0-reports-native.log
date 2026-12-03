@@ -1,0 +1,8 @@
+[1/1] cd <workspace>/work/deep/baseline-build && /opt/homebrew/bin/cmake -DCLI=<workspace>/work/deep/baseline-build/glyphometry -DAUDIT=<workspace>/work/deep/baseline-build/native_audit -DFIXTURES=<workspace>/work/deep/baseline/glyphometry-0.4.0/fixtures -DOUTPUT_DIR=<workspace>/work/deep/baseline-build/reports -P <workspace>/work/deep/baseline/glyphometry-0.4.0/tests/replay.cmake
+changed: 4 equal, 3 different, 0 inconclusive; 0 / 0 unpaired; +0 / -0 mappings.
+changed: 6200 equal, 37 different, 4 inconclusive; 0 / 12 unpaired; +12 / -0 mappings.
+changed: 7 equal, 153 different, 423 inconclusive; 3 / 10 unpaired; +1 / -2 mappings.
+-- historical: known controls passed, 6241 unique pairs, 37 checked witnesses, 2 checked translations
+holdout: known controls passed, 7 unique pairs, 3 checked witnesses, 3 checked translations
+bangers: known controls passed, 583 unique pairs, 153 checked witnesses, 0 checked translations
+

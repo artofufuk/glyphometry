@@ -1,0 +1,9 @@
+Focused Release verifier replay on macOS arm64
+    Start  9: chord_envelope_replay
+1/2 Test  #9: chord_envelope_replay ............   Passed    0.01 sec
+    Start 12: component_evidence_replay
+2/2 Test #12: component_evidence_replay ........   Passed    0.12 sec
+
+100% tests passed out of 2
+
+Total Test time (real) =   0.14 sec

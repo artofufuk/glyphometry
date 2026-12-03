@@ -1,0 +1,56 @@
+-- The CXX compiler identification is AppleClang 17.0.0.17000603
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring done (0.3s)
+-- Generating done (0.0s)
+-- Build files have been written to: <workspace>/work/advanced/study/clean-reproduction/build
+[1/43] Building CXX object glyphometry/CMakeFiles/glyphometry_verifier.dir/src/sha256.cpp.o
+[2/43] Building CXX object glyphometry/CMakeFiles/glyphometry_verifier.dir/src/outline_digest.cpp.o
+[3/43] Building CXX object glyphometry/CMakeFiles/glyphometry_verifier.dir/verify/wire.cpp.o
+[4/43] Building CXX object glyphometry/CMakeFiles/glyphometry_verifier.dir/verify/binding.cpp.o
+[5/43] Building CXX object glyphometry/CMakeFiles/glyphometry_verifier.dir/verify/representation_replay.cpp.o
+[6/43] Building CXX object glyphometry/CMakeFiles/glyphometry_verifier.dir/src/json.cpp.o
+[7/43] Building CXX object glyphometry/CMakeFiles/glyphometry_verifier.dir/verify/winding_replay.cpp.o
+[8/43] Building CXX object glyphometry/CMakeFiles/glyphometry_verifier.dir/verify/measure_wire.cpp.o
+[9/43] Building CXX object glyphometry/CMakeFiles/glyphometry_verifier.dir/verify/measure_replay.cpp.o
+[10/43] Building CXX object glyphometry/CMakeFiles/glyphometry_verifier.dir/verify/gap_predicates.cpp.o
+[11/43] Building CXX object glyphometry/CMakeFiles/glyphometry_verifier.dir/verify/gap_replay.cpp.o
+[12/43] Building CXX object glyphometry/CMakeFiles/glyphometry_verifier.dir/verify/curve_gap_replay.cpp.o
+[13/43] Building CXX object glyphometry/CMakeFiles/glyphometry_verifier.dir/verify/motion_wire.cpp.o
+[14/43] Building CXX object glyphometry/CMakeFiles/glyphometry_verifier.dir/verify/polygon_replay.cpp.o
+[15/43] Building CXX object glyphometry/CMakeFiles/glyphometry_verifier.dir/verify/motion_replay.cpp.o
+[16/43] Building CXX object glyphometry/CMakeFiles/glyphometry_verifier.dir/verify/motion_weights_replay.cpp.o
+[17/43] Building CXX object glyphometry/CMakeFiles/glyphometry.dir/src/cff.cpp.o
+[18/43] Building CXX object glyphometry/CMakeFiles/glyphometry.dir/src/sfnt_cmap.cpp.o
+[19/43] Building CXX object glyphometry/CMakeFiles/glyphometry.dir/src/sha256.cpp.o
+[20/43] Building CXX object glyphometry/CMakeFiles/glyphometry.dir/src/font.cpp.o
+[21/43] Building CXX object glyphometry/CMakeFiles/glyphometry.dir/src/geometry.cpp.o
+[22/43] Building CXX object glyphometry/CMakeFiles/glyphometry.dir/src/outline_digest.cpp.o
+[23/43] Building CXX object glyphometry/CMakeFiles/glyphometry.dir/src/representation.cpp.o
+[24/43] Building CXX object glyphometry/CMakeFiles/glyphometry.dir/src/spatial_witness.cpp.o
+[25/43] Building CXX object glyphometry/CMakeFiles/glyphometry.dir/src/measure.cpp.o
+[26/43] Building CXX object glyphometry/CMakeFiles/glyphometry.dir/src/profile/extents.cpp.o
+[27/43] Building CXX object glyphometry/CMakeFiles/glyphometry.dir/src/gaps.cpp.o
+[28/43] Linking CXX static library glyphometry/libglyphometry_verifier.a
+[29/43] Building CXX object glyphometry/CMakeFiles/glyphometry.dir/src/components.cpp.o
+[30/43] Building CXX object glyphometry/CMakeFiles/glyphometry.dir/src/motion.cpp.o
+[31/43] Building CXX object glyphometry/CMakeFiles/glyphometry_motion_weights.dir/src/motion_weights.cpp.o
+[32/43] Linking CXX static library glyphometry/libglyphometry.a
+[33/43] Building CXX object CMakeFiles/motion_study.dir/study.cpp.o
+[34/43] Linking CXX static library glyphometry/libglyphometry_motion_weights.a
+[35/43] Building CXX object glyphometry/CMakeFiles/glyphometry_json.dir/src/json.cpp.o
+[36/43] Linking CXX static library glyphometry/libglyphometry_json.a
+[37/43] Linking CXX executable motion_study
+[38/43] Building CXX object CMakeFiles/motion_permutations.dir/oracle.cpp.o
+[39/43] Linking CXX executable motion_permutations
+[40/43] Building CXX object glyphometry/CMakeFiles/glyphometry_verify.dir/verify/main.cpp.o
+[41/43] Linking CXX executable glyphometry/glyphometry-verify
+[42/43] Building CXX object glyphometry/CMakeFiles/glyphometry_motion.dir/src/motion_cli.cpp.o
+[43/43] Linking CXX executable glyphometry/glyphometry-motion
+generate historical paired=6241 accepted=6205 rejected=0 elapsed_s=2.32843
+generate bangers paired=583 accepted=7 rejected=0 elapsed_s=0.0740584
+replay historical paired=6241 accepted=6205 rejected=0 elapsed_s=1.57568
+replay bangers paired=583 accepted=7 rejected=0 elapsed_s=0.0421665

@@ -1,0 +1,39 @@
+{
+  "releases": {
+    "2.35": {
+      "release_page": "https://github.com/dejavu-fonts/dejavu-fonts/releases/tag/version_2_35",
+      "download": "https://github.com/dejavu-fonts/dejavu-fonts/releases/download/version_2_35/dejavu-fonts-ttf-2.35.zip",
+      "archive_bytes": 5241476,
+      "archive_sha256": "7e0d00f20080784c3a38a845d5858c161af14f0073d9474cdbfdedae883cc747",
+      "archive_font_member": "dejavu-fonts-ttf-2.35/ttf/DejaVuSans.ttf",
+      "archive_license_member": "dejavu-fonts-ttf-2.35/LICENSE",
+      "font_file": "DejaVuSans-2.35.ttf",
+      "font_sha256": "3fdf69cabf06049ea70a00b5919340e2ce1e6d02b0cc3c4b44fb6801bd1e0d22",
+      "font_bytes": 756072,
+      "license_file": "LICENSE-2.35.txt",
+      "license_sha256": "d75938dec098f06f0ac3c00853065d94f020be1c3c62ef1dc2975ba15b4d9b0e",
+      "name_1_family": "DejaVu Sans",
+      "name_2_subfamily": "Book",
+      "name_5_version": "Version 2.35",
+      "units_per_em": 2048
+    },
+    "2.36": {
+      "release_page": "https://github.com/dejavu-fonts/dejavu-fonts/releases/tag/version_2_36",
+      "download": "https://github.com/dejavu-fonts/dejavu-fonts/releases/download/version_2_36/dejavu-fonts-ttf-2.36.zip",
+      "archive_bytes": 5523721,
+      "archive_sha256": "e7228104a52f22575d88be28a388c37a06309c8c1f4b4f536ec9813c31ddb3d2",
+      "archive_font_member": "dejavu-fonts-ttf-2.36/ttf/DejaVuSans.ttf",
+      "archive_license_member": "dejavu-fonts-ttf-2.36/LICENSE",
+      "font_file": "DejaVuSans-2.36.ttf",
+      "font_sha256": "511f7641ba7f59b2fc6bef4a53e4cc7ee1b0fbe8aae4a097a875d32af07b7d2d",
+      "font_bytes": 757076,
+      "license_file": "LICENSE-2.36.txt",
+      "license_sha256": "7a083b136e64d064794c3419751e5c7dd10d2f64c108fe5ba161eae5e5958a93",
+      "name_1_family": "DejaVu Sans",
+      "name_2_subfamily": "Book",
+      "name_5_version": "Version 2.36",
+      "units_per_em": 2048
+    }
+  },
+  "method": "Downloaded from GitHub release asset links, checked ZIP CRCs, verified font and LICENSE member bytes against the distributed local inputs, and checked name table family, style and version. SHA-256 lists locally measured digests."
+}

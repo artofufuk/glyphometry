@@ -1,0 +1,7 @@
+{
+  "ctest_groups": ["font", "geometry", "cff", "native_audit", "cmap", "cli"],
+  "release": {"passed": 6, "failed": 0},
+  "address_sanitizer": {"compiler": "Clang 22", "passed": 6, "failed": 0, "full_scan_audit": true, "leak_detection": false},
+  "undefined_behavior_sanitizer": {"compiler": "Apple Clang 17", "trap_mode": true, "passed": 6, "failed": 0, "full_scan_audit": true},
+  "full_reports": {"verified_matched_pairs": 6831, "verified_difference_witnesses": 193, "verified_translations": 5}
+}

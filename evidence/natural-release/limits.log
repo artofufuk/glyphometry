@@ -1,0 +1,6 @@
+disabled unresolved_curves grid_searched;candidate_set_exhausted;some_queries_ambiguous work=1224 spatial_work=0 milliseconds=1.65246
+fixed_bound unresolved_curves grid_searched;candidate_set_exhausted;some_queries_ambiguous;spatial_row_limit work=97900 spatial_work=96676 milliseconds=131.785
+deadline_5ms time_budget grid_searched;candidate_set_exhausted;some_queries_ambiguous;spatial_time_budget work=3774 spatial_work=2550 milliseconds=5.12483
+cancel_after_5ms cancelled grid_searched;candidate_set_exhausted;some_queries_ambiguous;spatial_cancelled work=4076 spatial_work=2852 milliseconds=6.36579
+three_input_bits coordinate_bit_budget  work=2 spatial_work=0 milliseconds=0.008959
+1024_intermediate_bits intermediate_bit_budget  work=246 spatial_work=0 milliseconds=0.124459

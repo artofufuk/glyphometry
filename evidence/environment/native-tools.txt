@@ -1,0 +1,19 @@
+cmake version 4.4.0
+
+CMake suite maintained and supported by Kitware (kitware.com/cmake).
+Apple clang version 17.0.0 (clang-1700.6.3.2)
+Target: arm64-apple-darwin25.5.0
+Thread model: posix
+InstalledDir: /Library/Developer/CommandLineTools/usr/bin
+Homebrew clang version 22.1.8
+Target: arm64-apple-darwin25.5.0
+Thread model: posix
+InstalledDir: /opt/homebrew/Cellar/llvm/22.1.8/bin
+Configuration file: /opt/homebrew/Cellar/llvm/22.1.8/etc/clang/arm64-apple-darwin25.cfg
+1.13.2
+Darwin arm64
+ProductName:		macOS
+ProductVersion:		26.5.2
+BuildVersion:		25F84
+26.7.20
+#define BOOST_LIB_VERSION "1_92"

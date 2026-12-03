@@ -1,0 +1,46 @@
+{
+  "files": {
+    "otf-0048": {
+      "path": "production/source-code/otf-0048.json",
+      "sha256": "a82b5a74235bf1d7eb521a6f4a8adf6dd02bf38be456bc1fb7f2116d882b604e"
+    },
+    "ttf-0048": {
+      "path": "production/source-code/ttf-0048.json",
+      "sha256": "e6e20031d41707ccb100e92403d5c2a0822fadb806b8eb0a9e265094777d02fb"
+    },
+    "otf-006F": {
+      "path": "production/source-code/otf-006F.json",
+      "sha256": "302c1a9767351e346430dee28a8570a1cdad62dc2773a02a541e3f8c410eca1d"
+    },
+    "ttf-006F": {
+      "path": "production/source-code/ttf-006F.json",
+      "sha256": "48355756478877bbd56dd109ac2cba9dde94c21285a414d2fab537c7a1d25510"
+    }
+  },
+  "cases": {
+    "snapshot-h": {
+      "group": "supplemental_same_holdout",
+      "files": [
+        "otf-0048",
+        "ttf-0048"
+      ],
+      "selector": "freetype_outline",
+      "values": [
+        9,
+        9
+      ]
+    },
+    "snapshot-o": {
+      "group": "supplemental_same_holdout",
+      "files": [
+        "otf-006F",
+        "ttf-006F"
+      ],
+      "selector": "freetype_outline",
+      "values": [
+        42,
+        42
+      ]
+    }
+  }
+}

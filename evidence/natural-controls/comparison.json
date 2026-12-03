@@ -1,0 +1,240 @@
+{
+  "schema": "glyphometry.real-control-comparison/1",
+  "population": "controlled changes derived from real font geometry",
+  "denominator_per_arm": 6,
+  "historical_specimens": 1,
+  "independent_natural_revision_cases": 0,
+  "fill_rule": "regularized nonzero",
+  "stage": "first-stage independent real-font gap replay completed before control comparisons",
+  "arms": {
+    "frozen-0.5.0": {
+      "accepted": 6,
+      "binary_claims_verified": 42,
+      "predeclared_winding_probe_replays": 14,
+      "report": "report-0.5.0.json",
+      "audit": "audit-0.5.0.json",
+      "report_sha256": "354866dfe4dd339d9aa8a6fea29dbb287ea16b6bc2dd89b52acf76688f05dd96",
+      "audit_sha256": "f3e820c1e4d6a2056ded0677cd2f43978d0119300bc7b1a993acae2708118a55",
+      "source_archive_sha256": "7b24abff739052a7dd33e40e7c091b5224ef7205e8c483d53965b47dd0af3fb4"
+    },
+    "0.5.0-natural": {
+      "accepted": 6,
+      "binary_claims_verified": 42,
+      "predeclared_winding_probe_replays": 14,
+      "report": "report-0.5.0-natural.json",
+      "audit": "audit-0.5.0-natural.json",
+      "report_sha256": "572a623868a79e48bce0760321c2b6c98f88b38859882b6835e6eaa13c884697",
+      "audit_sha256": "d627356325bce46c77ca120870708eec4571b395eb6bfb7f8315c28b9734706e",
+      "spatial_solver_manifest_sha256": "4cf433915cb4cf16cd03a8017a79c4cddde9d92c1305bbe85c72c264db35cea2"
+    }
+  },
+  "cases": [
+    {
+      "id": "both_marks",
+      "expected": "only_mark_translation",
+      "frozen": {
+        "decision": "different",
+        "proof_family": "winding-difference-v1",
+        "classification": "only_mark_translation",
+        "three_role_api": "only_mark_translation",
+        "grouped_mark_api": "partial",
+        "verifier": "accepted",
+        "producer_us": 2863,
+        "audit_us": 2977,
+        "sum_seven_claim_work": 334,
+        "unresolved_reason": null
+      },
+      "candidate": {
+        "decision": "different",
+        "proof_family": "winding-difference-v1",
+        "classification": "only_mark_translation",
+        "three_role_api": "only_mark_translation",
+        "grouped_mark_api": "partial",
+        "verifier": "accepted",
+        "producer_us": 3768,
+        "audit_us": 3097,
+        "sum_seven_claim_work": 334,
+        "unresolved_reason": null
+      },
+      "interval_width": null,
+      "width_reason": "binary fill proposition",
+      "max_work_per_region": 2000000,
+      "verifier_wall_time_ms_per_claim": 10000,
+      "verifier_visit_cap": 262144
+    },
+    {
+      "id": "unequal_marks",
+      "expected": "unequal_mark_translations",
+      "frozen": {
+        "decision": "different",
+        "proof_family": "winding-difference-v1",
+        "classification": "unequal_mark_translations",
+        "three_role_api": "only_mark_translation",
+        "grouped_mark_api": "partial",
+        "verifier": "accepted",
+        "producer_us": 2306,
+        "audit_us": 2252,
+        "sum_seven_claim_work": 334,
+        "unresolved_reason": null
+      },
+      "candidate": {
+        "decision": "different",
+        "proof_family": "winding-difference-v1",
+        "classification": "unequal_mark_translations",
+        "three_role_api": "only_mark_translation",
+        "grouped_mark_api": "partial",
+        "verifier": "accepted",
+        "producer_us": 2965,
+        "audit_us": 2401,
+        "sum_seven_claim_work": 334,
+        "unresolved_reason": null
+      },
+      "interval_width": null,
+      "width_reason": "binary fill proposition",
+      "max_work_per_region": 2000000,
+      "verifier_wall_time_ms_per_claim": 10000,
+      "verifier_visit_cap": 262144
+    },
+    {
+      "id": "mark_scale",
+      "expected": "only_mark_component_scale",
+      "frozen": {
+        "decision": "different",
+        "proof_family": "winding-difference-v1",
+        "classification": "only_mark_component_scale",
+        "three_role_api": "partial",
+        "grouped_mark_api": "only_mark_component_transform",
+        "verifier": "accepted",
+        "producer_us": 3008,
+        "audit_us": 2344,
+        "sum_seven_claim_work": 334,
+        "unresolved_reason": null
+      },
+      "candidate": {
+        "decision": "different",
+        "proof_family": "winding-difference-v1",
+        "classification": "only_mark_component_scale",
+        "three_role_api": "partial",
+        "grouped_mark_api": "only_mark_component_transform",
+        "verifier": "accepted",
+        "producer_us": 2795,
+        "audit_us": 2360,
+        "sum_seven_claim_work": 334,
+        "unresolved_reason": null
+      },
+      "interval_width": null,
+      "width_reason": "binary fill proposition",
+      "max_work_per_region": 2000000,
+      "verifier_wall_time_ms_per_claim": 10000,
+      "verifier_visit_cap": 262144
+    },
+    {
+      "id": "body_only",
+      "expected": "only_body_change",
+      "frozen": {
+        "decision": "different",
+        "proof_family": "winding-difference-v1",
+        "classification": "only_body_change",
+        "three_role_api": "only_body_change",
+        "grouped_mark_api": "only_body_change",
+        "verifier": "accepted",
+        "producer_us": 3308,
+        "audit_us": 2018,
+        "sum_seven_claim_work": 518,
+        "unresolved_reason": null
+      },
+      "candidate": {
+        "decision": "different",
+        "proof_family": "winding-difference-v1",
+        "classification": "only_body_change",
+        "three_role_api": "only_body_change",
+        "grouped_mark_api": "only_body_change",
+        "verifier": "accepted",
+        "producer_us": 3090,
+        "audit_us": 2055,
+        "sum_seven_claim_work": 518,
+        "unresolved_reason": null
+      },
+      "interval_width": null,
+      "width_reason": "binary fill proposition",
+      "max_work_per_region": 2000000,
+      "verifier_wall_time_ms_per_claim": 10000,
+      "verifier_visit_cap": 262144
+    },
+    {
+      "id": "rational_subdivision",
+      "expected": "representation_only",
+      "frozen": {
+        "decision": "equal",
+        "proof_family": "representation-v1",
+        "classification": "representation_only",
+        "three_role_api": "partial",
+        "grouped_mark_api": "partial",
+        "verifier": "accepted",
+        "producer_us": 8058,
+        "audit_us": 2749,
+        "sum_seven_claim_work": 4992,
+        "unresolved_reason": null
+      },
+      "candidate": {
+        "decision": "equal",
+        "proof_family": "representation-v1",
+        "classification": "representation_only",
+        "three_role_api": "partial",
+        "grouped_mark_api": "partial",
+        "verifier": "accepted",
+        "producer_us": 7986,
+        "audit_us": 2893,
+        "sum_seven_claim_work": 4992,
+        "unresolved_reason": null
+      },
+      "interval_width": null,
+      "width_reason": "binary fill proposition",
+      "max_work_per_region": 2000000,
+      "verifier_wall_time_ms_per_claim": 10000,
+      "verifier_visit_cap": 262144
+    },
+    {
+      "id": "stored_source_only",
+      "expected": "stored_mark_source_only",
+      "frozen": {
+        "decision": "equal",
+        "proof_family": "representation-v1",
+        "classification": "stored_mark_source_only",
+        "three_role_api": "unchanged",
+        "grouped_mark_api": "unchanged",
+        "verifier": "accepted",
+        "producer_us": 2166,
+        "audit_us": 1472,
+        "sum_seven_claim_work": 230,
+        "unresolved_reason": null
+      },
+      "candidate": {
+        "decision": "equal",
+        "proof_family": "representation-v1",
+        "classification": "stored_mark_source_only",
+        "three_role_api": "unchanged",
+        "grouped_mark_api": "unchanged",
+        "verifier": "accepted",
+        "producer_us": 1643,
+        "audit_us": 1425,
+        "sum_seven_claim_work": 230,
+        "unresolved_reason": null
+      },
+      "interval_width": null,
+      "width_reason": "binary fill proposition",
+      "max_work_per_region": 2000000,
+      "verifier_wall_time_ms_per_claim": 10000,
+      "verifier_visit_cap": 262144
+    }
+  ],
+  "fixture_font_sha256": "17a3453ba89e3c5664cda08ab90231aab0e761493273f266d718a8d7efb285d6",
+  "expectations_sha256": "d7b812a5fd84e5db0507a4b8018d473eec50a063780e4485f27b6e8ce6ad4d1a",
+  "toolchain": {
+    "compiler": "Apple Clang 17.0.0 (clang-1700.6.3.2)",
+    "target": "arm64-apple-darwin25.5.0",
+    "configuration": "CMake Release, -O3 -DNDEBUG, C++20",
+    "boost": "1.92.0",
+    "times": "single observed microseconds per case on shared machine"
+  }
+}

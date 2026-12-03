@@ -1,0 +1,11 @@
+{
+ "schema":"glyphometry.component-manifest/1",
+ "selection":{"method":"explicit_gid","script":"","language":"","features":[]},
+ "before":{"sha256":"3fdf69cabf06049ea70a00b5919340e2ce1e6d02b0cc3c4b44fb6801bd1e0d22","gid":152},
+ "after":{"sha256":"511f7641ba7f59b2fc6bef4a53e4cc7ee1b0fbe8aae4a097a875d32af07b7d2d","gid":152},
+ "parts":[
+  {"role":"body","before":[0,1],"after":[0,1],"translation":["0","0"]},
+  {"role":"left_dot","before":[3],"after":[3],"translation":["0","0"]},
+  {"role":"right_dot","before":[2],"after":[2],"translation":["0","0"]}
+ ]
+}

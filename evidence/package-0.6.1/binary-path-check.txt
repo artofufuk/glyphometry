@@ -1,0 +1,14 @@
+glyphometry
+glyphometry-certify
+glyphometry-explain
+glyphometry-measure
+glyphometry-motion
+glyphometry-natural-vertical
+glyphometry-profile
+glyphometry-proof-demo
+glyphometry-verify
+libglyphometry.a
+libglyphometry_json.a
+libglyphometry_motion_weights.a
+libglyphometry_support.a
+libglyphometry_verifier.a

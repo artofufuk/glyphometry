@@ -1,0 +1,43 @@
+Test project <workspace>/work/deep/integration
+      Start  1: font
+ 1/19 Test  #1: font .............................   Passed    0.43 sec
+      Start  2: geometry
+ 2/19 Test  #2: geometry .........................   Passed    0.40 sec
+      Start  3: cff
+ 3/19 Test  #3: cff ..............................   Passed    0.42 sec
+      Start  4: native_audit
+ 4/19 Test  #4: native_audit .....................   Passed    0.50 sec
+      Start  5: cmap
+ 5/19 Test  #5: cmap .............................   Passed    0.79 sec
+      Start  6: cli
+ 6/19 Test  #6: cli ..............................   Passed    0.15 sec
+      Start  7: representation
+ 7/19 Test  #7: representation ...................   Passed    0.39 sec
+      Start  8: independent_verifier
+ 8/19 Test  #8: independent_verifier .............   Passed    0.40 sec
+      Start  9: polygon_fill_replay
+ 9/19 Test  #9: polygon_fill_replay ..............   Passed    0.26 sec
+      Start 10: verifier_serialized_cli
+10/19 Test #10: verifier_serialized_cli ..........   Passed    0.26 sec
+      Start 11: component_evidence_replay
+11/19 Test #11: component_evidence_replay ........   Passed    0.93 sec
+      Start 12: filled-measures
+12/19 Test #12: filled-measures ..................   Passed    0.56 sec
+      Start 13: filled-measure-replay
+13/19 Test #13: filled-measure-replay ............   Passed    0.35 sec
+      Start 14: clearance
+14/19 Test #14: clearance ........................   Passed    0.49 sec
+      Start 15: components
+15/19 Test #15: components .......................   Passed    0.34 sec
+      Start 16: component_cli
+16/19 Test #16: component_cli ....................   Passed    0.63 sec
+      Start 17: reader_coordinates
+17/19 Test #17: reader_coordinates ...............   Passed    0.33 sec
+      Start 18: reader_differential
+18/19 Test #18: reader_differential ..............   Passed    0.39 sec
+      Start 19: turkish_profile
+19/19 Test #19: turkish_profile ..................   Passed    1.04 sec
+
+100% tests passed out of 19
+
+Total Test time (real) =   9.08 sec

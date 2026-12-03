@@ -1,0 +1,14 @@
+{
+  "schema":"glyphometry.component-fixture-expectations/1",
+  "origin":"Analytic design coordinates of the original polygon fixture",
+  "unit":"raw_font_units",
+  "body":{"outer_box":[0,0,400,500],"counter_box":[80,80,320,420],"changed":false},
+  "each_dot":{"width":40,"height":40,"area":1600},
+  "before":{"component_origins":[[80,580],[260,580]],"horizontal_origin_separation":180,"vertical_clearances":[80,80],"squared_trace_distances":[6400,6400],"dot_component_gids":[2,2]},
+  "after":{"component_origins":[[80,610],[280,610]],"horizontal_origin_separation":200,"vertical_clearances":[110,110],"squared_trace_distances":[12100,12100],"dot_component_gids":[2,3]},
+  "whole_raw":"proved_different",
+  "part_translations":[[0,0],[0,30],[20,30]],
+  "relative_displacement":[20,0],
+  "attribution":"only_mark_translation",
+  "fused_cedilla":{"gid":6,"whole_raw":"proved_equal","mark_source":"unavailable","mapping":"missing"}
+}

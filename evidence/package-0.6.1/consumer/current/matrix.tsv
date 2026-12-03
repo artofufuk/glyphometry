@@ -1,0 +1,9 @@
+external_case	before_observation	final_observation	old_log	new_log
+embedded_parent_CTest	configuration conflict on component_test	parent target builds and runs; ctest -N reports 0 injected tests	../parent-conflict.log	parent-conflict.log
+require_installed_verifier	required component reported missing	configure, build and run succeeded; serialized record length 1031; link line contains verifier, support and json only	../verify-component.log	verify-component.log
+force_load_core_and_verifier	duplicate symbols sha256 and canonical_outline_hash	configure, force-load both archives, link and run succeeded; serialized record length 1031	../whole.log	whole.log
+unknown_required_component	unexamined	required unknown component failed to configure with its name in diagnostic		unknown-component.log
+require_all_advertised_components	unexamined	full install accepted required core, verifier and motion_weights; independent core API client ran successfully		all-components.log
+required_core_in_core_only_install	component previously reported missing	configured, built and ran minimum_contour_motion from installed headers and archives	../core-component.log	core-component.log
+required_verifier_in_core_only_install	unexamined	configure rejected absent verifier with named diagnostic		missing-verifier.log
+required_motion_weights_in_core_only_install	unexamined	configure rejected absent motion_weights with named diagnostic		missing-motion_weights.log

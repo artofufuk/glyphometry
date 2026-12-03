@@ -1,0 +1,49 @@
+Test project <workspace>/work/natural/sanitized
+      Start  1: font
+ 1/22 Test  #1: font .............................   Passed    0.91 sec
+      Start  2: geometry
+ 2/22 Test  #2: geometry .........................   Passed    0.43 sec
+      Start  3: cff
+ 3/22 Test  #3: cff ..............................   Passed    0.40 sec
+      Start  4: native_audit
+ 4/22 Test  #4: native_audit .....................   Passed    0.49 sec
+      Start  5: cmap
+ 5/22 Test  #5: cmap .............................   Passed    1.36 sec
+      Start  6: cli
+ 6/22 Test  #6: cli ..............................   Passed    0.90 sec
+      Start  7: representation
+ 7/22 Test  #7: representation ...................   Passed    0.50 sec
+      Start  8: independent_verifier
+ 8/22 Test  #8: independent_verifier .............   Passed    0.43 sec
+      Start  9: chord_envelope_replay
+ 9/22 Test  #9: chord_envelope_replay ............   Passed    0.49 sec
+      Start 10: polygon_fill_replay
+10/22 Test #10: polygon_fill_replay ..............   Passed    0.48 sec
+      Start 11: verifier_serialized_cli
+11/22 Test #11: verifier_serialized_cli ..........   Passed    0.60 sec
+      Start 12: component_evidence_replay
+12/22 Test #12: component_evidence_replay ........   Passed    1.30 sec
+      Start 13: filled-measures
+13/22 Test #13: filled-measures ..................   Passed    0.43 sec
+      Start 14: filled-measure-replay
+14/22 Test #14: filled-measure-replay ............   Passed    0.50 sec
+      Start 15: clearance
+15/22 Test #15: clearance ........................   Passed    0.44 sec
+      Start 16: natural_envelope
+16/22 Test #16: natural_envelope .................   Passed    0.51 sec
+      Start 17: components
+17/22 Test #17: components .......................   Passed    0.45 sec
+      Start 18: component_cli
+18/22 Test #18: component_cli ....................   Passed    1.56 sec
+      Start 19: reader_coordinates
+19/22 Test #19: reader_coordinates ...............   Passed    0.42 sec
+      Start 20: turkish_profile
+20/22 Test #20: turkish_profile ..................   Passed    1.73 sec
+      Start 21: natural_vertical_section
+21/22 Test #21: natural_vertical_section .........   Passed    2.24 sec
+      Start 22: controlled_real_font_geometry
+22/22 Test #22: controlled_real_font_geometry ....   Passed    1.63 sec
+
+100% tests passed out of 22
+
+Total Test time (real) =  18.21 sec

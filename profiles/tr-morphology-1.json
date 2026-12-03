@@ -1,0 +1,919 @@
+{
+  "schema": "glyphometry.tr-profile/1",
+  "id": "tr-morphology/1",
+  "selection": "preferred_static_cmap",
+  "normalization": "raw_design_units",
+  "budget": {
+    "area_depth": 4,
+    "curve_depth": 2,
+    "max_cells": 341,
+    "max_work": 1000000
+  },
+  "targets": [
+    "ç",
+    "Ç",
+    "ğ",
+    "Ğ",
+    "ı",
+    "İ",
+    "ö",
+    "Ö",
+    "ş",
+    "Ş",
+    "ü",
+    "Ü"
+  ],
+  "references": [
+    "a",
+    "c",
+    "g",
+    "h",
+    "i",
+    "m",
+    "n",
+    "o",
+    "p",
+    "s",
+    "u",
+    "x",
+    "C",
+    "G",
+    "H",
+    "I",
+    "O",
+    "S",
+    "U"
+  ],
+  "rows": [
+    {
+      "area": "K1",
+      "id": "ö.left_dot.area",
+      "operation": "area",
+      "select": [
+        "ö",
+        "left_dot"
+      ],
+      "unit": "font_unit^2"
+    },
+    {
+      "area": "K1",
+      "id": "ö.left_dot.width_over_body",
+      "operation": "width_ratio",
+      "select": [
+        "ö",
+        "left_dot"
+      ],
+      "reference": [
+        "ö",
+        "body"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K1",
+      "id": "ö.right_dot.area",
+      "operation": "area",
+      "select": [
+        "ö",
+        "right_dot"
+      ],
+      "unit": "font_unit^2"
+    },
+    {
+      "area": "K1",
+      "id": "ö.right_dot.width_over_body",
+      "operation": "width_ratio",
+      "select": [
+        "ö",
+        "right_dot"
+      ],
+      "reference": [
+        "ö",
+        "body"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K1",
+      "id": "ö.both_dots.area",
+      "operation": "area",
+      "select": [
+        "ö",
+        "both_dots"
+      ],
+      "unit": "font_unit^2"
+    },
+    {
+      "area": "K1",
+      "id": "ö.both_dots.width_over_body",
+      "operation": "width_ratio",
+      "select": [
+        "ö",
+        "both_dots"
+      ],
+      "reference": [
+        "ö",
+        "body"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K1",
+      "id": "ö.inner_spacing",
+      "operation": "horizontal_spacing",
+      "select": [
+        "ö",
+        "right_dot"
+      ],
+      "reference": [
+        "ö",
+        "left_dot"
+      ],
+      "unit": "font_unit"
+    },
+    {
+      "area": "K1",
+      "id": "Ö.left_dot.area",
+      "operation": "area",
+      "select": [
+        "Ö",
+        "left_dot"
+      ],
+      "unit": "font_unit^2"
+    },
+    {
+      "area": "K1",
+      "id": "Ö.left_dot.width_over_body",
+      "operation": "width_ratio",
+      "select": [
+        "Ö",
+        "left_dot"
+      ],
+      "reference": [
+        "Ö",
+        "body"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K1",
+      "id": "Ö.right_dot.area",
+      "operation": "area",
+      "select": [
+        "Ö",
+        "right_dot"
+      ],
+      "unit": "font_unit^2"
+    },
+    {
+      "area": "K1",
+      "id": "Ö.right_dot.width_over_body",
+      "operation": "width_ratio",
+      "select": [
+        "Ö",
+        "right_dot"
+      ],
+      "reference": [
+        "Ö",
+        "body"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K1",
+      "id": "Ö.both_dots.area",
+      "operation": "area",
+      "select": [
+        "Ö",
+        "both_dots"
+      ],
+      "unit": "font_unit^2"
+    },
+    {
+      "area": "K1",
+      "id": "Ö.both_dots.width_over_body",
+      "operation": "width_ratio",
+      "select": [
+        "Ö",
+        "both_dots"
+      ],
+      "reference": [
+        "Ö",
+        "body"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K1",
+      "id": "Ö.inner_spacing",
+      "operation": "horizontal_spacing",
+      "select": [
+        "Ö",
+        "right_dot"
+      ],
+      "reference": [
+        "Ö",
+        "left_dot"
+      ],
+      "unit": "font_unit"
+    },
+    {
+      "area": "K1",
+      "id": "ü.left_dot.area",
+      "operation": "area",
+      "select": [
+        "ü",
+        "left_dot"
+      ],
+      "unit": "font_unit^2"
+    },
+    {
+      "area": "K1",
+      "id": "ü.left_dot.width_over_body",
+      "operation": "width_ratio",
+      "select": [
+        "ü",
+        "left_dot"
+      ],
+      "reference": [
+        "ü",
+        "body"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K1",
+      "id": "ü.right_dot.area",
+      "operation": "area",
+      "select": [
+        "ü",
+        "right_dot"
+      ],
+      "unit": "font_unit^2"
+    },
+    {
+      "area": "K1",
+      "id": "ü.right_dot.width_over_body",
+      "operation": "width_ratio",
+      "select": [
+        "ü",
+        "right_dot"
+      ],
+      "reference": [
+        "ü",
+        "body"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K1",
+      "id": "ü.both_dots.area",
+      "operation": "area",
+      "select": [
+        "ü",
+        "both_dots"
+      ],
+      "unit": "font_unit^2"
+    },
+    {
+      "area": "K1",
+      "id": "ü.both_dots.width_over_body",
+      "operation": "width_ratio",
+      "select": [
+        "ü",
+        "both_dots"
+      ],
+      "reference": [
+        "ü",
+        "body"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K1",
+      "id": "ü.inner_spacing",
+      "operation": "horizontal_spacing",
+      "select": [
+        "ü",
+        "right_dot"
+      ],
+      "reference": [
+        "ü",
+        "left_dot"
+      ],
+      "unit": "font_unit"
+    },
+    {
+      "area": "K1",
+      "id": "Ü.left_dot.area",
+      "operation": "area",
+      "select": [
+        "Ü",
+        "left_dot"
+      ],
+      "unit": "font_unit^2"
+    },
+    {
+      "area": "K1",
+      "id": "Ü.left_dot.width_over_body",
+      "operation": "width_ratio",
+      "select": [
+        "Ü",
+        "left_dot"
+      ],
+      "reference": [
+        "Ü",
+        "body"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K1",
+      "id": "Ü.right_dot.area",
+      "operation": "area",
+      "select": [
+        "Ü",
+        "right_dot"
+      ],
+      "unit": "font_unit^2"
+    },
+    {
+      "area": "K1",
+      "id": "Ü.right_dot.width_over_body",
+      "operation": "width_ratio",
+      "select": [
+        "Ü",
+        "right_dot"
+      ],
+      "reference": [
+        "Ü",
+        "body"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K1",
+      "id": "Ü.both_dots.area",
+      "operation": "area",
+      "select": [
+        "Ü",
+        "both_dots"
+      ],
+      "unit": "font_unit^2"
+    },
+    {
+      "area": "K1",
+      "id": "Ü.both_dots.width_over_body",
+      "operation": "width_ratio",
+      "select": [
+        "Ü",
+        "both_dots"
+      ],
+      "reference": [
+        "Ü",
+        "body"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K1",
+      "id": "Ü.inner_spacing",
+      "operation": "horizontal_spacing",
+      "select": [
+        "Ü",
+        "right_dot"
+      ],
+      "reference": [
+        "Ü",
+        "left_dot"
+      ],
+      "unit": "font_unit"
+    },
+    {
+      "area": "K1",
+      "id": "i.dot.area",
+      "operation": "area",
+      "select": [
+        "i",
+        "mark"
+      ],
+      "unit": "font_unit^2"
+    },
+    {
+      "area": "K1",
+      "id": "i.dot.width_over_body",
+      "operation": "width_ratio",
+      "select": [
+        "i",
+        "mark"
+      ],
+      "reference": [
+        "i",
+        "body"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K2",
+      "id": "Ö.ö.mark_height_ratio",
+      "operation": "height_ratio",
+      "select": [
+        "Ö",
+        "left_dot"
+      ],
+      "reference": [
+        "ö",
+        "left_dot"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K2",
+      "id": "Ö.same_x_clearance",
+      "operation": "vertical_gap",
+      "select": [
+        "Ö",
+        "left_dot"
+      ],
+      "reference": [
+        "Ö",
+        "body"
+      ],
+      "unit": "font_unit"
+    },
+    {
+      "area": "K2",
+      "id": "ö.same_x_clearance",
+      "operation": "vertical_gap",
+      "select": [
+        "ö",
+        "left_dot"
+      ],
+      "reference": [
+        "ö",
+        "body"
+      ],
+      "unit": "font_unit"
+    },
+    {
+      "area": "K2",
+      "id": "Ü.ü.mark_height_ratio",
+      "operation": "height_ratio",
+      "select": [
+        "Ü",
+        "left_dot"
+      ],
+      "reference": [
+        "ü",
+        "left_dot"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K2",
+      "id": "Ü.same_x_clearance",
+      "operation": "vertical_gap",
+      "select": [
+        "Ü",
+        "left_dot"
+      ],
+      "reference": [
+        "Ü",
+        "body"
+      ],
+      "unit": "font_unit"
+    },
+    {
+      "area": "K2",
+      "id": "ü.same_x_clearance",
+      "operation": "vertical_gap",
+      "select": [
+        "ü",
+        "left_dot"
+      ],
+      "reference": [
+        "ü",
+        "body"
+      ],
+      "unit": "font_unit"
+    },
+    {
+      "area": "K2",
+      "id": "Ğ.ğ.mark_height_ratio",
+      "operation": "height_ratio",
+      "select": [
+        "Ğ",
+        "mark"
+      ],
+      "reference": [
+        "ğ",
+        "mark"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K2",
+      "id": "Ğ.same_x_clearance",
+      "operation": "vertical_gap",
+      "select": [
+        "Ğ",
+        "mark"
+      ],
+      "reference": [
+        "Ğ",
+        "body"
+      ],
+      "unit": "font_unit"
+    },
+    {
+      "area": "K2",
+      "id": "ğ.same_x_clearance",
+      "operation": "vertical_gap",
+      "select": [
+        "ğ",
+        "mark"
+      ],
+      "reference": [
+        "ğ",
+        "body"
+      ],
+      "unit": "font_unit"
+    },
+    {
+      "area": "K2",
+      "id": "İ.i.mark_height_ratio",
+      "operation": "height_ratio",
+      "select": [
+        "İ",
+        "mark"
+      ],
+      "reference": [
+        "i",
+        "mark"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K2",
+      "id": "İ.same_x_clearance",
+      "operation": "vertical_gap",
+      "select": [
+        "İ",
+        "mark"
+      ],
+      "reference": [
+        "İ",
+        "body"
+      ],
+      "unit": "font_unit"
+    },
+    {
+      "area": "K2",
+      "id": "i.same_x_clearance",
+      "operation": "vertical_gap",
+      "select": [
+        "i",
+        "mark"
+      ],
+      "reference": [
+        "i",
+        "body"
+      ],
+      "unit": "font_unit"
+    },
+    {
+      "area": "K3",
+      "id": "ğ.base_minus_i_base",
+      "operation": "base_difference",
+      "select": [
+        "ğ",
+        "mark"
+      ],
+      "reference": [
+        "i",
+        "mark"
+      ],
+      "unit": "font_unit"
+    },
+    {
+      "area": "K3",
+      "id": "ö.base_minus_i_base",
+      "operation": "base_difference",
+      "select": [
+        "ö",
+        "left_dot"
+      ],
+      "reference": [
+        "i",
+        "mark"
+      ],
+      "unit": "font_unit"
+    },
+    {
+      "area": "K3",
+      "id": "ü.base_minus_i_base",
+      "operation": "base_difference",
+      "select": [
+        "ü",
+        "left_dot"
+      ],
+      "reference": [
+        "i",
+        "mark"
+      ],
+      "unit": "font_unit"
+    },
+    {
+      "area": "K4",
+      "id": "ç.visible_added",
+      "operation": "visible_added",
+      "select": [
+        "ç",
+        "whole"
+      ],
+      "reference": [
+        "c",
+        "whole"
+      ],
+      "unit": "font_unit^2"
+    },
+    {
+      "area": "K4",
+      "id": "ç.depth_over_p",
+      "operation": "descender_ratio",
+      "select": [
+        "ç",
+        "whole"
+      ],
+      "reference": [
+        "p",
+        "whole"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K4",
+      "id": "ç.connection",
+      "operation": "connection_unknown",
+      "select": [
+        "ç",
+        "whole"
+      ],
+      "reference": [
+        "c",
+        "whole"
+      ],
+      "unit": "relation"
+    },
+    {
+      "area": "K4",
+      "id": "ç.depth_over_p_plus_o",
+      "operation": "alternate_reference_pending",
+      "select": [
+        "ç",
+        "whole"
+      ],
+      "reference": [
+        "p",
+        "whole"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K4",
+      "id": "Ç.visible_added",
+      "operation": "visible_added",
+      "select": [
+        "Ç",
+        "whole"
+      ],
+      "reference": [
+        "C",
+        "whole"
+      ],
+      "unit": "font_unit^2"
+    },
+    {
+      "area": "K4",
+      "id": "Ç.depth_over_p",
+      "operation": "descender_ratio",
+      "select": [
+        "Ç",
+        "whole"
+      ],
+      "reference": [
+        "p",
+        "whole"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K4",
+      "id": "Ç.connection",
+      "operation": "connection_unknown",
+      "select": [
+        "Ç",
+        "whole"
+      ],
+      "reference": [
+        "C",
+        "whole"
+      ],
+      "unit": "relation"
+    },
+    {
+      "area": "K4",
+      "id": "Ç.depth_over_p_plus_o",
+      "operation": "alternate_reference_pending",
+      "select": [
+        "Ç",
+        "whole"
+      ],
+      "reference": [
+        "p",
+        "whole"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K4",
+      "id": "ş.visible_added",
+      "operation": "visible_added",
+      "select": [
+        "ş",
+        "whole"
+      ],
+      "reference": [
+        "s",
+        "whole"
+      ],
+      "unit": "font_unit^2"
+    },
+    {
+      "area": "K4",
+      "id": "ş.depth_over_p",
+      "operation": "descender_ratio",
+      "select": [
+        "ş",
+        "whole"
+      ],
+      "reference": [
+        "p",
+        "whole"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K4",
+      "id": "ş.connection",
+      "operation": "connection_unknown",
+      "select": [
+        "ş",
+        "whole"
+      ],
+      "reference": [
+        "s",
+        "whole"
+      ],
+      "unit": "relation"
+    },
+    {
+      "area": "K4",
+      "id": "ş.depth_over_p_plus_o",
+      "operation": "alternate_reference_pending",
+      "select": [
+        "ş",
+        "whole"
+      ],
+      "reference": [
+        "p",
+        "whole"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K4",
+      "id": "Ş.visible_added",
+      "operation": "visible_added",
+      "select": [
+        "Ş",
+        "whole"
+      ],
+      "reference": [
+        "S",
+        "whole"
+      ],
+      "unit": "font_unit^2"
+    },
+    {
+      "area": "K4",
+      "id": "Ş.depth_over_p",
+      "operation": "descender_ratio",
+      "select": [
+        "Ş",
+        "whole"
+      ],
+      "reference": [
+        "p",
+        "whole"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K4",
+      "id": "Ş.connection",
+      "operation": "connection_unknown",
+      "select": [
+        "Ş",
+        "whole"
+      ],
+      "reference": [
+        "S",
+        "whole"
+      ],
+      "unit": "relation"
+    },
+    {
+      "area": "K4",
+      "id": "Ş.depth_over_p_plus_o",
+      "operation": "alternate_reference_pending",
+      "select": [
+        "Ş",
+        "whole"
+      ],
+      "reference": [
+        "p",
+        "whole"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K5",
+      "id": "ğ.slope_corrected_section",
+      "operation": "section_unavailable",
+      "select": [
+        "ğ",
+        "mark"
+      ],
+      "unit": "font_unit"
+    },
+    {
+      "area": "K5",
+      "id": "Ğ.slope_corrected_section",
+      "operation": "section_unavailable",
+      "select": [
+        "Ğ",
+        "mark"
+      ],
+      "unit": "font_unit"
+    },
+    {
+      "area": "K6",
+      "id": "capital_small_dot_area",
+      "operation": "area_ratio",
+      "select": [
+        "İ",
+        "mark"
+      ],
+      "reference": [
+        "i",
+        "mark"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K6",
+      "id": "i.dot_bbox_fill",
+      "operation": "bbox_fill",
+      "select": [
+        "i",
+        "mark"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K6",
+      "id": "İ.dot_bbox_fill",
+      "operation": "bbox_fill",
+      "select": [
+        "İ",
+        "mark"
+      ],
+      "unit": "ratio"
+    },
+    {
+      "area": "K6",
+      "id": "dotless_i_body_height",
+      "operation": "height_ratio",
+      "select": [
+        "ı",
+        "whole"
+      ],
+      "reference": [
+        "i",
+        "body"
+      ],
+      "unit": "ratio"
+    }
+  ]
+}

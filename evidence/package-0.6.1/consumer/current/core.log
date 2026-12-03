@@ -1,0 +1,44 @@
+-- The CXX compiler identification is AppleClang 17.0.0.17000603
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring done (4.4s)
+-- Generating done (0.3s)
+-- Build files have been written to: <workspace>/work/consumer-checks/green/core
+[1/15] Building CXX object CMakeFiles/glyphometry_support.dir/src/support/sha256.cpp.o
+[2/15] Building CXX object CMakeFiles/glyphometry_support.dir/src/support/outline_digest.cpp.o
+[3/15] Linking CXX static library libglyphometry_support.a
+ninja: build stopped: interrupted by user.
+[1/12] Building CXX object CMakeFiles/glyphometry.dir/src/font/cff.cpp.o
+[2/12] Building CXX object CMakeFiles/glyphometry.dir/src/font/font.cpp.o
+[3/12] Building CXX object CMakeFiles/glyphometry.dir/src/font/sfnt_cmap.cpp.o
+[4/12] Building CXX object CMakeFiles/glyphometry.dir/src/geometry/gaps.cpp.o
+[5/12] Building CXX object CMakeFiles/glyphometry.dir/src/geometry/geometry.cpp.o
+[6/12] Building CXX object CMakeFiles/glyphometry.dir/src/geometry/measure.cpp.o
+[7/12] Building CXX object CMakeFiles/glyphometry.dir/src/geometry/representation.cpp.o
+[8/12] Building CXX object CMakeFiles/glyphometry.dir/src/geometry/spatial_witness.cpp.o
+[9/12] Building CXX object CMakeFiles/glyphometry.dir/src/components/components.cpp.o
+[10/12] Building CXX object CMakeFiles/glyphometry.dir/src/motion/motion.cpp.o
+[11/12] Building CXX object CMakeFiles/glyphometry.dir/src/profile/extents.cpp.o
+[12/12] Linking CXX static library libglyphometry.a
+-- Install configuration: "Release"
+-- Installing: <workspace>/work/consumer-checks/green/core-install/lib/libglyphometry.a
+-- Installing: <workspace>/work/consumer-checks/green/core-install/lib/libglyphometry_support.a
+-- Installing: <workspace>/work/consumer-checks/green/core-install/include/glyphometry/components.hpp
+-- Installing: <workspace>/work/consumer-checks/green/core-install/include/glyphometry/font.hpp
+-- Installing: <workspace>/work/consumer-checks/green/core-install/include/glyphometry/gaps.hpp
+-- Installing: <workspace>/work/consumer-checks/green/core-install/include/glyphometry/geometry.hpp
+-- Installing: <workspace>/work/consumer-checks/green/core-install/include/glyphometry/measure.hpp
+-- Installing: <workspace>/work/consumer-checks/green/core-install/include/glyphometry/motion.hpp
+-- Installing: <workspace>/work/consumer-checks/green/core-install/include/glyphometry/profile.hpp
+-- Installing: <workspace>/work/consumer-checks/green/core-install/include/glyphometry/representation.hpp
+-- Installing: <workspace>/work/consumer-checks/green/core-install/share/licenses/glyphometry/LICENSE
+-- Up-to-date: <workspace>/work/consumer-checks/green/core-install/share/licenses/glyphometry
+-- Installing: <workspace>/work/consumer-checks/green/core-install/share/licenses/glyphometry/Boost.txt
+-- Installing: <workspace>/work/consumer-checks/green/core-install/share/licenses/glyphometry/post-names-license.txt
+-- Installing: <workspace>/work/consumer-checks/green/core-install/lib/cmake/glyphometry/glyphometryTargets.cmake
+-- Installing: <workspace>/work/consumer-checks/green/core-install/lib/cmake/glyphometry/glyphometryTargets-release.cmake
+-- Installing: <workspace>/work/consumer-checks/green/core-install/lib/cmake/glyphometry/glyphometryConfig.cmake
+-- Installing: <workspace>/work/consumer-checks/green/core-install/lib/cmake/glyphometry/glyphometryConfigVersion.cmake

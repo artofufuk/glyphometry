@@ -1,0 +1,108 @@
+set(fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+set(integration "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration")
+
+function(glyphometry_cpp_test name target source)
+    add_executable(${target} ${source})
+    target_link_libraries(${target} PRIVATE ${ARGN})
+    add_test(NAME ${name} COMMAND ${target})
+endfunction()
+
+add_executable(font_test tests/unit/font_test.cpp)
+target_include_directories(font_test PRIVATE src/font)
+target_link_libraries(font_test PRIVATE glyphometry)
+add_test(NAME font COMMAND font_test
+    "${fixtures}/historical/DejaVuSans-2.35.ttf" "${fixtures}/historical/DejaVuSans-2.36.ttf")
+glyphometry_cpp_test(geometry geometry_test tests/unit/geometry_test.cpp glyphometry)
+glyphometry_cpp_test(cff cff_test tests/unit/cff_test.cpp glyphometry)
+target_include_directories(cff_test PRIVATE src/font)
+glyphometry_cpp_test(representation representation_test tests/unit/representation_test.cpp glyphometry)
+glyphometry_cpp_test(filled-measures measure_test tests/unit/measure_test.cpp glyphometry)
+target_include_directories(measure_test PRIVATE tests/fixtures)
+glyphometry_cpp_test(optimal_contour_motion motion_test tests/unit/motion_test.cpp glyphometry)
+
+add_executable(component_test tests/unit/component_test.cpp)
+target_link_libraries(component_test PRIVATE glyphometry)
+add_test(NAME components COMMAND component_test "${fixtures}/components")
+add_executable(reader_coordinates experiments/reader/coordinates_test.cpp)
+target_link_libraries(reader_coordinates PRIVATE glyphometry)
+add_test(NAME reader_coordinates COMMAND reader_coordinates "${CMAKE_CURRENT_SOURCE_DIR}/experiments/reader/fixtures")
+
+if(TARGET glyphometry_verifier)
+    target_compile_definitions(representation_test PRIVATE GLYPHOMETRY_TEST_VERIFY)
+    target_link_libraries(representation_test PRIVATE glyphometry::verifier)
+    glyphometry_cpp_test(independent_verifier verifier_test tests/verifier/verification_test.cpp glyphometry::verifier)
+    glyphometry_cpp_test(chord_envelope_replay curve_gap_replay_test tests/verifier/curve_gap_test.cpp glyphometry::verifier)
+    glyphometry_cpp_test(polygon_fill_replay polygon_replay_test tests/verifier/polygon_test.cpp glyphometry::verifier)
+    glyphometry_cpp_test(clearance gap_test tests/unit/gap_test.cpp glyphometry glyphometry::verifier)
+    glyphometry_cpp_test(filled-measure-replay measure_replay_test tests/verifier/measure_replay_test.cpp
+        glyphometry glyphometry::verifier glyphometry_json)
+    target_include_directories(measure_replay_test PRIVATE tests/fixtures)
+
+    add_executable(natural_envelope_test tests/unit/natural_envelope_test.cpp)
+    target_link_libraries(natural_envelope_test PRIVATE glyphometry glyphometry::verifier)
+    add_test(NAME natural_envelope COMMAND natural_envelope_test
+        "${fixtures}/historical/DejaVuSans-2.35.ttf" "${fixtures}/historical/DejaVuSans-2.36.ttf")
+
+    add_executable(motion_wire_test tests/verifier/motion_wire_test.cpp)
+    target_link_libraries(motion_wire_test PRIVATE glyphometry glyphometry::verifier)
+    add_test(NAME contour_motion_replay COMMAND motion_wire_test "${fixtures}/historical")
+    add_executable(motion_weights_test tests/verifier/motion_weights_test.cpp)
+    target_link_libraries(motion_weights_test PRIVATE glyphometry glyphometry::motion_weights)
+    add_test(NAME contour_weight_intervals COMMAND motion_weights_test "${fixtures}/historical")
+endif()
+
+if(GLYPHOMETRY_BUILD_CLI)
+    add_executable(native_audit tests/integration/native_audit.cpp)
+    target_link_libraries(native_audit PRIVATE glyphometry glyphometry_json)
+    add_test(NAME native_audit COMMAND native_audit "${fixtures}")
+    add_custom_target(check_reports
+        COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:glyphometry_cli>" "-DAUDIT=$<TARGET_FILE:native_audit>"
+            "-DFIXTURES=${fixtures}" "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/reports"
+            -P "${integration}/replay.cmake"
+        DEPENDS glyphometry_cli native_audit VERBATIM)
+
+    add_executable(cmap_test tests/integration/cmap_test.cpp)
+    target_link_libraries(cmap_test PRIVATE glyphometry)
+    add_test(NAME cmap COMMAND "${CMAKE_COMMAND}"
+        "-DMAKER=$<TARGET_FILE:cmap_test>" "-DCLI=$<TARGET_FILE:glyphometry_cli>"
+        "-DFIXTURES=${fixtures}" "-DSCRATCH=${CMAKE_CURRENT_BINARY_DIR}/cmap-test"
+        -P "${integration}/cmap.cmake")
+    add_test(NAME cli COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:glyphometry_cli>"
+        "-DFIXTURES=${fixtures}" "-DSCRATCH=${CMAKE_CURRENT_BINARY_DIR}/cli-test"
+        -P "${integration}/cli.cmake")
+
+    add_executable(make_component_fonts tests/fixtures/make_component_fonts.cpp)
+    target_compile_features(make_component_fonts PRIVATE cxx_std_20)
+    add_test(NAME component_cli COMMAND "${CMAKE_COMMAND}"
+        "-DEXPLAIN=$<TARGET_FILE:glyphometry_explain>" "-DMAKER=$<TARGET_FILE:make_component_fonts>"
+        "-DSOURCE=${fixtures}/components" "-DSCRATCH=${CMAKE_CURRENT_BINARY_DIR}/component-cli"
+        -P "${integration}/component_cli.cmake")
+
+    add_executable(profile_test tests/integration/profile/check.cpp)
+    target_link_libraries(profile_test PRIVATE glyphometry glyphometry_json)
+    add_test(NAME turkish_profile COMMAND "${CMAKE_COMMAND}"
+        "-DPROFILE=$<TARGET_FILE:glyphometry_profile>" "-DCHECK=$<TARGET_FILE:profile_test>"
+        "-DROOT=${CMAKE_CURRENT_SOURCE_DIR}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/profile-example"
+        -P "${integration}/profile/replay.cmake")
+endif()
+
+if(TARGET glyphometry_verify)
+    add_test(NAME verifier_serialized_cli COMMAND "${CMAKE_COMMAND}"
+        "-DVERIFY=$<TARGET_FILE:glyphometry_verify>"
+        "-DCASES=${CMAKE_CURRENT_SOURCE_DIR}/evidence/deep/representation" "-DSCRATCH=${CMAKE_CURRENT_BINARY_DIR}"
+        -P "${integration}/verifier_cli.cmake")
+    add_executable(component_evidence_audit tests/integration/component_evidence.cpp)
+    target_link_libraries(component_evidence_audit PRIVATE glyphometry glyphometry::verifier)
+    add_test(NAME component_evidence_replay COMMAND "${CMAKE_COMMAND}"
+        "-DEXPLAIN=$<TARGET_FILE:glyphometry_explain>" "-DAUDIT=$<TARGET_FILE:component_evidence_audit>"
+        "-DFIXTURES=${fixtures}" "-DSCRATCH=${CMAKE_CURRENT_BINARY_DIR}"
+        -P "${integration}/component_replay.cmake")
+    add_test(NAME natural_vertical_section COMMAND "${CMAKE_COMMAND}"
+        "-DDEMO=$<TARGET_FILE:glyphometry_natural_vertical>" "-DVERIFY=$<TARGET_FILE:glyphometry_verify>"
+        "-DFIXTURES=${fixtures}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/natural-vertical"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/experiments/natural-vertical/replay.cmake")
+    add_test(NAME contour_motion_cli COMMAND "${CMAKE_COMMAND}"
+        "-DMOTION=$<TARGET_FILE:glyphometry_motion>" "-DVERIFY=$<TARGET_FILE:glyphometry_verify>"
+        "-DFONTS=${fixtures}/historical" "-DSCRATCH=${CMAKE_CURRENT_BINARY_DIR}"
+        -P "${integration}/motion_cli.cmake")
+endif()

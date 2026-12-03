@@ -1,0 +1,86 @@
+# Neutral digest code is used on both sides of certificate replay. Keep one
+# archive owner so consumers may link the producer and verifier together.
+add_library(glyphometry_support STATIC src/support/sha256.cpp src/support/outline_digest.cpp)
+target_compile_features(glyphometry_support PRIVATE cxx_std_20)
+target_include_directories(glyphometry_support PRIVATE include)
+target_link_libraries(glyphometry_support PRIVATE Boost::headers)
+set_target_properties(glyphometry_support PROPERTIES
+    EXPORT_NAME support POSITION_INDEPENDENT_CODE ON CXX_EXTENSIONS OFF)
+
+add_library(glyphometry STATIC
+    src/font/cff.cpp
+    src/font/font.cpp
+    src/font/sfnt_cmap.cpp
+    src/geometry/gaps.cpp
+    src/geometry/geometry.cpp
+    src/geometry/measure.cpp
+    src/geometry/representation.cpp
+    src/geometry/spatial_witness.cpp
+    src/components/components.cpp
+    src/motion/motion.cpp
+    src/profile/extents.cpp
+)
+add_library(glyphometry::glyphometry ALIAS glyphometry)
+target_compile_features(glyphometry PUBLIC cxx_std_20)
+target_include_directories(glyphometry
+    PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+           "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
+    PRIVATE src/support)
+target_link_libraries(glyphometry PUBLIC Boost::headers PRIVATE glyphometry_support)
+set_target_properties(glyphometry PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_EXTENSIONS OFF)
+
+if(GLYPHOMETRY_BUILD_VERIFIER OR GLYPHOMETRY_BUILD_CLI OR GLYPHOMETRY_BUILD_FUZZ)
+    add_library(glyphometry_json STATIC src/support/json.cpp)
+    target_compile_features(glyphometry_json PRIVATE cxx_std_20)
+    target_link_libraries(glyphometry_json PRIVATE Boost::headers)
+    target_compile_definitions(glyphometry_json PUBLIC "$<$<PLATFORM_ID:Windows>:BOOST_JSON_NO_LIB>")
+    set_target_properties(glyphometry_json PROPERTIES
+        EXPORT_NAME json_support POSITION_INDEPENDENT_CODE ON CXX_EXTENSIONS OFF)
+endif()
+
+if(GLYPHOMETRY_BUILD_VERIFIER)
+    add_library(glyphometry_verifier STATIC
+        verifier/binding.cpp
+        verifier/curve_gap_replay.cpp
+        verifier/gap_predicates.cpp
+        verifier/gap_replay.cpp
+        verifier/measure_replay.cpp
+        verifier/measure_wire.cpp
+        verifier/motion_replay.cpp
+        verifier/motion_weights_replay.cpp
+        verifier/motion_wire.cpp
+        verifier/polygon_replay.cpp
+        verifier/representation_replay.cpp
+        verifier/winding_replay.cpp
+        verifier/wire.cpp
+    )
+    add_library(glyphometry::verifier ALIAS glyphometry_verifier)
+    target_compile_features(glyphometry_verifier PUBLIC cxx_std_20)
+    target_include_directories(glyphometry_verifier
+        PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+               "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
+        PRIVATE src/support)
+    # Consumers that inspect a wire document use the same Boost.JSON
+    # implementation and its Windows autolink setting as the verifier.
+    target_link_libraries(glyphometry_verifier
+        PUBLIC Boost::headers glyphometry_json PRIVATE glyphometry_support)
+    set_target_properties(glyphometry_verifier PROPERTIES
+        EXPORT_NAME verifier POSITION_INDEPENDENT_CODE ON CXX_EXTENSIONS OFF)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(glyphometry_verifier PRIVATE -fno-fast-math)
+    endif()
+
+    add_library(glyphometry_motion_weights STATIC src/motion/motion_weights.cpp)
+    add_library(glyphometry::motion_weights ALIAS glyphometry_motion_weights)
+    target_link_libraries(glyphometry_motion_weights PUBLIC glyphometry::verifier)
+    set_target_properties(glyphometry_motion_weights PROPERTIES
+        EXPORT_NAME motion_weights POSITION_INDEPENDENT_CODE ON CXX_EXTENSIONS OFF)
+endif()
+
+if(GLYPHOMETRY_BUILD_CLI OR GLYPHOMETRY_BUILD_FUZZ OR
+   (GLYPHOMETRY_BUILD_BENCHMARK AND GLYPHOMETRY_BUILD_VERIFIER))
+    add_library(glyphometry_app_common STATIC apps/common/report.cpp apps/common/component_manifest.cpp)
+    target_include_directories(glyphometry_app_common PUBLIC apps/common PRIVATE src/support)
+    target_link_libraries(glyphometry_app_common PUBLIC glyphometry glyphometry_json)
+    set_target_properties(glyphometry_app_common PROPERTIES CXX_EXTENSIONS OFF)
+endif()

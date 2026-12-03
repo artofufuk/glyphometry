@@ -1,0 +1,22 @@
+[1/22] Building CXX object CMakeFiles/glyphometry.dir/src/sha256.cpp.o
+[2/22] Building CXX object CMakeFiles/glyphometry.dir/src/sfnt_cmap.cpp.o
+[3/22] Building CXX object CMakeFiles/glyphometry.dir/src/font.cpp.o
+[4/22] Building CXX object CMakeFiles/glyphometry.dir/src/cff.cpp.o
+[5/22] Building CXX object CMakeFiles/glyphometry.dir/src/geometry.cpp.o
+[6/22] Linking CXX static library libglyphometry.a
+[7/22] Building CXX object CMakeFiles/glyphometry_cli.dir/src/main.cpp.o
+[8/22] Building CXX object CMakeFiles/glyphometry_json.dir/src/json.cpp.o
+[9/22] Linking CXX static library libglyphometry_json.a
+[10/22] Building CXX object CMakeFiles/font_test.dir/tests/font_test.cpp.o
+[11/22] Building CXX object CMakeFiles/glyphometry_cli.dir/src/report.cpp.o
+[12/22] Building CXX object CMakeFiles/glyphometry_cli.dir/src/scan.cpp.o
+[13/22] Linking CXX executable glyphometry
+[14/22] Linking CXX executable font_test
+[15/22] Building CXX object CMakeFiles/geometry_test.dir/tests/geometry_test.cpp.o
+[16/22] Linking CXX executable geometry_test
+[17/22] Building CXX object CMakeFiles/cff_test.dir/tests/cff_test.cpp.o
+[18/22] Linking CXX executable cff_test
+[19/22] Building CXX object CMakeFiles/cmap_test.dir/tests/cmap_test.cpp.o
+[20/22] Linking CXX executable cmap_test
+[21/22] Building CXX object CMakeFiles/native_audit.dir/tests/native_audit.cpp.o
+[22/22] Linking CXX executable native_audit

@@ -1,0 +1,15 @@
+-- The CXX compiler identification is AppleClang 17.0.0.17000603
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+CMake Error at CMakeLists.txt:8 (add_executable):
+  add_executable cannot create target "component_test" because another target
+  with the same name already exists.  The existing target is an executable
+  created in source directory
+  "<workspace>/work/consumer-checks/old".
+  See documentation for policy CMP0002 for more details.
+
+
+-- Configuring incomplete, errors occurred!

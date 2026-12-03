@@ -1,0 +1,10 @@
+Frozen 0.6.0 source archive
+20340732eb84dacc82505fc0933177fdf551034c4b6c11c777a1d59a9fbb6987  outputs/glyphometry-0.6.0-source.zip
+Embedding parent with CTest and component_test
+    add_executable cannot create target "component_test" because another target
+Declared components in a full 0.6.0 installation
+  but it set glyphometry_FOUND to FALSE so package "glyphometry" is
+Whole-archive link with the installed public targets
+duplicate symbol 'glyphometry::verification::canonical_outline_hash(glyphometry::Outline const&)' in:
+duplicate symbol 'glyphometry::detail::sha256(std::__1::span<unsigned char const, 18446744073709551615ul>)' in:
+ld: 2 duplicate symbols

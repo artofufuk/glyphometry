@@ -1,0 +1,7 @@
+{
+  "schema":"glyphometry.component-manifest/1",
+  "selection":{"method":"explicit_gid","script":"","language":"","features":[]},
+  "before":{"sha256":"f7650f688b27e1b6e9c0cd7953e32a809b173f9cd9282c2dcdda5339d79b86f3","gid":6},
+  "after":{"sha256":"bef7107612cfc45bc6a11c0a7a14fef5560140a993442bf70cd0a2241aaf3491","gid":6},
+  "parts":[]
+}

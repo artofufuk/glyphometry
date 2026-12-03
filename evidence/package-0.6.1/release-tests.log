@@ -1,0 +1,59 @@
+Test project <workspace>/glyphometry/out/build/release
+      Start  1: font
+ 1/27 Test  #1: font .............................   Passed    0.02 sec
+      Start  2: geometry
+ 2/27 Test  #2: geometry .........................   Passed    0.01 sec
+      Start  3: cff
+ 3/27 Test  #3: cff ..............................   Passed    0.00 sec
+      Start  4: representation
+ 4/27 Test  #4: representation ...................   Passed    0.02 sec
+      Start  5: filled-measures
+ 5/27 Test  #5: filled-measures ..................   Passed    0.01 sec
+      Start  6: optimal_contour_motion
+ 6/27 Test  #6: optimal_contour_motion ...........   Passed    0.02 sec
+      Start  7: components
+ 7/27 Test  #7: components .......................   Passed    0.01 sec
+      Start  8: reader_coordinates
+ 8/27 Test  #8: reader_coordinates ...............   Passed    0.01 sec
+      Start  9: independent_verifier
+ 9/27 Test  #9: independent_verifier .............   Passed    0.29 sec
+      Start 10: chord_envelope_replay
+10/27 Test #10: chord_envelope_replay ............   Passed    0.29 sec
+      Start 11: polygon_fill_replay
+11/27 Test #11: polygon_fill_replay ..............   Passed    0.22 sec
+      Start 12: clearance
+12/27 Test #12: clearance ........................   Passed    0.02 sec
+      Start 13: filled-measure-replay
+13/27 Test #13: filled-measure-replay ............   Passed    0.01 sec
+      Start 14: natural_envelope
+14/27 Test #14: natural_envelope .................   Passed    0.04 sec
+      Start 15: contour_motion_replay
+15/27 Test #15: contour_motion_replay ............   Passed    0.02 sec
+      Start 16: contour_weight_intervals
+16/27 Test #16: contour_weight_intervals .........   Passed    0.07 sec
+      Start 17: native_audit
+17/27 Test #17: native_audit .....................   Passed    0.02 sec
+      Start 18: cmap
+18/27 Test #18: cmap .............................   Passed    0.02 sec
+      Start 19: cli
+19/27 Test #19: cli ..............................   Passed    0.10 sec
+      Start 20: component_cli
+20/27 Test #20: component_cli ....................   Passed    0.13 sec
+      Start 21: turkish_profile
+21/27 Test #21: turkish_profile ..................   Passed    0.22 sec
+      Start 22: verifier_serialized_cli
+22/27 Test #22: verifier_serialized_cli ..........   Passed    0.26 sec
+      Start 23: component_evidence_replay
+23/27 Test #23: component_evidence_replay ........   Passed    0.10 sec
+      Start 24: natural_vertical_section
+24/27 Test #24: natural_vertical_section .........   Passed    0.12 sec
+      Start 25: contour_motion_cli
+25/27 Test #25: contour_motion_cli ...............   Passed    0.05 sec
+      Start 26: controlled_real_font_geometry
+26/27 Test #26: controlled_real_font_geometry ....   Passed    0.40 sec
+      Start 27: reader_differential
+27/27 Test #27: reader_differential ..............   Passed    0.02 sec
+
+100% tests passed out of 27
+
+Total Test time (real) =   2.50 sec

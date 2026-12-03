@@ -1,0 +1,53 @@
+{
+  "version": "0.4.0",
+  "cases": [
+    {
+      "case": "historical",
+      "pairs": 6241,
+      "left_sha256": "3fdf69cabf06049ea70a00b5919340e2ce1e6d02b0cc3c4b44fb6801bd1e0d22",
+      "right_sha256": "511f7641ba7f59b2fc6bef4a53e4cc7ee1b0fbe8aae4a097a875d32af07b7d2d",
+      "summary": {
+        "equal": 6200,
+        "different": 37,
+        "inconclusive": 4,
+        "unpaired_left": 0,
+        "unpaired_right": 12,
+        "added_mappings": 12,
+        "removed_mappings": 0
+      },
+      "verified_translation_candidates": 2
+    },
+    {
+      "case": "bangers",
+      "pairs": 583,
+      "left_sha256": "6c5874194064636ba5247288704aa31f3b48345df405598a0f4cee4b066a7009",
+      "right_sha256": "1f9bcc5a779979918a0b8bbff38c87378040f0e52a45eecd47be7b2c6da363c2",
+      "summary": {
+        "equal": 7,
+        "different": 153,
+        "inconclusive": 423,
+        "unpaired_left": 3,
+        "unpaired_right": 10,
+        "added_mappings": 1,
+        "removed_mappings": 2
+      },
+      "verified_translation_candidates": 0
+    },
+    {
+      "case": "holdout",
+      "pairs": 7,
+      "left_sha256": "c6301209678cd07a18d275736864590125470ded22f1341183286963bb054b2b",
+      "right_sha256": "b6ff9bcc74564e46d0317095b7049a5be1776983d36a1cbf863d0747ecf50216",
+      "summary": {
+        "equal": 4,
+        "different": 3,
+        "inconclusive": 0,
+        "unpaired_left": 0,
+        "unpaired_right": 0,
+        "added_mappings": 0,
+        "removed_mappings": 0
+      },
+      "verified_translation_candidates": 3
+    }
+  ]
+}

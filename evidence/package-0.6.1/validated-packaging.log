@@ -1,0 +1,33 @@
+-- parent-configure passed
+-- parent-build passed
+-- parent-inventory passed
+-- parent-run passed
+-- full-build passed
+-- full-install passed
+-- full-consumer-configure passed
+-- full-consumer-build passed
+-- full-consumer-run passed
+-- full-unknown-consumer-configure passed
+-- core-configure passed
+-- core-build passed
+-- core-install passed
+-- core-consumer-configure passed
+-- core-consumer-build passed
+-- core-consumer-run passed
+-- core-verifier-consumer-configure passed
+-- core-motion_weights-consumer-configure passed
+-- core-unknown_component-consumer-configure passed
+core-consumer-run.log:3:1/1 Test #1: installed_component_smoke ........   Passed    0.56 sec
+core-consumer-run.log:5:100% tests passed out of 1
+full-consumer-final-ctest.log:3:1/2 Test #1: installed_component_smoke ...............   Passed    0.48 sec
+full-consumer-final-ctest.log:5:2/2 Test #2: installed_core_verifier_whole_archive ...   Passed    0.02 sec
+full-consumer-final-ctest.log:7:100% tests passed out of 2
+parent-run.log:3:1/1 Test #1: parent_core_smoke ................   Passed    0.45 sec
+parent-run.log:5:100% tests passed out of 1
+core-motion_weights-consumer-configure.log:-- Rejected required component motion_weights
+full-unknown-consumer-configure.log:-- Rejected required component unknown_component
+core-verifier-consumer-configure.log:-- Rejected required component verifier
+core-unknown_component-consumer-configure.log:-- Rejected required component unknown_component
+c1de3cce73ada408ef8fa5e5417be1cd0f9a6086f17dacd4739f5c9620614b1d  glyphometry/tests/packaging/check.cmake
+aac291131dc5d1848c268a158928af2aab8ac0170f63f58b5c67bdbd992628d6  glyphometry/tests/packaging/consumer/CMakeLists.txt
+7dd3fc9210c1aa431066be3743832b95c3a90c093221a82cecbb4d92dff7352b  glyphometry/tests/packaging/parent/CMakeLists.txt

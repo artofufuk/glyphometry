@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.20)
+project(vertical_cost LANGUAGES CXX)
+find_package(glyphometry CONFIG REQUIRED)
+add_executable(vertical_cost ../cost.cpp)
+target_link_libraries(vertical_cost PRIVATE glyphometry::glyphometry)

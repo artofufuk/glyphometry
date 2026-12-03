@@ -1,0 +1,22 @@
+-- The CXX compiler identification is AppleClang 17.0.0.17000603
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring done (0.3s)
+-- Generating done (0.0s)
+-- Build files have been written to: <workspace>/work/consumer-checks/whole-build
+[1/2] Building CXX object CMakeFiles/whole.dir<workspace>/work/consumer-checks/consumer/use.cpp.o
+[2/2] Linking CXX executable whole
+FAILED: [code=1] whole 
+: && /usr/bin/c++  -Wl,-search_paths_first -Wl,-headerpad_max_install_names CMakeFiles/whole.dir<workspace>/work/consumer-checks/consumer/use.cpp.o -o whole  -Xlinker -force_load -Xlinker <workspace>/work/consumer-checks/verify-install/lib/libglyphometry.a  -Xlinker -force_load -Xlinker <workspace>/work/consumer-checks/verify-install/lib/libglyphometry_verifier.a && :
+duplicate symbol 'glyphometry::verification::canonical_outline_hash(glyphometry::Outline const&)' in:
+    <workspace>/work/consumer-checks/verify-install/lib/libglyphometry_verifier.a[2](outline_digest.cpp.o)
+    <workspace>/work/consumer-checks/verify-install/lib/libglyphometry.a[9](outline_digest.cpp.o)
+duplicate symbol 'glyphometry::detail::sha256(std::__1::span<unsigned char const, 18446744073709551615ul>)' in:
+    <workspace>/work/consumer-checks/verify-install/lib/libglyphometry_verifier.a[3](sha256.cpp.o)
+    <workspace>/work/consumer-checks/verify-install/lib/libglyphometry.a[6](sha256.cpp.o)
+ld: 2 duplicate symbols
+clang++: error: linker command failed with exit code 1 (use -v to see invocation)
+ninja: build stopped: subcommand failed.

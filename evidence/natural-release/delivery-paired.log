@@ -1,0 +1,108 @@
+-- The CXX compiler identification is AppleClang 17.0.0.17000603
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring done (0.4s)
+-- Generating done (0.0s)
+-- Build files have been written to: <workspace>/work/natural/delivery-paired/old
+[1/32] Building CXX object CMakeFiles/glyphometry.dir/src/sha256.cpp.o
+[2/32] Building CXX object CMakeFiles/glyphometry.dir/src/sfnt_cmap.cpp.o
+[3/32] Building CXX object CMakeFiles/glyphometry.dir/src/outline_digest.cpp.o
+[4/32] Building CXX object CMakeFiles/glyphometry.dir/src/representation.cpp.o
+[5/32] Building CXX object CMakeFiles/glyphometry.dir/src/cff.cpp.o
+[6/32] Building CXX object CMakeFiles/glyphometry.dir/src/font.cpp.o
+[7/32] Building CXX object CMakeFiles/glyphometry.dir/src/geometry.cpp.o
+[8/32] Building CXX object CMakeFiles/glyphometry.dir/src/measure.cpp.o
+[9/32] Building CXX object CMakeFiles/glyphometry_verifier.dir/src/sha256.cpp.o
+[10/32] Building CXX object CMakeFiles/glyphometry.dir/src/profile/extents.cpp.o
+[11/32] Building CXX object CMakeFiles/glyphometry.dir/src/gaps.cpp.o
+[12/32] Building CXX object CMakeFiles/glyphometry_verifier.dir/src/outline_digest.cpp.o
+[13/32] Building CXX object CMakeFiles/glyphometry.dir/src/components.cpp.o
+[14/32] Building CXX object CMakeFiles/glyphometry_verifier.dir/verify/wire.cpp.o
+[15/32] Building CXX object CMakeFiles/glyphometry_json.dir/src/json.cpp.o
+[16/32] Building CXX object CMakeFiles/glyphometry_verifier.dir/verify/representation_replay.cpp.o
+[17/32] Building CXX object CMakeFiles/glyphometry_verifier.dir/verify/winding_replay.cpp.o
+[18/32] Building CXX object CMakeFiles/glyphometry_verifier.dir/verify/binding.cpp.o
+[19/32] Linking CXX static library libglyphometry.a
+[20/32] Building CXX object CMakeFiles/glyphometry_verifier.dir/src/json.cpp.o
+[21/32] Linking CXX static library libglyphometry_json.a
+[22/32] Building CXX object CMakeFiles/glyphometry_verifier.dir/verify/measure_wire.cpp.o
+[23/32] Building CXX object CMakeFiles/glyphometry_verifier.dir/verify/measure_replay.cpp.o
+[24/32] Building CXX object CMakeFiles/glyphometry_cli.dir/src/main.cpp.o
+[25/32] Building CXX object CMakeFiles/glyphometry_verifier.dir/verify/polygon_replay.cpp.o
+[26/32] Building CXX object CMakeFiles/glyphometry_verify.dir/verify/main.cpp.o
+[27/32] Building CXX object CMakeFiles/glyphometry_verifier.dir/verify/gap_replay.cpp.o
+[28/32] Linking CXX static library libglyphometry_verifier.a
+[29/32] Building CXX object CMakeFiles/glyphometry_cli.dir/src/report.cpp.o
+[30/32] Linking CXX executable glyphometry-verify
+[31/32] Building CXX object CMakeFiles/glyphometry_cli.dir/src/scan.cpp.o
+[32/32] Linking CXX executable glyphometry
+-- The CXX compiler identification is AppleClang 17.0.0.17000603
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring done (0.4s)
+-- Generating done (0.0s)
+-- Build files have been written to: <workspace>/work/natural/delivery-paired/new
+[1/37] Building CXX object CMakeFiles/glyphometry.dir/src/sha256.cpp.o
+[2/37] Building CXX object CMakeFiles/glyphometry.dir/src/sfnt_cmap.cpp.o
+[3/37] Building CXX object CMakeFiles/glyphometry.dir/src/representation.cpp.o
+[4/37] Building CXX object CMakeFiles/glyphometry.dir/src/outline_digest.cpp.o
+[5/37] Building CXX object CMakeFiles/glyphometry.dir/src/cff.cpp.o
+[6/37] Building CXX object CMakeFiles/glyphometry.dir/src/font.cpp.o
+[7/37] Building CXX object CMakeFiles/glyphometry.dir/src/spatial_witness.cpp.o
+[8/37] Building CXX object CMakeFiles/glyphometry.dir/src/geometry.cpp.o
+[9/37] Building CXX object CMakeFiles/glyphometry.dir/src/profile/extents.cpp.o
+[10/37] Building CXX object CMakeFiles/glyphometry.dir/src/measure.cpp.o
+[11/37] Building CXX object CMakeFiles/glyphometry_verifier.dir/src/outline_digest.cpp.o
+[12/37] Building CXX object CMakeFiles/glyphometry_verifier.dir/src/sha256.cpp.o
+[13/37] Building CXX object CMakeFiles/glyphometry.dir/src/components.cpp.o
+[14/37] Building CXX object CMakeFiles/glyphometry.dir/src/gaps.cpp.o
+[15/37] Building CXX object CMakeFiles/glyphometry_json.dir/src/json.cpp.o
+[16/37] Building CXX object CMakeFiles/glyphometry_verifier.dir/verify/wire.cpp.o
+[17/37] Building CXX object CMakeFiles/glyphometry_verifier.dir/verify/representation_replay.cpp.o
+[18/37] Building CXX object CMakeFiles/glyphometry_verifier.dir/verify/binding.cpp.o
+[19/37] Building CXX object CMakeFiles/glyphometry_verifier.dir/verify/winding_replay.cpp.o
+[20/37] Building CXX object CMakeFiles/glyphometry_verifier.dir/src/json.cpp.o
+[21/37] Building CXX object CMakeFiles/glyphometry_verifier.dir/verify/measure_wire.cpp.o
+[22/37] Linking CXX static library libglyphometry.a
+[23/37] Linking CXX static library libglyphometry_json.a
+[24/37] Building CXX object CMakeFiles/glyphometry_verifier.dir/verify/measure_replay.cpp.o
+[25/37] Building CXX object CMakeFiles/glyphometry_verifier.dir/verify/gap_predicates.cpp.o
+[26/37] Building CXX object CMakeFiles/glyphometry_verifier.dir/verify/curve_gap_replay.cpp.o
+[27/37] Building CXX object CMakeFiles/glyphometry_verifier.dir/verify/gap_replay.cpp.o
+[28/37] Building CXX object CMakeFiles/glyphometry_cli.dir/src/main.cpp.o
+[29/37] Building CXX object CMakeFiles/glyphometry_verifier.dir/verify/polygon_replay.cpp.o
+[30/37] Linking CXX static library libglyphometry_verifier.a
+[31/37] Building CXX object CMakeFiles/glyphometry_cli.dir/src/report.cpp.o
+[32/37] Building CXX object CMakeFiles/glyphometry-natural-pair.dir/experiments/natural-corpus/pair.cpp.o
+[33/37] Linking CXX executable glyphometry-natural-pair
+[34/37] Building CXX object CMakeFiles/glyphometry-natural-corpus.dir/experiments/natural-corpus/runner.cpp.o
+[35/37] Linking CXX executable glyphometry-natural-corpus
+[36/37] Building CXX object CMakeFiles/glyphometry_cli.dir/src/scan.cpp.o
+[37/37] Linking CXX executable glyphometry
+-- The CXX compiler identification is AppleClang 17.0.0.17000603
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring done (0.3s)
+-- Generating done (0.0s)
+-- Build files have been written to: <workspace>/work/natural/delivery-paired/controls
+[1/7] Building CXX object CMakeFiles/natural-frozen.dir/runner.cpp.o
+[2/7] Building CXX object CMakeFiles/natural-grid-control.dir/runner.cpp.o
+[3/7] Linking CXX executable natural-frozen
+[4/7] Building CXX object CMakeFiles/natural-diagnose.dir/diagnose.cpp.o
+[5/7] Linking CXX executable natural-diagnose
+[6/7] Building CXX object CMakeFiles/natural-grid-control.dir/grid_control.cpp.o
+[7/7] Linking CXX executable natural-grid-control
+changed: 7 equal, 576 different, 0 inconclusive; 3 / 10 unpaired; +1 / -2 mappings.
+changed: 6203 equal, 37 different, 1 inconclusive; 0 / 12 unpaired; +12 / -0 mappings.
+changed: 4 equal, 3 different, 0 inconclusive; 0 / 0 unpaired; +0 / -0 mappings.
+equal: 369 equal, 0 different, 0 inconclusive; 0 / 0 unpaired; +0 / -0 mappings.
+-- Paired reports and standalone proof packets: <workspace>/work/natural/delivery-paired/results

@@ -1,0 +1,84 @@
+#include "sfnt_cmap.hpp"
+
+#include <array>
+#include <iostream>
+#include <stdexcept>
+#include <vector>
+
+namespace {
+using Buffer = std::vector<std::uint8_t>;
+
+void put16(Buffer& b, unsigned value) {
+    b.push_back(static_cast<std::uint8_t>(value >> 8));
+    b.push_back(static_cast<std::uint8_t>(value));
+}
+void put24(Buffer& b, unsigned value) {
+    b.push_back(static_cast<std::uint8_t>(value >> 16)); put16(b, value);
+}
+void put32(Buffer& b, unsigned value) { put16(b, value >> 16); put16(b, value); }
+
+void expect(bool condition, const char* message) {
+    if (!condition) throw std::runtime_error(message);
+}
+
+Buffer unicode_table() {
+    Buffer bmp, full, variation, result;
+    // The legacy BMP mapping conflicts with the preferred platform 3/10 mapping for A.
+    put16(bmp, 6); put16(bmp, 12); put16(bmp, 0); put16(bmp, 65); put16(bmp, 1); put16(bmp, 3);
+    put16(full, 12); put16(full, 0); put32(full, 28); put32(full, 0); put32(full, 1);
+    put32(full, 65); put32(full, 66); put32(full, 1);
+    put16(variation, 14); put32(variation, 38); put32(variation, 1);
+    put24(variation, 0xfe0f); put32(variation, 21); put32(variation, 29);
+    put32(variation, 1); put24(variation, 65); variation.push_back(0);
+    put32(variation, 1); put24(variation, 66); put16(variation, 3);
+    put16(result, 0); put16(result, 3);
+    put16(result, 3); put16(result, 1); put32(result, 28);
+    put16(result, 3); put16(result, 10); put32(result, 28 + bmp.size());
+    put16(result, 0); put16(result, 5); put32(result, 28 + bmp.size() + full.size());
+    for (const auto* sub : {&bmp, &full, &variation}) result.insert(result.end(), sub->begin(), sub->end());
+    return result;
+}
+
+void check_uvs_and_bounds() {
+    auto bytes = unicode_table();
+    auto map = glyphometry::sfnt::read_cmap({bytes}, 4);
+    expect(map.size() == 4 && map.at({65}) == 1 && map.at({66}) == 2, "preferred cmap");
+    expect(map.at({65,0xfe0f}) == 1 && map.at({66,0xfe0f}) == 3, "variation sequences");
+    for (std::size_t n = 0; n < bytes.size(); ++n) {
+        bool rejected = false;
+        try { glyphometry::sfnt::read_cmap({std::span(bytes).first(n)}, 4); }
+        catch (const std::exception&) { rejected = true; }
+        expect(rejected, "truncated cmap accepted");
+    }
+    bytes.back() = 4;
+    bool rejected = false;
+    try { glyphometry::sfnt::read_cmap({bytes}, 4); }
+    catch (const std::runtime_error&) { rejected = true; }
+    expect(rejected, "out-of-range glyph ID accepted");
+}
+
+void check_lira(const char* path, unsigned expected_gid, int ymin, int ymax) {
+    glyphometry::Font font(path);
+    auto gid = font.mappings().at({0x20ba});
+    expect(gid == expected_gid && font.names().at(gid) == "uni20BA", "glyph ID or stored name");
+    auto outline = font.outline(gid);
+    expect(outline.units_per_em == 2048 && outline.contours.size() == 1, "lira frame");
+    auto lo = outline.contours[0][0][0].y;
+    auto hi = lo;
+    for (const auto& segment : outline.contours[0])
+        for (const auto& pt : segment) { lo = std::min(lo, pt.y); hi = std::max(hi, pt.y); }
+    expect(lo == ymin && hi == ymax, "lira vertical control bounds");
+}
+}
+
+int main(int argc, char** argv) {
+    try {
+        if (argc != 3) throw std::runtime_error("Need both historical DejaVu Sans files");
+        check_uvs_and_bounds();
+        check_lira(argv[1], 2959, 5, 1498);
+        check_lira(argv[2], 2960, 0, 1493);
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

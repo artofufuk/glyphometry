@@ -1,0 +1,396 @@
+{
+  "schema": "glyphometry.frozen-bangers-panel/1",
+  "source_archive_sha256": "7b24abff739052a7dd33e40e7c091b5224ef7205e8c483d53965b47dd0af3fb4",
+  "scan_sha256": "b842667a51b0c68349c89c70c121aa489ecfa884d9ca976866faf99603085550",
+  "font_sha256": [
+    "6c5874194064636ba5247288704aa31f3b48345df405598a0f4cee4b066a7009",
+    "1f9bcc5a779979918a0b8bbff38c87378040f0e52a45eecd47be7b2c6da363c2"
+  ],
+  "denominator": 583,
+  "previously_inconclusive": 423,
+  "diagnostics": {
+    "grid_skipped_size;candidate_set_exhausted;all_memberships_classified": 417,
+    "grid_skipped_size;candidate_set_exhausted;some_queries_ambiguous": 6
+  },
+  "rank_definition": "Within the 417 fully classified rows, sort by (segments_max, work_charged, left_gid, right_gid), ascending. Choose the 15 zero-based ranks floor(i*416/14), i=0..14. Include every row with some ambiguous queries, sorted by GIDs.",
+  "rows": [
+    {
+      "left_gid": 571,
+      "right_gid": 585,
+      "left_name": "uni02C9",
+      "right_name": "uni02C9",
+      "mappings": [
+        "U+02C9"
+      ],
+      "match": [
+        "unicode"
+      ],
+      "stratum_rank": 0,
+      "diagnostic": "grid_skipped_size;candidate_set_exhausted;all_memberships_classified",
+      "segments_max": 11,
+      "work_charged": 464,
+      "decision": "inconclusive",
+      "method": "unresolved_curves"
+    },
+    {
+      "left_gid": 463,
+      "right_gid": 458,
+      "left_name": "quotedblleft",
+      "right_name": "quotedblleft",
+      "mappings": [
+        "U+201C"
+      ],
+      "match": [
+        "unicode"
+      ],
+      "stratum_rank": 29,
+      "diagnostic": "grid_skipped_size;candidate_set_exhausted;all_memberships_classified",
+      "segments_max": 17,
+      "work_charged": 439,
+      "decision": "inconclusive",
+      "method": "unresolved_curves"
+    },
+    {
+      "left_gid": 410,
+      "right_gid": 407,
+      "left_name": "one",
+      "right_name": "one",
+      "mappings": [
+        "U+0031"
+      ],
+      "match": [
+        "unicode"
+      ],
+      "stratum_rank": 59,
+      "diagnostic": "grid_skipped_size;candidate_set_exhausted;all_memberships_classified",
+      "segments_max": 24,
+      "work_charged": 923,
+      "decision": "inconclusive",
+      "method": "unresolved_curves"
+    },
+    {
+      "left_gid": 409,
+      "right_gid": 406,
+      "left_name": "zero",
+      "right_name": "zero",
+      "mappings": [
+        "U+0030"
+      ],
+      "match": [
+        "unicode"
+      ],
+      "stratum_rank": 89,
+      "diagnostic": "grid_skipped_size;candidate_set_exhausted;all_memberships_classified",
+      "segments_max": 32,
+      "work_charged": 579,
+      "decision": "inconclusive",
+      "method": "unresolved_curves"
+    },
+    {
+      "left_gid": 470,
+      "right_gid": 482,
+      "left_name": "uni20B5",
+      "right_name": "uni20B5",
+      "mappings": [
+        "U+20B5"
+      ],
+      "match": [
+        "unicode"
+      ],
+      "stratum_rank": 118,
+      "diagnostic": "grid_skipped_size;candidate_set_exhausted;all_memberships_classified",
+      "segments_max": 37,
+      "work_charged": 1074,
+      "decision": "inconclusive",
+      "method": "unresolved_curves"
+    },
+    {
+      "left_gid": 303,
+      "right_gid": 300,
+      "left_name": "lslash",
+      "right_name": "lslash",
+      "mappings": [
+        "U+0142"
+      ],
+      "match": [
+        "unicode"
+      ],
+      "stratum_rank": 148,
+      "diagnostic": "grid_skipped_size;candidate_set_exhausted;all_memberships_classified",
+      "segments_max": 39,
+      "work_charged": 1608,
+      "decision": "inconclusive",
+      "method": "unresolved_curves"
+    },
+    {
+      "left_gid": 234,
+      "right_gid": 231,
+      "left_name": "cacute",
+      "right_name": "cacute",
+      "mappings": [
+        "U+0107"
+      ],
+      "match": [
+        "unicode"
+      ],
+      "stratum_rank": 178,
+      "diagnostic": "grid_skipped_size;candidate_set_exhausted;all_memberships_classified",
+      "segments_max": 43,
+      "work_charged": 1247,
+      "decision": "inconclusive",
+      "method": "unresolved_curves"
+    },
+    {
+      "left_gid": 396,
+      "right_gid": 393,
+      "left_name": "ycircumflex",
+      "right_name": "ycircumflex",
+      "mappings": [
+        "U+0177"
+      ],
+      "match": [
+        "unicode"
+      ],
+      "stratum_rank": 208,
+      "diagnostic": "grid_skipped_size;candidate_set_exhausted;all_memberships_classified",
+      "segments_max": 47,
+      "work_charged": 1223,
+      "decision": "inconclusive",
+      "method": "unresolved_curves"
+    },
+    {
+      "left_gid": 222,
+      "right_gid": 219,
+      "left_name": "agrave",
+      "right_name": "agrave",
+      "mappings": [
+        "U+00E0"
+      ],
+      "match": [
+        "unicode"
+      ],
+      "stratum_rank": 237,
+      "diagnostic": "grid_skipped_size;candidate_set_exhausted;all_memberships_classified",
+      "segments_max": 50,
+      "work_charged": 1614,
+      "decision": "inconclusive",
+      "method": "unresolved_curves"
+    },
+    {
+      "left_gid": 104,
+      "right_gid": 102,
+      "left_name": "Nacute",
+      "right_name": "Nacute",
+      "mappings": [
+        "U+0143"
+      ],
+      "match": [
+        "unicode"
+      ],
+      "stratum_rank": 267,
+      "diagnostic": "grid_skipped_size;candidate_set_exhausted;all_memberships_classified",
+      "segments_max": 53,
+      "work_charged": 1529,
+      "decision": "inconclusive",
+      "method": "unresolved_curves"
+    },
+    {
+      "left_gid": 269,
+      "right_gid": 266,
+      "left_name": "gcircumflex",
+      "right_name": "gcircumflex",
+      "mappings": [
+        "U+011D"
+      ],
+      "match": [
+        "unicode"
+      ],
+      "stratum_rank": 297,
+      "diagnostic": "grid_skipped_size;candidate_set_exhausted;all_memberships_classified",
+      "segments_max": 57,
+      "work_charged": 1607,
+      "decision": "inconclusive",
+      "method": "unresolved_curves"
+    },
+    {
+      "left_gid": 382,
+      "right_gid": 379,
+      "left_name": "uni0217",
+      "right_name": "uni0217",
+      "mappings": [
+        "U+0217"
+      ],
+      "match": [
+        "unicode"
+      ],
+      "stratum_rank": 326,
+      "diagnostic": "grid_skipped_size;candidate_set_exhausted;all_memberships_classified",
+      "segments_max": 60,
+      "work_charged": 1832,
+      "decision": "inconclusive",
+      "method": "unresolved_curves"
+    },
+    {
+      "left_gid": 310,
+      "right_gid": 310,
+      "left_name": "eng",
+      "right_name": "eng",
+      "mappings": [
+        "U+014B"
+      ],
+      "match": [
+        "unicode"
+      ],
+      "stratum_rank": 356,
+      "diagnostic": "grid_skipped_size;candidate_set_exhausted;all_memberships_classified",
+      "segments_max": 64,
+      "work_charged": 2281,
+      "decision": "inconclusive",
+      "method": "unresolved_curves"
+    },
+    {
+      "left_gid": 52,
+      "right_gid": 49,
+      "left_name": "uni1EC2",
+      "right_name": "uni1EC2",
+      "mappings": [
+        "U+1EC2"
+      ],
+      "match": [
+        "unicode"
+      ],
+      "stratum_rank": 386,
+      "diagnostic": "grid_skipped_size;candidate_set_exhausted;all_memberships_classified",
+      "segments_max": 72,
+      "work_charged": 1678,
+      "decision": "inconclusive",
+      "method": "unresolved_curves"
+    },
+    {
+      "left_gid": 218,
+      "right_gid": 215,
+      "left_name": "uni1EAB",
+      "right_name": "uni1EAB",
+      "mappings": [
+        "U+1EAB"
+      ],
+      "match": [
+        "unicode"
+      ],
+      "stratum_rank": 416,
+      "diagnostic": "grid_skipped_size;candidate_set_exhausted;all_memberships_classified",
+      "segments_max": 91,
+      "work_charged": 2086,
+      "decision": "inconclusive",
+      "method": "unresolved_curves"
+    },
+    {
+      "left_gid": 472,
+      "right_gid": 484,
+      "left_name": "colonmonetary",
+      "right_name": "colonmonetary",
+      "mappings": [
+        "U+20A1"
+      ],
+      "match": [
+        "unicode"
+      ],
+      "stratum_rank": 0,
+      "diagnostic": "grid_skipped_size;candidate_set_exhausted;some_queries_ambiguous",
+      "segments_max": 39,
+      "work_charged": 1217,
+      "decision": "inconclusive",
+      "method": "unresolved_curves"
+    },
+    {
+      "left_gid": 494,
+      "right_gid": 505,
+      "left_name": "plus",
+      "right_name": "plus",
+      "mappings": [
+        "U+002B"
+      ],
+      "match": [
+        "unicode"
+      ],
+      "stratum_rank": 1,
+      "diagnostic": "grid_skipped_size;candidate_set_exhausted;some_queries_ambiguous",
+      "segments_max": 40,
+      "work_charged": 683,
+      "decision": "inconclusive",
+      "method": "unresolved_curves"
+    },
+    {
+      "left_gid": 497,
+      "right_gid": 508,
+      "left_name": "divide",
+      "right_name": "divide",
+      "mappings": [
+        "U+00F7"
+      ],
+      "match": [
+        "unicode"
+      ],
+      "stratum_rank": 2,
+      "diagnostic": "grid_skipped_size;candidate_set_exhausted;some_queries_ambiguous",
+      "segments_max": 40,
+      "work_charged": 1026,
+      "decision": "inconclusive",
+      "method": "unresolved_curves"
+    },
+    {
+      "left_gid": 504,
+      "right_gid": 515,
+      "left_name": "plusminus",
+      "right_name": "plusminus",
+      "mappings": [
+        "U+00B1"
+      ],
+      "match": [
+        "unicode"
+      ],
+      "stratum_rank": 3,
+      "diagnostic": "grid_skipped_size;candidate_set_exhausted;some_queries_ambiguous",
+      "segments_max": 55,
+      "work_charged": 1210,
+      "decision": "inconclusive",
+      "method": "unresolved_curves"
+    },
+    {
+      "left_gid": 507,
+      "right_gid": 518,
+      "left_name": "logicalnot",
+      "right_name": "logicalnot",
+      "mappings": [
+        "U+00AC"
+      ],
+      "match": [
+        "unicode"
+      ],
+      "stratum_rank": 4,
+      "diagnostic": "grid_skipped_size;candidate_set_exhausted;some_queries_ambiguous",
+      "segments_max": 15,
+      "work_charged": 264,
+      "decision": "inconclusive",
+      "method": "unresolved_curves"
+    },
+    {
+      "left_gid": 572,
+      "right_gid": 582,
+      "left_name": "acute",
+      "right_name": "acute",
+      "mappings": [
+        "U+00B4"
+      ],
+      "match": [
+        "unicode"
+      ],
+      "stratum_rank": 5,
+      "diagnostic": "grid_skipped_size;candidate_set_exhausted;some_queries_ambiguous",
+      "segments_max": 17,
+      "work_charged": 555,
+      "decision": "inconclusive",
+      "method": "unresolved_curves"
+    }
+  ]
+}

@@ -1,0 +1,231 @@
+-- Native program path: <workspace>/work/build-checks/isolated/tools
+-- The CXX compiler identification is AppleClang 17.0.0.17000603
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/clang++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring done (0.9s)
+-- Generating done (0.3s)
+-- Build files have been written to: <workspace>/work/build-checks/isolated/build
+[1/111] Building CXX object CMakeFiles/glyphometry_support.dir/src/support/sha256.cpp.o
+[2/111] Building CXX object CMakeFiles/glyphometry_support.dir/src/support/outline_digest.cpp.o
+[3/111] Linking CXX static library libglyphometry_support.a
+[4/111] Building CXX object CMakeFiles/glyphometry.dir/src/font/cff.cpp.o
+[5/111] Building CXX object CMakeFiles/glyphometry_json.dir/src/support/json.cpp.o
+[6/111] Building CXX object CMakeFiles/glyphometry.dir/src/font/font.cpp.o
+[7/111] Building CXX object CMakeFiles/glyphometry.dir/src/font/sfnt_cmap.cpp.o
+[8/111] Building CXX object CMakeFiles/glyphometry.dir/src/geometry/measure.cpp.o
+[9/111] Building CXX object CMakeFiles/glyphometry.dir/src/geometry/gaps.cpp.o
+[10/111] Building CXX object CMakeFiles/glyphometry.dir/src/geometry/geometry.cpp.o
+[11/111] Building CXX object CMakeFiles/glyphometry.dir/src/geometry/representation.cpp.o
+[12/111] Building CXX object CMakeFiles/glyphometry.dir/src/geometry/spatial_witness.cpp.o
+[13/111] Building CXX object CMakeFiles/glyphometry.dir/src/components/components.cpp.o
+[14/111] Linking CXX static library libglyphometry_json.a
+[15/111] Building CXX object CMakeFiles/glyphometry.dir/src/profile/extents.cpp.o
+[16/111] Building CXX object CMakeFiles/glyphometry.dir/src/motion/motion.cpp.o
+[17/111] Building CXX object CMakeFiles/glyphometry_verifier.dir/verifier/curve_gap_replay.cpp.o
+[18/111] Building CXX object CMakeFiles/glyphometry_verifier.dir/verifier/binding.cpp.o
+[19/111] Building CXX object CMakeFiles/glyphometry_verifier.dir/verifier/gap_predicates.cpp.o
+[20/111] Building CXX object CMakeFiles/glyphometry_verifier.dir/verifier/measure_replay.cpp.o
+[21/111] Building CXX object CMakeFiles/glyphometry_verifier.dir/verifier/measure_wire.cpp.o
+[22/111] Building CXX object CMakeFiles/glyphometry_verifier.dir/verifier/gap_replay.cpp.o
+[23/111] Building CXX object CMakeFiles/glyphometry_verifier.dir/verifier/motion_wire.cpp.o
+[24/111] Building CXX object CMakeFiles/glyphometry_verifier.dir/verifier/motion_replay.cpp.o
+[25/111] Building CXX object CMakeFiles/glyphometry_verifier.dir/verifier/motion_weights_replay.cpp.o
+[26/111] Building CXX object CMakeFiles/glyphometry_verifier.dir/verifier/polygon_replay.cpp.o
+[27/111] Building CXX object CMakeFiles/glyphometry_verifier.dir/verifier/winding_replay.cpp.o
+[28/111] Building CXX object CMakeFiles/glyphometry_verifier.dir/verifier/representation_replay.cpp.o
+[29/111] Linking CXX static library libglyphometry.a
+[30/111] Building CXX object CMakeFiles/glyphometry_verifier.dir/verifier/wire.cpp.o
+[31/111] Linking CXX static library libglyphometry_verifier.a
+[32/111] Building CXX object CMakeFiles/glyphometry_motion_weights.dir/src/motion/motion_weights.cpp.o
+[33/111] Linking CXX static library libglyphometry_motion_weights.a
+[34/111] Building CXX object CMakeFiles/glyphometry_app_common.dir/apps/common/report.cpp.o
+[35/111] Building CXX object CMakeFiles/glyphometry_app_common.dir/apps/common/component_manifest.cpp.o
+[36/111] Linking CXX static library libglyphometry_app_common.a
+[37/111] Building CXX object CMakeFiles/glyphometry_cli.dir/apps/scan/main.cpp.o
+[38/111] Building CXX object CMakeFiles/glyphometry_cli.dir/apps/scan/scan.cpp.o
+[39/111] Building CXX object CMakeFiles/glyphometry_explain.dir/apps/explain/main.cpp.o
+[40/111] Building CXX object CMakeFiles/glyphometry_verify.dir/apps/verify/main.cpp.o
+[41/111] Building CXX object CMakeFiles/glyphometry_profile.dir/apps/profile/main.cpp.o
+[42/111] Building CXX object CMakeFiles/glyphometry_proof_demo.dir/examples/proof/main.cpp.o
+[43/111] Building CXX object CMakeFiles/glyphometry_certify.dir/apps/certify/main.cpp.o
+[44/111] Building CXX object CMakeFiles/glyphometry_measure.dir/apps/measure/main.cpp.o
+[45/111] Building CXX object CMakeFiles/glyphometry_natural_vertical.dir/experiments/natural-vertical/main.cpp.o
+[46/111] Building CXX object CMakeFiles/glyphometry_motion.dir/apps/motion/main.cpp.o
+[47/111] Building CXX object CMakeFiles/font_test.dir/tests/unit/font_test.cpp.o
+[48/111] Building CXX object CMakeFiles/cff_test.dir/tests/unit/cff_test.cpp.o
+[49/111] Building CXX object CMakeFiles/geometry_test.dir/tests/unit/geometry_test.cpp.o
+[50/111] Building CXX object CMakeFiles/representation_test.dir/tests/unit/representation_test.cpp.o
+[51/111] Building CXX object CMakeFiles/measure_test.dir/tests/unit/measure_test.cpp.o
+[52/111] Building CXX object CMakeFiles/motion_test.dir/tests/unit/motion_test.cpp.o
+[53/111] Building CXX object CMakeFiles/reader_coordinates.dir/experiments/reader/coordinates_test.cpp.o
+[54/111] Building CXX object CMakeFiles/component_test.dir/tests/unit/component_test.cpp.o
+[55/111] Building CXX object CMakeFiles/verifier_test.dir/tests/verifier/verification_test.cpp.o
+[56/111] Building CXX object CMakeFiles/curve_gap_replay_test.dir/tests/verifier/curve_gap_test.cpp.o
+[57/111] Building CXX object CMakeFiles/polygon_replay_test.dir/tests/verifier/polygon_test.cpp.o
+[58/111] Building CXX object CMakeFiles/measure_replay_test.dir/tests/verifier/measure_replay_test.cpp.o
+[59/111] Building CXX object CMakeFiles/natural_envelope_test.dir/tests/unit/natural_envelope_test.cpp.o
+[60/111] Building CXX object CMakeFiles/gap_test.dir/tests/unit/gap_test.cpp.o
+[61/111] Building CXX object CMakeFiles/motion_wire_test.dir/tests/verifier/motion_wire_test.cpp.o
+[62/111] Building CXX object CMakeFiles/cmap_test.dir/tests/integration/cmap_test.cpp.o
+[63/111] Building CXX object CMakeFiles/motion_weights_test.dir/tests/verifier/motion_weights_test.cpp.o
+[64/111] Building CXX object CMakeFiles/native_audit.dir/tests/integration/native_audit.cpp.o
+[65/111] Building CXX object CMakeFiles/make_component_fonts.dir/tests/fixtures/make_component_fonts.cpp.o
+[66/111] Building CXX object CMakeFiles/profile_test.dir/tests/integration/profile/check.cpp.o
+[67/111] Building CXX object CMakeFiles/make_real_control_font.dir/experiments/natural-controls/build_font.cpp.o
+[68/111] Building CXX object CMakeFiles/component_evidence_audit.dir/tests/integration/component_evidence.cpp.o
+[69/111] Building CXX object CMakeFiles/real_control_producer.dir/experiments/natural-controls/produce.cpp.o
+[70/111] Building CXX object CMakeFiles/glyphometry_benchmark.dir/experiments/benchmark/main.cpp.o
+[71/111] Building CXX object CMakeFiles/real_control_audit.dir/experiments/natural-controls/audit.cpp.o
+[72/111] Building CXX object CMakeFiles/glyphometry-natural-corpus.dir/experiments/natural-corpus/runner.cpp.o
+[73/111] Linking CXX executable glyphometry
+[74/111] Building CXX object CMakeFiles/glyphometry-natural-pair.dir/experiments/natural-corpus/pair.cpp.o
+[75/111] Linking CXX executable glyphometry-explain
+[76/111] Linking CXX executable glyphometry-verify
+[77/111] Linking CXX executable glyphometry-profile
+ld: warning: ignoring duplicate libraries: 'libglyphometry_json.a'
+[78/111] Linking CXX executable glyphometry-proof-demo
+[79/111] Linking CXX executable glyphometry-certify
+[80/111] Linking CXX executable glyphometry-natural-vertical
+[81/111] Linking CXX executable glyphometry-measure
+[82/111] Linking CXX executable font_test
+[83/111] Linking CXX executable glyphometry-motion
+[84/111] Linking CXX executable geometry_test
+[85/111] Linking CXX executable cff_test
+[86/111] Linking CXX executable measure_test
+[87/111] Linking CXX executable representation_test
+[88/111] Linking CXX executable motion_test
+[89/111] Linking CXX executable component_test
+[90/111] Linking CXX executable reader_coordinates
+[91/111] Linking CXX executable verifier_test
+[92/111] Linking CXX executable curve_gap_replay_test
+[93/111] Linking CXX executable polygon_replay_test
+[94/111] Linking CXX executable measure_replay_test
+[95/111] Linking CXX executable gap_test
+[96/111] Linking CXX executable natural_envelope_test
+[97/111] Linking CXX executable motion_wire_test
+[98/111] Linking CXX executable native_audit
+[99/111] Linking CXX executable motion_weights_test
+[100/111] Linking CXX executable make_component_fonts
+[101/111] Linking CXX executable cmap_test
+[102/111] Linking CXX executable profile_test
+[103/111] Linking CXX executable component_evidence_audit
+[104/111] Linking CXX executable make_real_control_font
+[105/111] Linking CXX executable real_control_producer
+[106/111] Linking CXX executable real_control_audit
+[107/111] Linking CXX executable glyphometry-benchmark
+[108/111] Linking CXX executable glyphometry-natural-pair
+[109/111] Linking CXX executable glyphometry-natural-corpus
+[110/111] Building CXX object CMakeFiles/glyphometry_production_case.dir/experiments/production-cases/runner.cpp.o
+[111/111] Linking CXX executable glyphometry-production-case
+Test project <workspace>/work/build-checks/isolated/build
+      Start  1: font
+ 1/26 Test  #1: font .............................   Passed    0.31 sec
+      Start  2: geometry
+ 2/26 Test  #2: geometry .........................   Passed    0.29 sec
+      Start  3: cff
+ 3/26 Test  #3: cff ..............................   Passed    0.17 sec
+      Start  4: representation
+ 4/26 Test  #4: representation ...................   Passed    0.31 sec
+      Start  5: filled-measures
+ 5/26 Test  #5: filled-measures ..................   Passed    0.21 sec
+      Start  6: optimal_contour_motion
+ 6/26 Test  #6: optimal_contour_motion ...........   Passed    0.29 sec
+      Start  7: components
+ 7/26 Test  #7: components .......................   Passed    0.23 sec
+      Start  8: reader_coordinates
+ 8/26 Test  #8: reader_coordinates ...............   Passed    0.28 sec
+      Start  9: independent_verifier
+ 9/26 Test  #9: independent_verifier .............   Passed    0.39 sec
+      Start 10: chord_envelope_replay
+10/26 Test #10: chord_envelope_replay ............   Passed    0.36 sec
+      Start 11: polygon_fill_replay
+11/26 Test #11: polygon_fill_replay ..............   Passed    0.32 sec
+      Start 12: clearance
+12/26 Test #12: clearance ........................   Passed    0.22 sec
+      Start 13: filled-measure-replay
+13/26 Test #13: filled-measure-replay ............   Passed    0.32 sec
+      Start 14: natural_envelope
+14/26 Test #14: natural_envelope .................   Passed    0.24 sec
+      Start 15: contour_motion_replay
+15/26 Test #15: contour_motion_replay ............   Passed    0.34 sec
+      Start 16: contour_weight_intervals
+16/26 Test #16: contour_weight_intervals .........   Passed    0.26 sec
+      Start 17: native_audit
+17/26 Test #17: native_audit .....................   Passed    0.22 sec
+      Start 18: cmap
+18/26 Test #18: cmap .............................   Passed    0.47 sec
+      Start 19: cli
+19/26 Test #19: cli ..............................   Passed    0.11 sec
+      Start 20: component_cli
+20/26 Test #20: component_cli ....................   Passed    0.56 sec
+      Start 21: turkish_profile
+21/26 Test #21: turkish_profile ..................   Passed    0.68 sec
+      Start 22: verifier_serialized_cli
+22/26 Test #22: verifier_serialized_cli ..........   Passed    0.45 sec
+      Start 23: component_evidence_replay
+23/26 Test #23: component_evidence_replay ........   Passed    0.39 sec
+      Start 24: natural_vertical_section
+24/26 Test #24: natural_vertical_section .........   Passed    0.34 sec
+      Start 25: contour_motion_cli
+25/26 Test #25: contour_motion_cli ...............   Passed    0.35 sec
+      Start 26: controlled_real_font_geometry
+26/26 Test #26: controlled_real_font_geometry ....   Passed    0.88 sec
+
+100% tests passed out of 26
+
+Total Test time (real) =   9.05 sec
+-- Install configuration: "Release"
+-- Installing: <workspace>/work/build-checks/isolated/stage/bin/glyphometry
+-- Installing: <workspace>/work/build-checks/isolated/stage/bin/glyphometry-explain
+-- Installing: <workspace>/work/build-checks/isolated/stage/bin/glyphometry-profile
+-- Installing: <workspace>/work/build-checks/isolated/stage/share/glyphometry/profiles
+-- Installing: <workspace>/work/build-checks/isolated/stage/share/glyphometry/profiles/tr-morphology-1.json
+-- Installing: <workspace>/work/build-checks/isolated/stage/share/glyphometry/profiles/atkinson-regular.json
+-- Installing: <workspace>/work/build-checks/isolated/stage/bin/glyphometry-verify
+-- Installing: <workspace>/work/build-checks/isolated/stage/bin/glyphometry-proof-demo
+-- Installing: <workspace>/work/build-checks/isolated/stage/bin/glyphometry-certify
+-- Installing: <workspace>/work/build-checks/isolated/stage/bin/glyphometry-measure
+-- Installing: <workspace>/work/build-checks/isolated/stage/bin/glyphometry-natural-vertical
+-- Installing: <workspace>/work/build-checks/isolated/stage/bin/glyphometry-motion
+-- Installing: <workspace>/work/build-checks/isolated/stage/lib/libglyphometry.a
+-- Installing: <workspace>/work/build-checks/isolated/stage/lib/libglyphometry_support.a
+-- Installing: <workspace>/work/build-checks/isolated/stage/lib/libglyphometry_verifier.a
+-- Installing: <workspace>/work/build-checks/isolated/stage/lib/libglyphometry_motion_weights.a
+-- Installing: <workspace>/work/build-checks/isolated/stage/lib/libglyphometry_json.a
+-- Installing: <workspace>/work/build-checks/isolated/stage/include/glyphometry/components.hpp
+-- Installing: <workspace>/work/build-checks/isolated/stage/include/glyphometry/font.hpp
+-- Installing: <workspace>/work/build-checks/isolated/stage/include/glyphometry/gaps.hpp
+-- Installing: <workspace>/work/build-checks/isolated/stage/include/glyphometry/geometry.hpp
+-- Installing: <workspace>/work/build-checks/isolated/stage/include/glyphometry/measure.hpp
+-- Installing: <workspace>/work/build-checks/isolated/stage/include/glyphometry/motion.hpp
+-- Installing: <workspace>/work/build-checks/isolated/stage/include/glyphometry/profile.hpp
+-- Installing: <workspace>/work/build-checks/isolated/stage/include/glyphometry/representation.hpp
+-- Installing: <workspace>/work/build-checks/isolated/stage/include/glyphometry/gap_verifier.hpp
+-- Installing: <workspace>/work/build-checks/isolated/stage/include/glyphometry/measure_evidence.hpp
+-- Installing: <workspace>/work/build-checks/isolated/stage/include/glyphometry/motion_evidence.hpp
+-- Installing: <workspace>/work/build-checks/isolated/stage/include/glyphometry/motion_weights.hpp
+-- Installing: <workspace>/work/build-checks/isolated/stage/include/glyphometry/polygon_verifier.hpp
+-- Installing: <workspace>/work/build-checks/isolated/stage/include/glyphometry/verifier.hpp
+-- Installing: <workspace>/work/build-checks/isolated/stage/share/licenses/glyphometry/LICENSE
+-- Up-to-date: <workspace>/work/build-checks/isolated/stage/share/licenses/glyphometry
+-- Installing: <workspace>/work/build-checks/isolated/stage/share/licenses/glyphometry/Boost.txt
+-- Installing: <workspace>/work/build-checks/isolated/stage/share/licenses/glyphometry/post-names-license.txt
+-- Installing: <workspace>/work/build-checks/isolated/stage/lib/cmake/glyphometry/glyphometryTargets.cmake
+-- Installing: <workspace>/work/build-checks/isolated/stage/lib/cmake/glyphometry/glyphometryTargets-release.cmake
+-- Installing: <workspace>/work/build-checks/isolated/stage/lib/cmake/glyphometry/glyphometryConfig.cmake
+-- Installing: <workspace>/work/build-checks/isolated/stage/lib/cmake/glyphometry/glyphometryConfigVersion.cmake
+-- The CXX compiler identification is AppleClang 17.0.0.17000603
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/clang++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring done (0.3s)
+-- Generating done (0.0s)
+-- Build files have been written to: <workspace>/work/build-checks/isolated/consumer
+[1/2] Building CXX object CMakeFiles/consumer.dir/main.cpp.o
+[2/2] Linking CXX executable consumer
+Square area lies in [4, 4]

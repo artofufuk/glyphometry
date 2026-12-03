@@ -1,0 +1,7 @@
+FreeType=2.15.0 flags=NO_SCALE|NO_HINTING|NO_BITMAP|IGNORE_TRANSFORM decompose_shift=1 delta=0
+font=historical/DejaVuSans-2.35.ttf sha256=3fdf69cabf06049ea70a00b5919340e2ce1e6d02b0cc3c4b44fb6801bd1e0d22 gids=6241 mismatches=0 unsupported=0
+font=historical/DejaVuSans-2.36.ttf sha256=511f7641ba7f59b2fc6bef4a53e4cc7ee1b0fbe8aae4a097a875d32af07b7d2d gids=6253 mismatches=0 unsupported=0
+font=bangers/Bangers-2.000.ttf sha256=6c5874194064636ba5247288704aa31f3b48345df405598a0f4cee4b066a7009 gids=586 mismatches=0 unsupported=0
+font=bangers/Bangers-2.100.ttf sha256=1f9bcc5a779979918a0b8bbff38c87378040f0e52a45eecd47be7b2c6da363c2 gids=593 mismatches=0 unsupported=0
+font=fira/baseline.ttf sha256=c6301209678cd07a18d275736864590125470ded22f1341183286963bb054b2b gids=7 mismatches=0 unsupported=0
+font=fira/candidate.ttf sha256=b6ff9bcc74564e46d0317095b7049a5be1776983d36a1cbf863d0747ecf50216 gids=7 mismatches=0 unsupported=0

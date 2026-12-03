@@ -1,0 +1,36 @@
+#include <glyphometry/measure.hpp>
+#include <glyphometry/motion.hpp>
+#include <glyphometry/representation.hpp>
+#ifdef GLYPHOMETRY_CHECK_MOTION_WEIGHTS
+#include <glyphometry/motion_weights.hpp>
+#endif
+#include <iostream>
+
+int main() {
+  using namespace glyphometry;
+  const Point a{0, 0}, b{2, 0}, c{2, 2}, d{0, 2};
+  Outline box;
+  box.contours = {{{a, b}, {b, c}, {c, d}, {d, a}}};
+  const auto motion = minimum_contour_motion(box, box);
+  if (motion.status != MotionStatus::certified || motion.minimum_cost != 0)
+    return 1;
+#ifdef GLYPHOMETRY_CHECK_MOTION_WEIGHTS
+  verification::Inputs in;
+  in.left.raw = box;
+  in.right.raw = box;
+  in.comparison_upm = box.units_per_em;
+  const auto weights = contour_motion_weights_certificate(in);
+  if (!verification::verify_serialized(verification::encode_inputs(in), weights).accepted)
+    return 1;
+#endif
+  const auto comparison = compare_representation(box, box);
+  const auto measured = measure_regions(box, box);
+  if (!comparison.proof || !measured.certificate)
+    return 1;
+  auto area =
+      measured.certificate->regions[static_cast<std::size_t>(RegionOp::left)]
+          .area;
+  std::cout << "Square area lies in [" << area.lower << ", " << area.upper
+            << "]\n";
+  return area.lower <= 4 && area.upper >= 4 ? 0 : 1;
+}

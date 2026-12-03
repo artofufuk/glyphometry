@@ -1,0 +1,9 @@
+[1/9] Building CXX object CMakeFiles/make_real_control_font.dir/experiments/natural-controls/build_font.cpp.o
+[2/9] Building CXX object CMakeFiles/real_control_producer.dir/experiments/natural-controls/produce.cpp.o
+[3/9] Building CXX object CMakeFiles/real_control_audit.dir/experiments/natural-controls/audit.cpp.o
+[4/9] Linking CXX executable make_real_control_font
+[5/9] Linking CXX executable real_control_producer
+[6/9] Linking CXX executable real_control_audit
+[7/9] Building CXX object CMakeFiles/glyphometry_production_case.dir/experiments/production-cases/runner.cpp.o
+[8/9] Building CXX object CMakeFiles/glyphometry_production_case.dir/src/report.cpp.o
+[9/9] Linking CXX executable glyphometry-production-case

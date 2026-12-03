@@ -1,0 +1,27 @@
+-- Install configuration: "Release"
+-- Installing: <workspace>/work/deep/base-stage/lib/libglyphometry.a
+-- Installing: <workspace>/work/deep/base-stage/bin/glyphometry
+-- Installing: <workspace>/work/deep/base-stage/include
+-- Installing: <workspace>/work/deep/base-stage/include/glyphometry
+-- Installing: <workspace>/work/deep/base-stage/include/glyphometry/font.hpp
+-- Installing: <workspace>/work/deep/base-stage/include/glyphometry/geometry.hpp
+-- Installing: <workspace>/work/deep/base-stage/share/licenses/glyphometry/LICENSE
+-- Up-to-date: <workspace>/work/deep/base-stage/share/licenses/glyphometry
+-- Installing: <workspace>/work/deep/base-stage/share/licenses/glyphometry/Boost.txt
+-- Installing: <workspace>/work/deep/base-stage/share/licenses/glyphometry/post-names-license.txt
+-- Installing: <workspace>/work/deep/base-stage/lib/cmake/glyphometry/glyphometryTargets.cmake
+-- Installing: <workspace>/work/deep/base-stage/lib/cmake/glyphometry/glyphometryTargets-release.cmake
+-- Installing: <workspace>/work/deep/base-stage/lib/cmake/glyphometry/glyphometryConfig.cmake
+-- Installing: <workspace>/work/deep/base-stage/lib/cmake/glyphometry/glyphometryConfigVersion.cmake
+-- The CXX compiler identification is AppleClang 17.0.0.17000603
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring done (0.3s)
+-- Generating done (0.0s)
+-- Build files have been written to: <workspace>/work/deep/oldconsumer-build
+[1/2] Building CXX object CMakeFiles/consumer.dir/main.cpp.o
+[2/2] Linking CXX executable consumer
+equal

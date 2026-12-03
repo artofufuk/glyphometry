@@ -1,0 +1,43 @@
+UpdateCTestConfiguration  from :<workspace>/work/natural/live/DartConfiguration.tcl
+Parse Config file:<workspace>/work/natural/live/DartConfiguration.tcl
+Test project <workspace>/work/natural/live
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 21
+    Start 21: natural_vertical_section
+
+21: Test command: /opt/homebrew/bin/cmake "-DDEMO=<workspace>/work/natural/live/glyphometry-natural-vertical" "-DVERIFY=<workspace>/work/natural/live/glyphometry-verify" "-DFIXTURES=<workspace>/glyphometry/fixtures" "-DOUT=<workspace>/work/natural/live/natural-vertical" "-P" "<workspace>/glyphometry/experiments/natural-vertical/replay.cmake"
+21: Working Directory: <workspace>/work/natural/live
+21: Test timeout computed to be: 1500
+21: verified clearance-v1
+21: verified clearance-v1
+21: verified clearance-v1
+21: verified clearance-v1
+21: verified clearance-v1
+21: verified clearance-v1
+21: verified clearance-v1
+21: verified clearance-v1
+21: verified clearance-v1
+21: verified clearance-v1
+21: verified clearance-v1
+21: verified clearance-v1
+21: verified clearance-v1
+21: verified clearance-v1
+21: verified clearance-v1
+21: verified clearance-v1
+21: verified clearance-v1
+21: verified clearance-v1
+21: verified clearance-v1
+21: verified clearance-v1
+1/1 Test #21: natural_vertical_section .........   Passed    0.38 sec
+
+The following tests passed:
+	natural_vertical_section
+
+100% tests passed out of 1
+
+Total Test time (real) =   0.38 sec

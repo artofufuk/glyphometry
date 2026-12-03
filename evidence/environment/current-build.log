@@ -1,0 +1,22 @@
+[1/22] Building CXX object CMakeFiles/glyphometry_certify.dir/src/certify.cpp.o
+[2/22] Building CXX object CMakeFiles/glyphometry_verifier.dir/verify/polygon_replay.cpp.o
+[3/22] Linking CXX static library libglyphometry_verifier.a
+[4/22] Linking CXX executable representation_test
+[5/22] Linking CXX executable glyphometry-verify
+[6/22] Linking CXX executable glyphometry-proof-demo
+[7/22] Linking CXX executable verifier_test
+[8/22] Linking CXX executable polygon_replay_test
+[9/22] Linking CXX executable component_evidence_audit
+[10/22] Linking CXX executable glyphometry-measure
+[11/22] Linking CXX executable measure_test
+[12/22] Linking CXX executable measure_replay_test
+[13/22] Linking CXX executable gap_test
+[14/22] Linking CXX executable glyphometry-certify
+[15/22] Linking CXX executable glyphometry-explain
+[16/22] Linking CXX executable component_test
+[17/22] Linking CXX executable reader_coordinates
+[18/22] Linking CXX executable reader_differential
+[19/22] Linking CXX executable glyphometry-profile
+[20/22] Linking CXX executable profile_test
+[21/22] Building CXX object CMakeFiles/glyphometry_benchmark.dir/experiments/benchmark/main.cpp.o
+[22/22] Linking CXX executable glyphometry-benchmark

@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.20)
+project(glyphometry_production_external LANGUAGES CXX)
+find_package(glyphometry CONFIG REQUIRED)
+add_executable(production-case runner.cpp "${CODE}/src/report.cpp")
+target_include_directories(production-case PRIVATE "${CODE}/src")
+target_link_libraries(production-case PRIVATE glyphometry::glyphometry glyphometry::verifier)

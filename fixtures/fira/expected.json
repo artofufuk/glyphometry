@@ -1,0 +1,266 @@
+{
+  "family": "Fira Sans Regular 4.203",
+  "units_per_em": 1000,
+  "sha256": {
+    "baseline.ttf": "c6301209678cd07a18d275736864590125470ded22f1341183286963bb054b2b",
+    "candidate.ttf": "b6ff9bcc74564e46d0317095b7049a5be1776983d36a1cbf863d0747ecf50216"
+  },
+  "aliases": [],
+  "composite_dependencies": [],
+  "pairs": [
+    {
+      "name": ".notdef",
+      "unicode": null,
+      "expected": "equal",
+      "translation": [
+        0,
+        0
+      ],
+      "contours": 4,
+      "raw_points": 50,
+      "drawn_points": 64,
+      "signed_area": "-212684",
+      "raw_first_points": [
+        [
+          543,
+          1050
+        ],
+        [
+          543,
+          1050
+        ]
+      ],
+      "drawn_first_points": [
+        [
+          "543",
+          "1050"
+        ],
+        [
+          "543",
+          "1050"
+        ]
+      ],
+      "advance": 666,
+      "left_bearings": [
+        123,
+        123
+      ]
+    },
+    {
+      "name": "space",
+      "unicode": "U+0020",
+      "expected": "equal",
+      "translation": [
+        0,
+        0
+      ],
+      "contours": 0,
+      "raw_points": 0,
+      "drawn_points": 0,
+      "signed_area": "0",
+      "raw_first_points": [
+        null,
+        null
+      ],
+      "drawn_first_points": [
+        null,
+        null
+      ],
+      "advance": 265,
+      "left_bearings": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "A",
+      "unicode": "U+0041",
+      "expected": "equal",
+      "translation": [
+        0,
+        0
+      ],
+      "contours": 2,
+      "raw_points": 11,
+      "drawn_points": 11,
+      "signed_area": "-283511/2",
+      "raw_first_points": [
+        [
+          467,
+          0
+        ],
+        [
+          467,
+          0
+        ]
+      ],
+      "drawn_first_points": [
+        [
+          "467",
+          "0"
+        ],
+        [
+          "467",
+          "0"
+        ]
+      ],
+      "advance": 573,
+      "left_bearings": [
+        6,
+        6
+      ]
+    },
+    {
+      "name": "H",
+      "unicode": "U+0048",
+      "expected": "equal",
+      "translation": [
+        0,
+        0
+      ],
+      "contours": 1,
+      "raw_points": 12,
+      "drawn_points": 12,
+      "signed_area": "-153530",
+      "raw_first_points": [
+        [
+          485,
+          0
+        ],
+        [
+          485,
+          0
+        ]
+      ],
+      "drawn_first_points": [
+        [
+          "485",
+          "0"
+        ],
+        [
+          "485",
+          "0"
+        ]
+      ],
+      "advance": 680,
+      "left_bearings": [
+        100,
+        100
+      ]
+    },
+    {
+      "name": "S",
+      "unicode": "U+0053",
+      "expected": "different",
+      "translation": [
+        -1,
+        0
+      ],
+      "contours": 1,
+      "raw_points": 42,
+      "drawn_points": 59,
+      "signed_area": "-130286",
+      "raw_first_points": [
+        [
+          339,
+          701
+        ],
+        [
+          338,
+          701
+        ]
+      ],
+      "drawn_first_points": [
+        [
+          "483",
+          "621"
+        ],
+        [
+          "482",
+          "621"
+        ]
+      ],
+      "advance": 545,
+      "left_bearings": [
+        25,
+        24
+      ]
+    },
+    {
+      "name": "g",
+      "unicode": "U+0067",
+      "expected": "different",
+      "translation": [
+        1,
+        -2
+      ],
+      "contours": 2,
+      "raw_points": 68,
+      "drawn_points": 91,
+      "signed_area": "-1010113/6",
+      "raw_first_points": [
+        [
+          520,
+          503
+        ],
+        [
+          521,
+          501
+        ]
+      ],
+      "drawn_first_points": [
+        [
+          "520",
+          "503"
+        ],
+        [
+          "521",
+          "501"
+        ]
+      ],
+      "advance": 520,
+      "left_bearings": [
+        25,
+        26
+      ]
+    },
+    {
+      "name": "o",
+      "unicode": "U+006F",
+      "expected": "different",
+      "translation": [
+        0,
+        1
+      ],
+      "contours": 2,
+      "raw_points": 22,
+      "drawn_points": 30,
+      "signed_area": "-358676/3",
+      "raw_first_points": [
+        [
+          404,
+          539
+        ],
+        [
+          404,
+          540
+        ]
+      ],
+      "drawn_first_points": [
+        [
+          "527",
+          "264"
+        ],
+        [
+          "527",
+          "265"
+        ]
+      ],
+      "advance": 584,
+      "left_bearings": [
+        57,
+        57
+      ]
+    }
+  ]
+}

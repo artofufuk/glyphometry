@@ -1,0 +1,10 @@
+[1/2] cd <workspace>/work/natural/old-build && /opt/homebrew/bin/cmake -DCLI=<workspace>/work/natural/old-build/glyphometry -DAUDIT=<workspace>/work/natural/old-build/native_audit -DFIXTURES=<workspace>/work/natural/start/glyphometry-0.5.0/fixtures -DOUTPUT_DIR=<workspace>/work/natural/old-build/reports -P <workspace>/work/natural/start/glyphometry-0.5.0/tests/replay.cmake
+changed: 4 equal, 3 different, 0 inconclusive; 0 / 0 unpaired; +0 / -0 mappings.
+changed: 6203 equal, 37 different, 1 inconclusive; 0 / 12 unpaired; +12 / -0 mappings.
+changed: 7 equal, 153 different, 423 inconclusive; 3 / 10 unpaired; +1 / -2 mappings.
+-- historical: known controls passed, 6241 unique pairs, 37 checked witnesses, 2 checked translations
+holdout: known controls passed, 7 unique pairs, 3 checked witnesses, 3 checked translations
+bangers: known controls passed, 583 unique pairs, 153 checked witnesses, 0 checked translations
+
+[2/2] cd <workspace>/work/natural/old-build && /opt/homebrew/bin/cmake -DBENCH=<workspace>/work/natural/old-build/glyphometry-benchmark -DCLI=<workspace>/work/natural/old-build/glyphometry -DSOURCE=<workspace>/work/natural/start/glyphometry-0.5.0 -DREPORTS=<workspace>/work/natural/old-build/reports -DDEST=<workspace>/work/natural/old-build/benchmark -P <workspace>/work/natural/start/glyphometry-0.5.0/experiments/benchmark/run.cmake
+equal: 369 equal, 0 different, 0 inconclusive; 0 / 0 unpaired; +0 / -0 mappings.

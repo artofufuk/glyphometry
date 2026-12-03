@@ -1,0 +1,14 @@
+{
+  "schema": "glyphometry.parts/1",
+  "font_sha256": "7fb917c89019896d0b52ee84b7cbb3304c18cb90b19a62f5e32712bd23e97669",
+  "context": "preferred static cmap; unhinted glyph origin",
+  "assignments": {
+    "i": {"gid":49,"parts":{"mark":[0],"body":[1]}},
+    "ğ": {"gid":302,"parts":{"body":[0,1],"mark":[2]}},
+    "Ğ": {"gid":301,"parts":{"body":[0],"mark":[1]}},
+    "ö": {"gid":236,"parts":{"body":[0,1],"left_dot":[2],"right_dot":[3]}},
+    "Ö": {"gid":225,"parts":{"body":[0,1],"left_dot":[2],"right_dot":[3]}},
+    "ü": {"gid":240,"parts":{"body":[0],"left_dot":[1],"right_dot":[2]}},
+    "Ü": {"gid":229,"parts":{"body":[0],"left_dot":[1],"right_dot":[2]}}
+  }
+}

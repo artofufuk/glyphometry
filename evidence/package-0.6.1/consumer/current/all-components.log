@@ -1,0 +1,16 @@
+-- The CXX compiler identification is AppleClang 17.0.0.17000603
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring done (4.3s)
+-- Generating done (0.1s)
+-- Build files have been written to: <workspace>/work/consumer-checks/green/all-components
+Change Dir: '<workspace>/work/consumer-checks/green/all-components'
+
+Run Build Command(s): /opt/homebrew/bin/ninja -v -j 1
+[1/2] /usr/bin/c++  -isystem <workspace>/work/build-checks/installed-full/include -isystem /opt/homebrew/include -std=gnu++20 -MD -MT CMakeFiles/core_probe.dir<workspace>/work/consumer-checks/api-core/core.cpp.o -MF CMakeFiles/core_probe.dir<workspace>/work/consumer-checks/api-core/core.cpp.o.d -o CMakeFiles/core_probe.dir<workspace>/work/consumer-checks/api-core/core.cpp.o -c <workspace>/work/consumer-checks/api-core/core.cpp
+[2/2] : && /usr/bin/c++  -Wl,-search_paths_first -Wl,-headerpad_max_install_names CMakeFiles/core_probe.dir<workspace>/work/consumer-checks/api-core/core.cpp.o -o core_probe  <workspace>/work/build-checks/installed-full/lib/libglyphometry.a  <workspace>/work/build-checks/installed-full/lib/libglyphometry_support.a && :
+
+core_probe exit 0

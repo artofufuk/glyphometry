@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.20)
+project(glyphometry_spatial_cost LANGUAGES CXX)
+find_package(glyphometry CONFIG REQUIRED)
+find_package(Threads REQUIRED)
+add_executable(spatial_cost limits.cpp)
+target_link_libraries(spatial_cost PRIVATE glyphometry::glyphometry Threads::Threads)

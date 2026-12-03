@@ -1,0 +1,9 @@
+id	before_gid	after_gid	status	verdict
+heldout-odiaeresis	152	152	certified	verified contour-motion-v1
+historical-first-tie	2500	2501	certified	verified contour-motion-v1
+heldout-lira	2959	2960	certified	verified contour-motion-v1
+development-initial	6199	6211	certified	verified contour-motion-v1
+heldout-medial	6200	6212	certified	verified contour-motion-v1
+bangers-first-equal	2	427	certified	verified contour-motion-v1
+bangers-first-inconclusive	435	434	incompatible	no_claim
+bangers-first-different	501	512	incompatible	no_claim

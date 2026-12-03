@@ -1,0 +1,60 @@
+cmake_minimum_required(VERSION 3.20)
+get_filename_component(root "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+if(NOT APPLE OR NOT DEFINED PREFIX OR NOT EXISTS "${PREFIX}/bin/glyphometry-verify" OR NOT DEFINED OUTPUT)
+    message(FATAL_ERROR "Supply the tested arm64 Mac install PREFIX and an OUTPUT zip")
+endif()
+execute_process(COMMAND lipo -archs "${PREFIX}/bin/glyphometry" OUTPUT_VARIABLE archs
+    COMMAND_ERROR_IS_FATAL ANY OUTPUT_STRIP_TRAILING_WHITESPACE)
+if(NOT archs STREQUAL "arm64")
+    message(FATAL_ERROR "Expected arm64 install")
+endif()
+get_filename_component(dest "${OUTPUT}" ABSOLUTE)
+get_filename_component(parent "${dest}" DIRECTORY)
+file(MAKE_DIRECTORY "${parent}")
+string(RANDOM LENGTH 12 nonce)
+set(stage "${parent}/glyphometry-native-${nonce}")
+include("${CMAKE_CURRENT_LIST_DIR}/version.cmake")
+set(name "glyphometry-${GLYPHOMETRY_VERSION}-macos-arm64")
+execute_process(COMMAND "${PREFIX}/bin/glyphometry" --version OUTPUT_VARIABLE binary_version
+    OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+if(NOT binary_version STREQUAL GLYPHOMETRY_VERSION OR NOT EXISTS "${PREFIX}/bin/glyphometry-motion")
+    message(FATAL_ERROR "Package requires the tested motion-enabled install at the declared version")
+endif()
+if(EXISTS "${stage}")
+    message(FATAL_ERROR "Staging path already exists")
+endif()
+file(MAKE_DIRECTORY "${stage}/${name}")
+file(COPY "${PREFIX}/" DESTINATION "${stage}/${name}")
+set(data "${stage}/${name}/share/glyphometry")
+foreach(group components measure atkinson historical bangers)
+    file(COPY "${root}/fixtures/${group}" DESTINATION "${data}/fixtures")
+endforeach()
+file(COPY "${root}/evidence/deep/representation" DESTINATION "${data}/examples")
+file(COPY "${root}/evidence/motion-release/three-dot-motion.pdf" DESTINATION "${data}/examples")
+file(ARCHIVE_EXTRACT INPUT "${root}/evidence/natural-corpus/difference-replay.zip"
+    DESTINATION "${data}/examples"
+    PATTERNS "bangers/494-505.inputs.json" "bangers/494-505.proof.json")
+file(COPY "${root}/LICENSE" "${root}/VALIDATION.md" DESTINATION "${stage}/${name}")
+file(WRITE "${stage}/${name}/START.txt" "glyphometry ${GLYPHOMETRY_VERSION} for macOS arm64\n" [=[
+
+Open a terminal in this directory and run:
+
+bin/glyphometry --version
+bin/glyphometry-motion share/glyphometry/fixtures/historical/DejaVuSans-2.35.ttf share/glyphometry/fixtures/historical/DejaVuSans-2.36.ttf 6199 6211 motion-run --weights
+bin/glyphometry-verify motion-run/inputs.json motion-run/proof.json
+bin/glyphometry-verify motion-run/inputs.json motion-run/weights.json
+bin/glyphometry-natural-vertical share/glyphometry/fixtures vertical-run
+bin/glyphometry-verify vertical-run/2.36-left_dot-inputs.json vertical-run/2.36-left_dot-depth-24.json
+bin/glyphometry scan share/glyphometry/fixtures/bangers/Bangers-2.000.ttf share/glyphometry/fixtures/bangers/Bangers-2.100.ttf -o bangers.json
+bin/glyphometry-verify share/glyphometry/examples/bangers/494-505.inputs.json share/glyphometry/examples/bangers/494-505.proof.json
+bin/glyphometry-verify share/glyphometry/examples/representation/inputs.json share/glyphometry/examples/representation/equal.json
+bin/glyphometry-explain share/glyphometry/fixtures/components/before.ttf share/glyphometry/fixtures/components/after.ttf share/glyphometry/fixtures/components/odiaeresis.json
+bin/glyphometry-profile share/glyphometry/fixtures/atkinson/AtkinsonHyperlegible-Regular.ttf share/glyphometry/profiles/tr-morphology-1.json share/glyphometry/profiles/atkinson-regular.json csv
+
+The command line programs are native executables. For C++ development use the
+headers and CMake package under this directory, plus Boost development headers.
+The separate source package contains all experiments, raw corpus reports and
+reproduction commands.
+]=])
+include("${CMAKE_CURRENT_LIST_DIR}/distribution.cmake")
+glyphometry_archive("${stage}" "${name}" "${dest}")

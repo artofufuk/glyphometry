@@ -1,0 +1,53 @@
+include("${CMAKE_CURRENT_LIST_DIR}/natural-controls.cmake")
+
+if(GLYPHOMETRY_BUILD_EXPERIMENTS)
+    find_package(Freetype REQUIRED)
+    set(reader_dir "${CMAKE_CURRENT_SOURCE_DIR}/experiments/reader")
+    add_executable(reader_fixtures "${reader_dir}/make_fixtures.cpp")
+    target_compile_features(reader_fixtures PRIVATE cxx_std_20)
+    add_executable(reader_differential "${reader_dir}/differential.cpp")
+    target_link_libraries(reader_differential PRIVATE glyphometry Freetype::Freetype)
+    add_custom_target(check_reader
+        COMMAND reader_fixtures "${CMAKE_CURRENT_BINARY_DIR}/reader-fixtures"
+        COMMAND "${CMAKE_COMMAND}" -E compare_files "${CMAKE_CURRENT_BINARY_DIR}/reader-fixtures/coordinate-cases.ttf"
+                "${reader_dir}/fixtures/coordinate-cases.ttf"
+        COMMAND "${CMAKE_COMMAND}" -E compare_files "${CMAKE_CURRENT_BINARY_DIR}/reader-fixtures/cubic-cases.otf"
+                "${reader_dir}/fixtures/cubic-cases.otf"
+        COMMAND reader_differential "${CMAKE_CURRENT_BINARY_DIR}/reader-fixtures" "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/historical"
+        DEPENDS reader_fixtures reader_differential VERBATIM)
+    if(glyphometry_tests_enabled)
+        add_test(NAME reader_differential COMMAND reader_differential "${reader_dir}/fixtures"
+            "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/historical")
+    endif()
+endif()
+
+if(GLYPHOMETRY_BUILD_BENCHMARK AND TARGET glyphometry_verifier)
+    add_executable(glyphometry_benchmark experiments/benchmark/main.cpp)
+    target_link_libraries(glyphometry_benchmark PRIVATE glyphometry glyphometry::verifier glyphometry_json)
+    set_target_properties(glyphometry_benchmark PROPERTIES OUTPUT_NAME glyphometry-benchmark)
+    if(TARGET check_reports)
+        add_custom_target(check_benchmark
+            COMMAND "${CMAKE_COMMAND}"
+                "-DBENCH=$<TARGET_FILE:glyphometry_benchmark>" "-DCLI=$<TARGET_FILE:glyphometry_cli>"
+                "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}" "-DREPORTS=${CMAKE_CURRENT_BINARY_DIR}/reports"
+                "-DDEST=${CMAKE_CURRENT_BINARY_DIR}/benchmark"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/experiments/benchmark/run.cmake"
+            DEPENDS glyphometry_benchmark check_reports VERBATIM)
+    endif()
+
+    add_executable(glyphometry-natural-corpus experiments/natural-corpus/runner.cpp)
+    target_include_directories(glyphometry-natural-corpus PRIVATE src/support)
+    target_link_libraries(glyphometry-natural-corpus PRIVATE glyphometry glyphometry::verifier)
+    add_executable(glyphometry-natural-pair experiments/natural-corpus/pair.cpp)
+    target_include_directories(glyphometry-natural-pair PRIVATE src/support)
+    target_link_libraries(glyphometry-natural-pair PRIVATE glyphometry glyphometry::verifier)
+
+    add_executable(glyphometry_production_case experiments/production-cases/runner.cpp)
+    target_link_libraries(glyphometry_production_case PRIVATE glyphometry_app_common glyphometry::verifier)
+    set_target_properties(glyphometry_production_case PROPERTIES OUTPUT_NAME glyphometry-production-case)
+    add_custom_target(check_production_cases
+        COMMAND "${CMAKE_COMMAND}" "-DRUNNER=$<TARGET_FILE:glyphometry_production_case>"
+            "-DROOT=${CMAKE_CURRENT_SOURCE_DIR}/fixtures" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/production-cases"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/experiments/production-cases/run.cmake"
+        DEPENDS glyphometry_production_case VERBATIM)
+endif()

@@ -1,0 +1,1372 @@
+{
+  "atkinson-self.primary" : 
+  {
+    "candidate_differences_replayed_with_0.5.0" : 0,
+    "corpus" : "atkinson-self",
+    "formerly_conclusive_decision_changes" : 0,
+    "frozen_verifier" : 
+    {
+      "no_difference_claim" : 369
+    },
+    "new" : 
+    {
+      "arm" : "release",
+      "comparison_ms" : 1.985387,
+      "corpus" : "atkinson-self",
+      "decisions" : 
+      {
+        "equal" : 369
+      },
+      "font_sha256" : 
+      [
+        "7fb917c89019896d0b52ee84b7cbb3304c18cb90b19a62f5e32712bd23e97669",
+        "7fb917c89019896d0b52ee84b7cbb3304c18cb90b19a62f5e32712bd23e97669"
+      ],
+      "methods" : 
+      {
+        "exact_bezier_representation" : 369
+      },
+      "panel_sha256" : "96640b0914892f9ad6730bca3cedd85cc6f19ad3ff83e1c18c9e2d4c2b69e987",
+      "process" : 
+      {
+        "elapsed_ms" : 140.09025,
+        "peak_rss_bytes" : 6078464
+      },
+      "process_elapsed_ms_before_serialization" : 139.28312500000001,
+      "process_peak_rss_bytes_before_serialization" : 5603328,
+      "proof_and_replay_ms" : 116.51445699999998,
+      "scan_sha256" : "353ea541e7428a0536582c6d0dc5d0b6e7012c6cdcff593d73a117468c8f31b9",
+      "settings" : 
+      {
+        "comparison_wall_limit_ms" : 0,
+        "legacy_grid_cap" : 100,
+        "max_certificate_pieces" : 65536,
+        "max_contours" : 4096,
+        "max_coordinate_bits" : 512,
+        "max_intermediate_bits" : 131072,
+        "max_search_segments" : 256,
+        "max_segments" : 32768,
+        "max_spatial_cells" : 256,
+        "max_spatial_depth" : 16,
+        "max_spatial_rows" : 31,
+        "max_work" : 2000000,
+        "spatial_enabled" : true
+      },
+      "subset" : "all",
+      "total" : 369,
+      "total_work" : 26178,
+      "unresolved" : {},
+      "verifier" : 
+      {
+        "accepted" : 369
+      }
+    },
+    "new_scan_inventory" : 
+    {
+      "added_mappings" : 0,
+      "different" : 0,
+      "equal" : 369,
+      "inconclusive" : 0,
+      "removed_mappings" : 0,
+      "unpaired_left" : 0,
+      "unpaired_right" : 0
+    },
+    "old" : 
+    {
+      "arm" : "release",
+      "comparison_ms" : 3.3864909999999986,
+      "corpus" : "atkinson-self",
+      "decisions" : 
+      {
+        "equal" : 369
+      },
+      "font_sha256" : 
+      [
+        "7fb917c89019896d0b52ee84b7cbb3304c18cb90b19a62f5e32712bd23e97669",
+        "7fb917c89019896d0b52ee84b7cbb3304c18cb90b19a62f5e32712bd23e97669"
+      ],
+      "methods" : 
+      {
+        "exact_bezier_representation" : 369
+      },
+      "panel_sha256" : "96640b0914892f9ad6730bca3cedd85cc6f19ad3ff83e1c18c9e2d4c2b69e987",
+      "process" : 
+      {
+        "elapsed_ms" : 234.37575000000001,
+        "peak_rss_bytes" : 6471680
+      },
+      "process_elapsed_ms_before_serialization" : 227.803584,
+      "process_peak_rss_bytes_before_serialization" : 5898240,
+      "proof_and_replay_ms" : 187.89024199999992,
+      "scan_sha256" : "353ea541e7428a0536582c6d0dc5d0b6e7012c6cdcff593d73a117468c8f31b9",
+      "settings" : 
+      {
+        "comparison_wall_limit_ms" : 0,
+        "legacy_grid_cap" : 100,
+        "max_certificate_pieces" : 65536,
+        "max_contours" : 4096,
+        "max_coordinate_bits" : 512,
+        "max_intermediate_bits" : 131072,
+        "max_search_segments" : 256,
+        "max_segments" : 32768,
+        "max_spatial_cells" : null,
+        "max_spatial_depth" : null,
+        "max_work" : 2000000,
+        "spatial_enabled" : false
+      },
+      "subset" : "all",
+      "total" : 369,
+      "total_work" : 26178,
+      "unresolved" : {},
+      "verifier" : 
+      {
+        "accepted" : 369
+      }
+    },
+    "old_scan_inventory" : 
+    {
+      "added_mappings" : 0,
+      "different" : 0,
+      "equal" : 369,
+      "inconclusive" : 0,
+      "removed_mappings" : 0,
+      "unpaired_left" : 0,
+      "unpaired_right" : 0
+    },
+    "original_inconclusive_new_decisions" : {},
+    "paired_denominator" : 369,
+    "panel_transitions" : {},
+    "rejected_claims" : 0,
+    "schema" : "glyphometry.natural-paired/1",
+    "transitions" : 
+    {
+      "equal -> equal" : 369
+    }
+  },
+  "bangers.disabled" : 
+  {
+    "candidate_differences_replayed_with_0.5.0" : 0,
+    "corpus" : "bangers",
+    "formerly_conclusive_decision_changes" : 0,
+    "frozen_verifier" : 
+    {
+      "no_difference_claim" : 423
+    },
+    "new" : 
+    {
+      "arm" : "disabled",
+      "comparison_ms" : 121.5485809999999,
+      "corpus" : "bangers",
+      "decisions" : 
+      {
+        "inconclusive" : 423
+      },
+      "font_sha256" : 
+      [
+        "6c5874194064636ba5247288704aa31f3b48345df405598a0f4cee4b066a7009",
+        "1f9bcc5a779979918a0b8bbff38c87378040f0e52a45eecd47be7b2c6da363c2"
+      ],
+      "methods" : 
+      {
+        "unresolved_curves" : 423
+      },
+      "panel_sha256" : "96640b0914892f9ad6730bca3cedd85cc6f19ad3ff83e1c18c9e2d4c2b69e987",
+      "process" : 
+      {
+        "elapsed_ms" : 171.69125,
+        "peak_rss_bytes" : 7012352
+      },
+      "process_elapsed_ms_before_serialization" : 169.88399999999999,
+      "process_peak_rss_bytes_before_serialization" : 6127616,
+      "proof_and_replay_ms" : 0.0,
+      "scan_sha256" : "b842667a51b0c68349c89c70c121aa489ecfa884d9ca976866faf99603085550",
+      "settings" : 
+      {
+        "comparison_wall_limit_ms" : 0,
+        "legacy_grid_cap" : 100,
+        "max_certificate_pieces" : 65536,
+        "max_contours" : 4096,
+        "max_coordinate_bits" : 512,
+        "max_intermediate_bits" : 131072,
+        "max_search_segments" : 256,
+        "max_segments" : 32768,
+        "max_spatial_cells" : 256,
+        "max_spatial_depth" : 16,
+        "max_spatial_rows" : 31,
+        "max_work" : 2000000,
+        "spatial_enabled" : false
+      },
+      "subset" : "survivors",
+      "total" : 423,
+      "total_work" : 509594,
+      "unresolved" : 
+      {
+        "grid_skipped_size;candidate_set_exhausted;all_memberships_classified" : 417,
+        "grid_skipped_size;candidate_set_exhausted;some_queries_ambiguous" : 6
+      },
+      "verifier" : 
+      {
+        "no_claim" : 423
+      }
+    },
+    "new_scan_inventory" : null,
+    "old" : 
+    {
+      "arm" : "release",
+      "comparison_ms" : 195.28141999999977,
+      "corpus" : "bangers",
+      "decisions" : 
+      {
+        "inconclusive" : 423
+      },
+      "font_sha256" : 
+      [
+        "6c5874194064636ba5247288704aa31f3b48345df405598a0f4cee4b066a7009",
+        "1f9bcc5a779979918a0b8bbff38c87378040f0e52a45eecd47be7b2c6da363c2"
+      ],
+      "methods" : 
+      {
+        "unresolved_curves" : 423
+      },
+      "panel_sha256" : "96640b0914892f9ad6730bca3cedd85cc6f19ad3ff83e1c18c9e2d4c2b69e987",
+      "process" : 
+      {
+        "elapsed_ms" : 275.91199999999998,
+        "peak_rss_bytes" : 7077888
+      },
+      "process_elapsed_ms_before_serialization" : 272.568917,
+      "process_peak_rss_bytes_before_serialization" : 6193152,
+      "proof_and_replay_ms" : 0.0,
+      "scan_sha256" : "b842667a51b0c68349c89c70c121aa489ecfa884d9ca976866faf99603085550",
+      "settings" : 
+      {
+        "comparison_wall_limit_ms" : 0,
+        "legacy_grid_cap" : 100,
+        "max_certificate_pieces" : 65536,
+        "max_contours" : 4096,
+        "max_coordinate_bits" : 512,
+        "max_intermediate_bits" : 131072,
+        "max_search_segments" : 256,
+        "max_segments" : 32768,
+        "max_spatial_cells" : null,
+        "max_spatial_depth" : null,
+        "max_work" : 2000000,
+        "spatial_enabled" : false
+      },
+      "subset" : "survivors",
+      "total" : 423,
+      "total_work" : 509594,
+      "unresolved" : 
+      {
+        "grid_skipped_size;candidate_set_exhausted;all_memberships_classified" : 417,
+        "grid_skipped_size;candidate_set_exhausted;some_queries_ambiguous" : 6
+      },
+      "verifier" : 
+      {
+        "no_claim" : 423
+      }
+    },
+    "old_scan_inventory" : 
+    {
+      "added_mappings" : 1,
+      "different" : 153,
+      "equal" : 7,
+      "inconclusive" : 423,
+      "removed_mappings" : 2,
+      "unpaired_left" : 3,
+      "unpaired_right" : 10
+    },
+    "original_inconclusive_new_decisions" : 
+    {
+      "inconclusive" : 423
+    },
+    "paired_denominator" : 423,
+    "panel_transitions" : 
+    {
+      "inconclusive -> inconclusive" : 21
+    },
+    "rejected_claims" : 0,
+    "schema" : "glyphometry.natural-paired/1",
+    "transitions" : 
+    {
+      "inconclusive -> inconclusive" : 423
+    }
+  },
+  "bangers.grid-all" : 
+  {
+    "candidate_differences_replayed_with_0.5.0" : 423,
+    "corpus" : "bangers",
+    "formerly_conclusive_decision_changes" : 0,
+    "frozen_verifier" : 
+    {
+      "accepted" : 423
+    },
+    "new" : 
+    {
+      "arm" : "tight",
+      "comparison_ms" : 214.48958700000023,
+      "corpus" : "bangers",
+      "decisions" : 
+      {
+        "different" : 423
+      },
+      "font_sha256" : 
+      [
+        "6c5874194064636ba5247288704aa31f3b48345df405598a0f4cee4b066a7009",
+        "1f9bcc5a779979918a0b8bbff38c87378040f0e52a45eecd47be7b2c6da363c2"
+      ],
+      "methods" : 
+      {
+        "spatial_cell_witness" : 423
+      },
+      "panel_sha256" : "96640b0914892f9ad6730bca3cedd85cc6f19ad3ff83e1c18c9e2d4c2b69e987",
+      "process" : 
+      {
+        "elapsed_ms" : 476.18774999999999,
+        "peak_rss_bytes" : 8355840
+      },
+      "process_elapsed_ms_before_serialization" : 474.76400000000001,
+      "process_peak_rss_bytes_before_serialization" : 7553024,
+      "proof_and_replay_ms" : 207.87635599999999,
+      "scan_sha256" : "b842667a51b0c68349c89c70c121aa489ecfa884d9ca976866faf99603085550",
+      "settings" : 
+      {
+        "comparison_wall_limit_ms" : 0,
+        "legacy_grid_cap" : 100,
+        "max_certificate_pieces" : 65536,
+        "max_contours" : 4096,
+        "max_coordinate_bits" : 512,
+        "max_intermediate_bits" : 131072,
+        "max_search_segments" : 256,
+        "max_segments" : 32768,
+        "max_spatial_cells" : 256,
+        "max_spatial_depth" : 16,
+        "max_spatial_rows" : 31,
+        "max_work" : 8192,
+        "spatial_enabled" : true
+      },
+      "subset" : "survivors",
+      "total" : 423,
+      "total_work" : 747761,
+      "unresolved" : {},
+      "verifier" : 
+      {
+        "accepted" : 423
+      }
+    },
+    "new_scan_inventory" : null,
+    "old" : 
+    {
+      "arm" : "grid-tight",
+      "comparison_ms" : 1229.5256260000003,
+      "corpus" : "bangers",
+      "decisions" : 
+      {
+        "different" : 113,
+        "inconclusive" : 310
+      },
+      "font_sha256" : 
+      [
+        "6c5874194064636ba5247288704aa31f3b48345df405598a0f4cee4b066a7009",
+        "1f9bcc5a779979918a0b8bbff38c87378040f0e52a45eecd47be7b2c6da363c2"
+      ],
+      "methods" : 
+      {
+        "interior_witness" : 113,
+        "operation_budget" : 310
+      },
+      "panel_sha256" : "96640b0914892f9ad6730bca3cedd85cc6f19ad3ff83e1c18c9e2d4c2b69e987",
+      "process" : 
+      {
+        "elapsed_ms" : 1379.1760420000001,
+        "peak_rss_bytes" : 7700480
+      },
+      "process_elapsed_ms_before_serialization" : 1376.9322500000001,
+      "process_peak_rss_bytes_before_serialization" : 6537216,
+      "proof_and_replay_ms" : 71.212830000000025,
+      "scan_sha256" : "b842667a51b0c68349c89c70c121aa489ecfa884d9ca976866faf99603085550",
+      "settings" : 
+      {
+        "comparison_wall_limit_ms" : 0,
+        "legacy_grid_cap" : 65536,
+        "max_certificate_pieces" : 65536,
+        "max_contours" : 4096,
+        "max_coordinate_bits" : 512,
+        "max_intermediate_bits" : 131072,
+        "max_search_segments" : 256,
+        "max_segments" : 32768,
+        "max_spatial_cells" : null,
+        "max_spatial_depth" : null,
+        "max_work" : 8192,
+        "spatial_enabled" : false
+      },
+      "subset" : "survivors",
+      "total" : 423,
+      "total_work" : 2911600,
+      "unresolved" : 
+      {
+        "operation_budget" : 310
+      },
+      "verifier" : 
+      {
+        "accepted" : 113,
+        "no_claim" : 310
+      }
+    },
+    "old_scan_inventory" : 
+    {
+      "added_mappings" : 1,
+      "different" : 153,
+      "equal" : 7,
+      "inconclusive" : 423,
+      "removed_mappings" : 2,
+      "unpaired_left" : 3,
+      "unpaired_right" : 10
+    },
+    "original_inconclusive_new_decisions" : 
+    {
+      "different" : 423
+    },
+    "paired_denominator" : 423,
+    "panel_transitions" : 
+    {
+      "different -> different" : 8,
+      "inconclusive -> different" : 13
+    },
+    "rejected_claims" : 0,
+    "schema" : "glyphometry.natural-paired/1",
+    "transitions" : 
+    {
+      "different -> different" : 113,
+      "inconclusive -> different" : 310
+    }
+  },
+  "bangers.grid-panel" : 
+  {
+    "candidate_differences_replayed_with_0.5.0" : 21,
+    "corpus" : "bangers",
+    "formerly_conclusive_decision_changes" : 0,
+    "frozen_verifier" : 
+    {
+      "accepted" : 21
+    },
+    "new" : 
+    {
+      "arm" : "tight",
+      "comparison_ms" : 11.463414999999999,
+      "corpus" : "bangers",
+      "decisions" : 
+      {
+        "different" : 21
+      },
+      "font_sha256" : 
+      [
+        "6c5874194064636ba5247288704aa31f3b48345df405598a0f4cee4b066a7009",
+        "1f9bcc5a779979918a0b8bbff38c87378040f0e52a45eecd47be7b2c6da363c2"
+      ],
+      "methods" : 
+      {
+        "spatial_cell_witness" : 21
+      },
+      "panel_sha256" : "96640b0914892f9ad6730bca3cedd85cc6f19ad3ff83e1c18c9e2d4c2b69e987",
+      "process" : 
+      {
+        "elapsed_ms" : 28.229417000000002,
+        "peak_rss_bytes" : 5947392
+      },
+      "process_elapsed_ms_before_serialization" : 28.004417,
+      "process_peak_rss_bytes_before_serialization" : 5947392,
+      "proof_and_replay_ms" : 10.711955,
+      "scan_sha256" : "b842667a51b0c68349c89c70c121aa489ecfa884d9ca976866faf99603085550",
+      "settings" : 
+      {
+        "comparison_wall_limit_ms" : 0,
+        "legacy_grid_cap" : 100,
+        "max_certificate_pieces" : 65536,
+        "max_contours" : 4096,
+        "max_coordinate_bits" : 512,
+        "max_intermediate_bits" : 131072,
+        "max_search_segments" : 256,
+        "max_segments" : 32768,
+        "max_spatial_cells" : 256,
+        "max_spatial_depth" : 16,
+        "max_spatial_rows" : 31,
+        "max_work" : 8192,
+        "spatial_enabled" : true
+      },
+      "subset" : "panel",
+      "total" : 21,
+      "total_work" : 36103,
+      "unresolved" : {},
+      "verifier" : 
+      {
+        "accepted" : 21
+      }
+    },
+    "new_scan_inventory" : null,
+    "old" : 
+    {
+      "arm" : "grid-tight",
+      "comparison_ms" : 49.793669999999992,
+      "corpus" : "bangers",
+      "decisions" : 
+      {
+        "different" : 8,
+        "inconclusive" : 13
+      },
+      "font_sha256" : 
+      [
+        "6c5874194064636ba5247288704aa31f3b48345df405598a0f4cee4b066a7009",
+        "1f9bcc5a779979918a0b8bbff38c87378040f0e52a45eecd47be7b2c6da363c2"
+      ],
+      "methods" : 
+      {
+        "interior_witness" : 8,
+        "operation_budget" : 13
+      },
+      "panel_sha256" : "96640b0914892f9ad6730bca3cedd85cc6f19ad3ff83e1c18c9e2d4c2b69e987",
+      "process" : 
+      {
+        "elapsed_ms" : 62.917583,
+        "peak_rss_bytes" : 5423104
+      },
+      "process_elapsed_ms_before_serialization" : 62.505415999999997,
+      "process_peak_rss_bytes_before_serialization" : 5373952,
+      "proof_and_replay_ms" : 3.9914160000000001,
+      "scan_sha256" : "b842667a51b0c68349c89c70c121aa489ecfa884d9ca976866faf99603085550",
+      "settings" : 
+      {
+        "comparison_wall_limit_ms" : 0,
+        "legacy_grid_cap" : 65536,
+        "max_certificate_pieces" : 65536,
+        "max_contours" : 4096,
+        "max_coordinate_bits" : 512,
+        "max_intermediate_bits" : 131072,
+        "max_search_segments" : 256,
+        "max_segments" : 32768,
+        "max_spatial_cells" : null,
+        "max_spatial_depth" : null,
+        "max_work" : 8192,
+        "spatial_enabled" : false
+      },
+      "subset" : "panel",
+      "total" : 21,
+      "total_work" : 124236,
+      "unresolved" : 
+      {
+        "operation_budget" : 13
+      },
+      "verifier" : 
+      {
+        "accepted" : 8,
+        "no_claim" : 13
+      }
+    },
+    "old_scan_inventory" : 
+    {
+      "added_mappings" : 1,
+      "different" : 153,
+      "equal" : 7,
+      "inconclusive" : 423,
+      "removed_mappings" : 2,
+      "unpaired_left" : 3,
+      "unpaired_right" : 10
+    },
+    "original_inconclusive_new_decisions" : 
+    {
+      "different" : 21
+    },
+    "paired_denominator" : 21,
+    "panel_transitions" : 
+    {
+      "different -> different" : 8,
+      "inconclusive -> different" : 13
+    },
+    "rejected_claims" : 0,
+    "schema" : "glyphometry.natural-paired/1",
+    "transitions" : 
+    {
+      "different -> different" : 8,
+      "inconclusive -> different" : 13
+    }
+  },
+  "bangers.primary" : 
+  {
+    "candidate_differences_replayed_with_0.5.0" : 576,
+    "corpus" : "bangers",
+    "formerly_conclusive_decision_changes" : 0,
+    "frozen_verifier" : 
+    {
+      "accepted" : 576,
+      "no_difference_claim" : 7
+    },
+    "new" : 
+    {
+      "arm" : "release",
+      "comparison_ms" : 408.40775100000002,
+      "corpus" : "bangers",
+      "decisions" : 
+      {
+        "different" : 576,
+        "equal" : 7
+      },
+      "font_sha256" : 
+      [
+        "6c5874194064636ba5247288704aa31f3b48345df405598a0f4cee4b066a7009",
+        "1f9bcc5a779979918a0b8bbff38c87378040f0e52a45eecd47be7b2c6da363c2"
+      ],
+      "methods" : 
+      {
+        "exact_bezier_representation" : 7,
+        "interior_witness" : 152,
+        "polygon_slab_witness" : 1,
+        "spatial_cell_witness" : 423
+      },
+      "panel_sha256" : "96640b0914892f9ad6730bca3cedd85cc6f19ad3ff83e1c18c9e2d4c2b69e987",
+      "process" : 
+      {
+        "elapsed_ms" : 989.57524999999998,
+        "peak_rss_bytes" : 9469952
+      },
+      "process_elapsed_ms_before_serialization" : 986.21729200000004,
+      "process_peak_rss_bytes_before_serialization" : 7847936,
+      "proof_and_replay_ms" : 460.64611999999988,
+      "scan_sha256" : "b842667a51b0c68349c89c70c121aa489ecfa884d9ca976866faf99603085550",
+      "settings" : 
+      {
+        "comparison_wall_limit_ms" : 0,
+        "legacy_grid_cap" : 100,
+        "max_certificate_pieces" : 65536,
+        "max_contours" : 4096,
+        "max_coordinate_bits" : 512,
+        "max_intermediate_bits" : 131072,
+        "max_search_segments" : 256,
+        "max_segments" : 32768,
+        "max_spatial_cells" : 256,
+        "max_spatial_depth" : 16,
+        "max_spatial_rows" : 31,
+        "max_work" : 2000000,
+        "spatial_enabled" : true
+      },
+      "subset" : "all",
+      "total" : 583,
+      "total_work" : 833241,
+      "unresolved" : {},
+      "verifier" : 
+      {
+        "accepted" : 583
+      }
+    },
+    "new_scan_inventory" : 
+    {
+      "added_mappings" : 1,
+      "different" : 576,
+      "equal" : 7,
+      "inconclusive" : 0,
+      "removed_mappings" : 2,
+      "unpaired_left" : 3,
+      "unpaired_right" : 10
+    },
+    "old" : 
+    {
+      "arm" : "release",
+      "comparison_ms" : 224.30892499999993,
+      "corpus" : "bangers",
+      "decisions" : 
+      {
+        "different" : 153,
+        "equal" : 7,
+        "inconclusive" : 423
+      },
+      "font_sha256" : 
+      [
+        "6c5874194064636ba5247288704aa31f3b48345df405598a0f4cee4b066a7009",
+        "1f9bcc5a779979918a0b8bbff38c87378040f0e52a45eecd47be7b2c6da363c2"
+      ],
+      "methods" : 
+      {
+        "exact_bezier_representation" : 7,
+        "interior_witness" : 152,
+        "polygon_slab_witness" : 1,
+        "unresolved_curves" : 423
+      },
+      "panel_sha256" : "96640b0914892f9ad6730bca3cedd85cc6f19ad3ff83e1c18c9e2d4c2b69e987",
+      "process" : 
+      {
+        "elapsed_ms" : 435.23191700000001,
+        "peak_rss_bytes" : 8257536
+      },
+      "process_elapsed_ms_before_serialization" : 433.45999999999998,
+      "process_peak_rss_bytes_before_serialization" : 7438336,
+      "proof_and_replay_ms" : 107.54741199999999,
+      "scan_sha256" : "b842667a51b0c68349c89c70c121aa489ecfa884d9ca976866faf99603085550",
+      "settings" : 
+      {
+        "comparison_wall_limit_ms" : 0,
+        "legacy_grid_cap" : 100,
+        "max_certificate_pieces" : 65536,
+        "max_contours" : 4096,
+        "max_coordinate_bits" : 512,
+        "max_intermediate_bits" : 131072,
+        "max_search_segments" : 256,
+        "max_segments" : 32768,
+        "max_spatial_cells" : null,
+        "max_spatial_depth" : null,
+        "max_work" : 2000000,
+        "spatial_enabled" : false
+      },
+      "subset" : "all",
+      "total" : 583,
+      "total_work" : 595074,
+      "unresolved" : 
+      {
+        "grid_skipped_size;candidate_set_exhausted;all_memberships_classified" : 417,
+        "grid_skipped_size;candidate_set_exhausted;some_queries_ambiguous" : 6
+      },
+      "verifier" : 
+      {
+        "accepted" : 160,
+        "no_claim" : 423
+      }
+    },
+    "old_scan_inventory" : 
+    {
+      "added_mappings" : 1,
+      "different" : 153,
+      "equal" : 7,
+      "inconclusive" : 423,
+      "removed_mappings" : 2,
+      "unpaired_left" : 3,
+      "unpaired_right" : 10
+    },
+    "original_inconclusive_new_decisions" : 
+    {
+      "different" : 423
+    },
+    "paired_denominator" : 583,
+    "panel_transitions" : 
+    {
+      "inconclusive -> different" : 21
+    },
+    "rejected_claims" : 0,
+    "schema" : "glyphometry.natural-paired/1",
+    "transitions" : 
+    {
+      "different -> different" : 153,
+      "equal -> equal" : 7,
+      "inconclusive -> different" : 423
+    }
+  },
+  "bangers.tight" : 
+  {
+    "candidate_differences_replayed_with_0.5.0" : 423,
+    "corpus" : "bangers",
+    "formerly_conclusive_decision_changes" : 0,
+    "frozen_verifier" : 
+    {
+      "accepted" : 423
+    },
+    "new" : 
+    {
+      "arm" : "tight",
+      "comparison_ms" : 214.48958700000023,
+      "corpus" : "bangers",
+      "decisions" : 
+      {
+        "different" : 423
+      },
+      "font_sha256" : 
+      [
+        "6c5874194064636ba5247288704aa31f3b48345df405598a0f4cee4b066a7009",
+        "1f9bcc5a779979918a0b8bbff38c87378040f0e52a45eecd47be7b2c6da363c2"
+      ],
+      "methods" : 
+      {
+        "spatial_cell_witness" : 423
+      },
+      "panel_sha256" : "96640b0914892f9ad6730bca3cedd85cc6f19ad3ff83e1c18c9e2d4c2b69e987",
+      "process" : 
+      {
+        "elapsed_ms" : 476.18774999999999,
+        "peak_rss_bytes" : 8355840
+      },
+      "process_elapsed_ms_before_serialization" : 474.76400000000001,
+      "process_peak_rss_bytes_before_serialization" : 7553024,
+      "proof_and_replay_ms" : 207.87635599999999,
+      "scan_sha256" : "b842667a51b0c68349c89c70c121aa489ecfa884d9ca976866faf99603085550",
+      "settings" : 
+      {
+        "comparison_wall_limit_ms" : 0,
+        "legacy_grid_cap" : 100,
+        "max_certificate_pieces" : 65536,
+        "max_contours" : 4096,
+        "max_coordinate_bits" : 512,
+        "max_intermediate_bits" : 131072,
+        "max_search_segments" : 256,
+        "max_segments" : 32768,
+        "max_spatial_cells" : 256,
+        "max_spatial_depth" : 16,
+        "max_spatial_rows" : 31,
+        "max_work" : 8192,
+        "spatial_enabled" : true
+      },
+      "subset" : "survivors",
+      "total" : 423,
+      "total_work" : 747761,
+      "unresolved" : {},
+      "verifier" : 
+      {
+        "accepted" : 423
+      }
+    },
+    "new_scan_inventory" : null,
+    "old" : 
+    {
+      "arm" : "tight",
+      "comparison_ms" : 203.904168,
+      "corpus" : "bangers",
+      "decisions" : 
+      {
+        "inconclusive" : 423
+      },
+      "font_sha256" : 
+      [
+        "6c5874194064636ba5247288704aa31f3b48345df405598a0f4cee4b066a7009",
+        "1f9bcc5a779979918a0b8bbff38c87378040f0e52a45eecd47be7b2c6da363c2"
+      ],
+      "methods" : 
+      {
+        "unresolved_curves" : 423
+      },
+      "panel_sha256" : "96640b0914892f9ad6730bca3cedd85cc6f19ad3ff83e1c18c9e2d4c2b69e987",
+      "process" : 
+      {
+        "elapsed_ms" : 286.05200000000002,
+        "peak_rss_bytes" : 7258112
+      },
+      "process_elapsed_ms_before_serialization" : 284.71924999999999,
+      "process_peak_rss_bytes_before_serialization" : 6062080,
+      "proof_and_replay_ms" : 0.0,
+      "scan_sha256" : "b842667a51b0c68349c89c70c121aa489ecfa884d9ca976866faf99603085550",
+      "settings" : 
+      {
+        "comparison_wall_limit_ms" : 0,
+        "legacy_grid_cap" : 100,
+        "max_certificate_pieces" : 65536,
+        "max_contours" : 4096,
+        "max_coordinate_bits" : 512,
+        "max_intermediate_bits" : 131072,
+        "max_search_segments" : 256,
+        "max_segments" : 32768,
+        "max_spatial_cells" : null,
+        "max_spatial_depth" : null,
+        "max_work" : 8192,
+        "spatial_enabled" : false
+      },
+      "subset" : "survivors",
+      "total" : 423,
+      "total_work" : 509594,
+      "unresolved" : 
+      {
+        "grid_skipped_size;candidate_set_exhausted;all_memberships_classified" : 417,
+        "grid_skipped_size;candidate_set_exhausted;some_queries_ambiguous" : 6
+      },
+      "verifier" : 
+      {
+        "no_claim" : 423
+      }
+    },
+    "old_scan_inventory" : 
+    {
+      "added_mappings" : 1,
+      "different" : 153,
+      "equal" : 7,
+      "inconclusive" : 423,
+      "removed_mappings" : 2,
+      "unpaired_left" : 3,
+      "unpaired_right" : 10
+    },
+    "original_inconclusive_new_decisions" : 
+    {
+      "different" : 423
+    },
+    "paired_denominator" : 423,
+    "panel_transitions" : 
+    {
+      "inconclusive -> different" : 21
+    },
+    "rejected_claims" : 0,
+    "schema" : "glyphometry.natural-paired/1",
+    "transitions" : 
+    {
+      "inconclusive -> different" : 423
+    }
+  },
+  "bangers.wide" : 
+  {
+    "candidate_differences_replayed_with_0.5.0" : 423,
+    "corpus" : "bangers",
+    "formerly_conclusive_decision_changes" : 0,
+    "frozen_verifier" : 
+    {
+      "accepted" : 423
+    },
+    "new" : 
+    {
+      "arm" : "wide",
+      "comparison_ms" : 229.90625999999992,
+      "corpus" : "bangers",
+      "decisions" : 
+      {
+        "different" : 423
+      },
+      "font_sha256" : 
+      [
+        "6c5874194064636ba5247288704aa31f3b48345df405598a0f4cee4b066a7009",
+        "1f9bcc5a779979918a0b8bbff38c87378040f0e52a45eecd47be7b2c6da363c2"
+      ],
+      "methods" : 
+      {
+        "spatial_cell_witness" : 423
+      },
+      "panel_sha256" : "96640b0914892f9ad6730bca3cedd85cc6f19ad3ff83e1c18c9e2d4c2b69e987",
+      "process" : 
+      {
+        "elapsed_ms" : 510.78891700000003,
+        "peak_rss_bytes" : 8323072
+      },
+      "process_elapsed_ms_before_serialization" : 509.38704200000001,
+      "process_peak_rss_bytes_before_serialization" : 7520256,
+      "proof_and_replay_ms" : 224.12249500000021,
+      "scan_sha256" : "b842667a51b0c68349c89c70c121aa489ecfa884d9ca976866faf99603085550",
+      "settings" : 
+      {
+        "comparison_wall_limit_ms" : 0,
+        "legacy_grid_cap" : 100,
+        "max_certificate_pieces" : 65536,
+        "max_contours" : 4096,
+        "max_coordinate_bits" : 512,
+        "max_intermediate_bits" : 131072,
+        "max_search_segments" : 512,
+        "max_segments" : 32768,
+        "max_spatial_cells" : 256,
+        "max_spatial_depth" : 16,
+        "max_spatial_rows" : 31,
+        "max_work" : 4000000,
+        "spatial_enabled" : true
+      },
+      "subset" : "survivors",
+      "total" : 423,
+      "total_work" : 747761,
+      "unresolved" : {},
+      "verifier" : 
+      {
+        "accepted" : 423
+      }
+    },
+    "new_scan_inventory" : null,
+    "old" : 
+    {
+      "arm" : "wide",
+      "comparison_ms" : 201.86483300000009,
+      "corpus" : "bangers",
+      "decisions" : 
+      {
+        "inconclusive" : 423
+      },
+      "font_sha256" : 
+      [
+        "6c5874194064636ba5247288704aa31f3b48345df405598a0f4cee4b066a7009",
+        "1f9bcc5a779979918a0b8bbff38c87378040f0e52a45eecd47be7b2c6da363c2"
+      ],
+      "methods" : 
+      {
+        "unresolved_curves" : 423
+      },
+      "panel_sha256" : "96640b0914892f9ad6730bca3cedd85cc6f19ad3ff83e1c18c9e2d4c2b69e987",
+      "process" : 
+      {
+        "elapsed_ms" : 284.22745800000001,
+        "peak_rss_bytes" : 7110656
+      },
+      "process_elapsed_ms_before_serialization" : 282.00383299999999,
+      "process_peak_rss_bytes_before_serialization" : 6209536,
+      "proof_and_replay_ms" : 0.0,
+      "scan_sha256" : "b842667a51b0c68349c89c70c121aa489ecfa884d9ca976866faf99603085550",
+      "settings" : 
+      {
+        "comparison_wall_limit_ms" : 0,
+        "legacy_grid_cap" : 100,
+        "max_certificate_pieces" : 65536,
+        "max_contours" : 4096,
+        "max_coordinate_bits" : 512,
+        "max_intermediate_bits" : 131072,
+        "max_search_segments" : 512,
+        "max_segments" : 32768,
+        "max_spatial_cells" : null,
+        "max_spatial_depth" : null,
+        "max_work" : 4000000,
+        "spatial_enabled" : false
+      },
+      "subset" : "survivors",
+      "total" : 423,
+      "total_work" : 509594,
+      "unresolved" : 
+      {
+        "grid_skipped_size;candidate_set_exhausted;all_memberships_classified" : 417,
+        "grid_skipped_size;candidate_set_exhausted;some_queries_ambiguous" : 6
+      },
+      "verifier" : 
+      {
+        "no_claim" : 423
+      }
+    },
+    "old_scan_inventory" : 
+    {
+      "added_mappings" : 1,
+      "different" : 153,
+      "equal" : 7,
+      "inconclusive" : 423,
+      "removed_mappings" : 2,
+      "unpaired_left" : 3,
+      "unpaired_right" : 10
+    },
+    "original_inconclusive_new_decisions" : 
+    {
+      "different" : 423
+    },
+    "paired_denominator" : 423,
+    "panel_transitions" : 
+    {
+      "inconclusive -> different" : 21
+    },
+    "rejected_claims" : 0,
+    "schema" : "glyphometry.natural-paired/1",
+    "transitions" : 
+    {
+      "inconclusive -> different" : 423
+    }
+  },
+  "historical.primary" : 
+  {
+    "candidate_differences_replayed_with_0.5.0" : 37,
+    "corpus" : "historical",
+    "formerly_conclusive_decision_changes" : 0,
+    "frozen_verifier" : 
+    {
+      "accepted" : 37,
+      "no_difference_claim" : 6204
+    },
+    "new" : 
+    {
+      "arm" : "release",
+      "comparison_ms" : 34.67876700000015,
+      "corpus" : "historical",
+      "decisions" : 
+      {
+        "different" : 37,
+        "equal" : 6203,
+        "inconclusive" : 1
+      },
+      "font_sha256" : 
+      [
+        "3fdf69cabf06049ea70a00b5919340e2ce1e6d02b0cc3c4b44fb6801bd1e0d22",
+        "511f7641ba7f59b2fc6bef4a53e4cc7ee1b0fbe8aae4a097a875d32af07b7d2d"
+      ],
+      "methods" : 
+      {
+        "complete_polygon_slabs" : 2,
+        "exact_bezier_representation" : 6201,
+        "interior_witness" : 4,
+        "polygon_pair_budget" : 1,
+        "polygon_slab_witness" : 31,
+        "translated_witness" : 2
+      },
+      "panel_sha256" : "96640b0914892f9ad6730bca3cedd85cc6f19ad3ff83e1c18c9e2d4c2b69e987",
+      "process" : 
+      {
+        "elapsed_ms" : 2268.6118750000001,
+        "peak_rss_bytes" : 37994496
+      },
+      "process_elapsed_ms_before_serialization" : 2254.3121249999999,
+      "process_peak_rss_bytes_before_serialization" : 31571968,
+      "proof_and_replay_ms" : 1894.5726320000024,
+      "scan_sha256" : "524bd6339ad162ad63c3a53970521941ac4c0624233a2a7fc989f8ea41e1c203",
+      "settings" : 
+      {
+        "comparison_wall_limit_ms" : 0,
+        "legacy_grid_cap" : 100,
+        "max_certificate_pieces" : 65536,
+        "max_contours" : 4096,
+        "max_coordinate_bits" : 512,
+        "max_intermediate_bits" : 131072,
+        "max_search_segments" : 256,
+        "max_segments" : 32768,
+        "max_spatial_cells" : 256,
+        "max_spatial_depth" : 16,
+        "max_spatial_rows" : 31,
+        "max_work" : 2000000,
+        "spatial_enabled" : true
+      },
+      "subset" : "all",
+      "total" : 6241,
+      "total_work" : 466597,
+      "unresolved" : 
+      {
+        "polygon_pair_budget" : 1
+      },
+      "verifier" : 
+      {
+        "accepted" : 6240,
+        "no_claim" : 1
+      }
+    },
+    "new_scan_inventory" : 
+    {
+      "added_mappings" : 12,
+      "different" : 37,
+      "equal" : 6203,
+      "inconclusive" : 1,
+      "removed_mappings" : 0,
+      "unpaired_left" : 0,
+      "unpaired_right" : 12
+    },
+    "old" : 
+    {
+      "arm" : "release",
+      "comparison_ms" : 59.135446999999978,
+      "corpus" : "historical",
+      "decisions" : 
+      {
+        "different" : 37,
+        "equal" : 6203,
+        "inconclusive" : 1
+      },
+      "font_sha256" : 
+      [
+        "3fdf69cabf06049ea70a00b5919340e2ce1e6d02b0cc3c4b44fb6801bd1e0d22",
+        "511f7641ba7f59b2fc6bef4a53e4cc7ee1b0fbe8aae4a097a875d32af07b7d2d"
+      ],
+      "methods" : 
+      {
+        "complete_polygon_slabs" : 2,
+        "exact_bezier_representation" : 6201,
+        "interior_witness" : 4,
+        "polygon_pair_budget" : 1,
+        "polygon_slab_witness" : 31,
+        "translated_witness" : 2
+      },
+      "panel_sha256" : "96640b0914892f9ad6730bca3cedd85cc6f19ad3ff83e1c18c9e2d4c2b69e987",
+      "process" : 
+      {
+        "elapsed_ms" : 3592.563834,
+        "peak_rss_bytes" : 35127296
+      },
+      "process_elapsed_ms_before_serialization" : 3570.318542,
+      "process_peak_rss_bytes_before_serialization" : 24166400,
+      "proof_and_replay_ms" : 2986.9894740000027,
+      "scan_sha256" : "524bd6339ad162ad63c3a53970521941ac4c0624233a2a7fc989f8ea41e1c203",
+      "settings" : 
+      {
+        "comparison_wall_limit_ms" : 0,
+        "legacy_grid_cap" : 100,
+        "max_certificate_pieces" : 65536,
+        "max_contours" : 4096,
+        "max_coordinate_bits" : 512,
+        "max_intermediate_bits" : 131072,
+        "max_search_segments" : 256,
+        "max_segments" : 32768,
+        "max_spatial_cells" : null,
+        "max_spatial_depth" : null,
+        "max_work" : 2000000,
+        "spatial_enabled" : false
+      },
+      "subset" : "all",
+      "total" : 6241,
+      "total_work" : 466597,
+      "unresolved" : 
+      {
+        "polygon_pair_budget" : 1
+      },
+      "verifier" : 
+      {
+        "accepted" : 6240,
+        "no_claim" : 1
+      }
+    },
+    "old_scan_inventory" : 
+    {
+      "added_mappings" : 12,
+      "different" : 37,
+      "equal" : 6203,
+      "inconclusive" : 1,
+      "removed_mappings" : 0,
+      "unpaired_left" : 0,
+      "unpaired_right" : 12
+    },
+    "original_inconclusive_new_decisions" : 
+    {
+      "inconclusive" : 1
+    },
+    "paired_denominator" : 6241,
+    "panel_transitions" : {},
+    "rejected_claims" : 0,
+    "schema" : "glyphometry.natural-paired/1",
+    "transitions" : 
+    {
+      "different -> different" : 37,
+      "equal -> equal" : 6203,
+      "inconclusive -> inconclusive" : 1
+    }
+  },
+  "holdout.primary" : 
+  {
+    "candidate_differences_replayed_with_0.5.0" : 3,
+    "corpus" : "holdout",
+    "formerly_conclusive_decision_changes" : 0,
+    "frozen_verifier" : 
+    {
+      "accepted" : 3,
+      "no_difference_claim" : 4
+    },
+    "new" : 
+    {
+      "arm" : "release",
+      "comparison_ms" : 0.322542,
+      "corpus" : "holdout",
+      "decisions" : 
+      {
+        "different" : 3,
+        "equal" : 4
+      },
+      "font_sha256" : 
+      [
+        "c6301209678cd07a18d275736864590125470ded22f1341183286963bb054b2b",
+        "b6ff9bcc74564e46d0317095b7049a5be1776983d36a1cbf863d0747ecf50216"
+      ],
+      "methods" : 
+      {
+        "exact_bezier_representation" : 4,
+        "translated_witness" : 3
+      },
+      "panel_sha256" : "96640b0914892f9ad6730bca3cedd85cc6f19ad3ff83e1c18c9e2d4c2b69e987",
+      "process" : 
+      {
+        "elapsed_ms" : 3.5350830000000002,
+        "peak_rss_bytes" : 3604480
+      },
+      "process_elapsed_ms_before_serialization" : 3.3878330000000001,
+      "process_peak_rss_bytes_before_serialization" : 3588096,
+      "proof_and_replay_ms" : 2.0775009999999998,
+      "scan_sha256" : "14c0da11654a09802774d6e85e7f68a9d6d48d840f484cc7de5036a8b633289d",
+      "settings" : 
+      {
+        "comparison_wall_limit_ms" : 0,
+        "legacy_grid_cap" : 100,
+        "max_certificate_pieces" : 65536,
+        "max_contours" : 4096,
+        "max_coordinate_bits" : 512,
+        "max_intermediate_bits" : 131072,
+        "max_search_segments" : 256,
+        "max_segments" : 32768,
+        "max_spatial_cells" : 256,
+        "max_spatial_depth" : 16,
+        "max_spatial_rows" : 31,
+        "max_work" : 2000000,
+        "spatial_enabled" : true
+      },
+      "subset" : "all",
+      "total" : 7,
+      "total_work" : 801,
+      "unresolved" : {},
+      "verifier" : 
+      {
+        "accepted" : 7
+      }
+    },
+    "new_scan_inventory" : 
+    {
+      "added_mappings" : 0,
+      "different" : 3,
+      "equal" : 4,
+      "inconclusive" : 0,
+      "removed_mappings" : 0,
+      "unpaired_left" : 0,
+      "unpaired_right" : 0
+    },
+    "old" : 
+    {
+      "arm" : "release",
+      "comparison_ms" : 0.44262400000000002,
+      "corpus" : "holdout",
+      "decisions" : 
+      {
+        "different" : 3,
+        "equal" : 4
+      },
+      "font_sha256" : 
+      [
+        "c6301209678cd07a18d275736864590125470ded22f1341183286963bb054b2b",
+        "b6ff9bcc74564e46d0317095b7049a5be1776983d36a1cbf863d0747ecf50216"
+      ],
+      "methods" : 
+      {
+        "exact_bezier_representation" : 4,
+        "translated_witness" : 3
+      },
+      "panel_sha256" : "96640b0914892f9ad6730bca3cedd85cc6f19ad3ff83e1c18c9e2d4c2b69e987",
+      "process" : 
+      {
+        "elapsed_ms" : 5.0331669999999997,
+        "peak_rss_bytes" : 3620864
+      },
+      "process_elapsed_ms_before_serialization" : 4.8477920000000001,
+      "process_peak_rss_bytes_before_serialization" : 3588096,
+      "proof_and_replay_ms" : 2.8344170000000002,
+      "scan_sha256" : "14c0da11654a09802774d6e85e7f68a9d6d48d840f484cc7de5036a8b633289d",
+      "settings" : 
+      {
+        "comparison_wall_limit_ms" : 0,
+        "legacy_grid_cap" : 100,
+        "max_certificate_pieces" : 65536,
+        "max_contours" : 4096,
+        "max_coordinate_bits" : 512,
+        "max_intermediate_bits" : 131072,
+        "max_search_segments" : 256,
+        "max_segments" : 32768,
+        "max_spatial_cells" : null,
+        "max_spatial_depth" : null,
+        "max_work" : 2000000,
+        "spatial_enabled" : false
+      },
+      "subset" : "all",
+      "total" : 7,
+      "total_work" : 801,
+      "unresolved" : {},
+      "verifier" : 
+      {
+        "accepted" : 7
+      }
+    },
+    "old_scan_inventory" : 
+    {
+      "added_mappings" : 0,
+      "different" : 3,
+      "equal" : 4,
+      "inconclusive" : 0,
+      "removed_mappings" : 0,
+      "unpaired_left" : 0,
+      "unpaired_right" : 0
+    },
+    "original_inconclusive_new_decisions" : {},
+    "paired_denominator" : 7,
+    "panel_transitions" : {},
+    "rejected_claims" : 0,
+    "schema" : "glyphometry.natural-paired/1",
+    "transitions" : 
+    {
+      "different -> different" : 3,
+      "equal -> equal" : 4
+    }
+  }
+}

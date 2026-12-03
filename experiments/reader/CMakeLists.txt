@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.20)
+project(glyphometry_reader_reference LANGUAGES CXX)
+find_package(glyphometry CONFIG REQUIRED)
+find_package(Freetype REQUIRED)
+add_executable(reader_differential differential.cpp)
+target_link_libraries(reader_differential PRIVATE glyphometry::glyphometry Freetype::Freetype)

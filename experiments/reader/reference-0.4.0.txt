@@ -1,0 +1,25 @@
+FreeType=2.15.0 flags=NO_SCALE|NO_HINTING|NO_BITMAP|IGNORE_TRANSFORM decompose_shift=1 delta=0
+font=coordinate-cases.ttf sha256=a26a848065b0d8c911f042ed516a615509c9bfbfbd0370e5c1be694575b2942a upem=1000
+gid=0 case=empty contours=0 segments=0 control_entries=0 matched=true
+gid=1 case=simple-bearing contours=1 segments=3 control_entries=6 matched=true first_reference=(3,0) first_native=(3,0)
+gid=2 case=composite-bearing contours=1 segments=3 control_entries=6 matched=false first_reference=(25,50) first_native=(110,50)
+gid=3 case=nested-reflected contours=1 segments=3 control_entries=6 matched=false first_reference=(81,50) first_native=(90,50)
+gid=4 case=flat-composite-equivalent contours=1 segments=3 control_entries=6 matched=true first_reference=(25,50) first_native=(25,50)
+gid=5 case=inherit-child-metrics contours=1 segments=3 control_entries=6 matched=false first_reference=(103,50) first_native=(110,50)
+gid=6 case=implied-half-unit contours=1 segments=3 control_entries=8 matched=true first_reference=(4,2) first_native=(4,2)
+gid=7 case=two-by-two contours=1 segments=3 control_entries=6 matched=false first_reference=(0,5) first_native=(10,5)
+gid=8 case=positive-scaled-offset contours=1 segments=3 control_entries=6 matched=false first_reference=(25,25) first_native=(55,25)
+gid=10 case=inherit-untranslated contours=1 segments=3 control_entries=6 matched=false first_reference=(3,0) first_native=(10,0)
+gid=11 case=nested-inherited-metrics contours=1 segments=3 control_entries=6 matched=false first_reference=(103,50) first_native=(110,50)
+gid=13 case=positive-scale-inherited-metrics contours=1 segments=3 control_entries=6 matched=false first_reference=(98,50) first_native=(105,50)
+gid=14 case=inherit-with-second-sibling contours=2 segments=6 control_entries=14 matched=false first_reference=(103,50) first_native=(110,50)
+font=cubic-cases.otf sha256=e0f5828ac5ee3c99cacd949d7b1424a1c227c634b15f03f791db831d2104953c upem=1000
+gid=0 case=empty-cff contours=0 segments=0 control_entries=0 matched=true
+gid=1 case=type2-line-and-cubic contours=1 segments=3 control_entries=8 matched=true first_reference=(10,15) first_native=(10,15)
+font=DejaVuSans-2.36.ttf sha256=511f7641ba7f59b2fc6bef4a53e4cc7ee1b0fbe8aae4a097a875d32af07b7d2d upem=2048
+gid=36 case=A contours=2 segments=11 control_entries=22 matched=true first_reference=(700,1294) first_native=(700,1294)
+gid=50 case=O contours=2 segments=16 control_entries=48 matched=true first_reference=(807,1356) first_native=(807,1356)
+gid=152 case=Odieresis contours=4 segments=24 control_entries=64 matched=true first_reference=(807,1356) first_native=(807,1356)
+gid=184 case=odieresis contours=4 segments=24 control_entries=64 matched=true first_reference=(627,991) first_native=(627,991)
+gid=2960 case=uni20BA contours=1 segments=25 control_entries=54 matched=true first_reference=(1250,748) first_native=(1250,748)
+mismatches=9

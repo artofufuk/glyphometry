@@ -1,0 +1,33 @@
+{
+  "version": "0.4.0",
+  "target": "macOS arm64",
+  "deployment_target": "13.0",
+  "tested_host": "macOS 26",
+  "tools": {
+    "compiler": "AppleClang 17.0.0",
+    "boost_headers": "1.92.0",
+    "cmake": "4.4.0",
+    "ninja": "1.13.2"
+  },
+  "clean_environment": {
+    "inherited_environment": false,
+    "python_on_path": false,
+    "python3_on_path": false,
+    "configured_and_compiled": true,
+    "installed_and_moved_to_a_new_prefix": true,
+    "downstream_find_package_consumer": {
+      "glyph": "U+20BA",
+      "decision": "different",
+      "translation": ["0", "-5"]
+    },
+    "ctest_suites_passed": ["font", "geometry", "cff", "native_audit", "cmap", "cli"]
+  },
+  "installed_cli_libraries": ["libc++.1.dylib", "libSystem.B.dylib"],
+  "macos_archive": {
+    "name": "glyphometry-0.4.0-macos-arm64.zip",
+    "sha256": "70e6d14bc85ab00271f4a85b3481ba8f3c847d809dca89a493a0975de844f13a",
+    "bytes": 625814,
+    "reextracted_executable_ran": true,
+    "local_build_home_paths_found": false
+  }
+}

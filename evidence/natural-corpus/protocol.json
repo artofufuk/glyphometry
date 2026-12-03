@@ -1,0 +1,20 @@
+{
+  "schema": "glyphometry.natural-corpus-protocol/1",
+  "frozen_source_archive_sha256": "7b24abff739052a7dd33e40e7c091b5224ef7205e8c483d53965b47dd0af3fb4",
+  "frozen_panel_sha256": "96640b0914892f9ad6730bca3cedd85cc6f19ad3ff83e1c18c9e2d4c2b69e987",
+  "proposition": "Regularized nonzero-fill equality of native raw glyph outlines in a common UPM and native glyph frame. Binary decisions have no error interval; interval_width is null.",
+  "denominators": {"bangers":583,"bangers_old_inconclusive":423,"bangers_panel":21,"historical":6241,"fira_holdout":7,"atkinson_self":369},
+  "source_scan_sha256": {"bangers":"b842667a51b0c68349c89c70c121aa489ecfa884d9ca976866faf99603085550","historical":"524bd6339ad162ad63c3a53970521941ac4c0624233a2a7fc989f8ea41e1c203","holdout":"14c0da11654a09802774d6e85e7f68a9d6d48d840f484cc7de5036a8b633289d","atkinson-self":"353ea541e7428a0536582c6d0dc5d0b6e7012c6cdcff593d73a117468c8f31b9"},
+  "comparison_limits": {"max_contours":4096,"max_segments":32768,"max_coordinate_bits":512,"max_intermediate_bits":131072,"max_certificate_pieces":65536,"comparison_wall_time_ms":0},
+  "spatial_limits": {"max_spatial_cells":256,"max_spatial_depth":16,"max_spatial_rows":31},
+  "arms": [
+    {"cohort":"all four full corpora","old":"0.5.0","new":"candidate release","max_work":2000000,"max_search_segments":256},
+    {"cohort":"423 survivors","old":"0.5.0","new":"candidate spatial disabled","max_work":2000000,"max_search_segments":256},
+    {"cohort":"423 survivors","old":"0.5.0","new":"candidate spatial enabled","max_work":8192,"max_search_segments":256},
+    {"cohort":"423 survivors","old":"0.5.0","new":"candidate spatial enabled","max_work":4000000,"max_search_segments":512},
+    {"cohort":"21 preselected representatives; whole 423-survivor census also reported","old":"0.5.0 sole source change admits up to 65536 Cartesian grid cells instead of 100","new":"candidate spatial enabled, original grid cap 100","max_work":8192,"max_search_segments":256}
+  ],
+  "selection": "Native scanner ordered (font sha256, left gid, right gid) keys and exact mappings. Fira is the shipped controlled regression comparison. Atkinson is a self-comparison control. Use fresh old and new executable processes per arm with the same Release compiler and options.",
+  "claims": "Every conclusive result is independently replayed. For every candidate difference also check the unaltered candidate wire with frozen 0.5.0 verifier and expected snapshots rebuilt from frozen font bytes, GIDs and mappings. Persist primary wire data and standalone verifier logs.",
+  "time_and_memory": "Record steady-clock comparison and proof/replay times separately per row; process elapsed and process high-water RSS separately for each arm. Work units represent implementation charges and do not count machine instructions. Host timings are observations."
+}

@@ -1,0 +1,6 @@
+400 lattice comparisons checked against all contour permutations
+64 repeated-control cycles checked at all 6 starts and after an exchange
+Tie, unit, mixed-degree, representation, fill and budget controls passed
+Verified hand-derived ties, dual certificates and historical DejaVu motion.
+Verified weighted contour optima, isolated ties, DejaVu crossover and input limits.
+Direct assignment comparisons across 12 controlled pairs: 474
