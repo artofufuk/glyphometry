@@ -1,6 +1,12 @@
 include("${CMAKE_CURRENT_LIST_DIR}/natural-controls.cmake")
 
 if(GLYPHOMETRY_BUILD_EXPERIMENTS)
+    if(TARGET glyphometry_verifier)
+        add_executable(glyphometry-paired-corpus experiments/paired-clearance/corpus.cpp)
+        target_link_libraries(glyphometry-paired-corpus PRIVATE glyphometry glyphometry::verifier)
+        add_executable(glyphometry-paired-fixed-grid experiments/paired-clearance/fixed_grid.cpp)
+        target_link_libraries(glyphometry-paired-fixed-grid PRIVATE glyphometry glyphometry::verifier)
+    endif()
     find_package(Freetype REQUIRED)
     set(reader_dir "${CMAKE_CURRENT_SOURCE_DIR}/experiments/reader")
     add_executable(reader_fixtures "${reader_dir}/make_fixtures.cpp")

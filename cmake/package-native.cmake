@@ -18,7 +18,8 @@ set(name "glyphometry-${GLYPHOMETRY_VERSION}-macos-arm64")
 execute_process(COMMAND "${PREFIX}/bin/glyphometry" --version OUTPUT_VARIABLE binary_version
     OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
 if(NOT binary_version STREQUAL GLYPHOMETRY_VERSION OR NOT EXISTS "${PREFIX}/bin/glyphometry-motion" OR
-        NOT EXISTS "${PREFIX}/bin/glyphometry-clearance-location")
+        NOT EXISTS "${PREFIX}/bin/glyphometry-clearance-location" OR
+        NOT EXISTS "${PREFIX}/bin/glyphometry-paired-clearance" OR NOT EXISTS "${PREFIX}/bin/glyphometry-verify-paired")
     message(FATAL_ERROR "Package requires the complete native install at the declared version")
 endif()
 if(EXISTS "${stage}")
@@ -47,6 +48,8 @@ bin/glyphometry-verify motion-run/inputs.json motion-run/weights.json
 bin/glyphometry-natural-vertical share/glyphometry/fixtures vertical-run
 bin/glyphometry-verify vertical-run/2.36-left_dot-inputs.json vertical-run/2.36-left_dot-depth-24.json
 bin/glyphometry-clearance-location share/glyphometry/fixtures location-run
+bin/glyphometry-paired-clearance share/glyphometry/fixtures placement.json 152 32
+bin/glyphometry-verify-paired share/glyphometry/fixtures placement.json 152 32
 bin/glyphometry-verify --clearance-change location-run/baseline-left_dot-inputs.json location-run/baseline-left_dot-proof.json location-run/left_x_plus_64-left_dot-inputs.json location-run/left_x_plus_64-left_dot-proof.json
 font=share/glyphometry/fixtures/historical/DejaVuSans-2.35.ttf
 bin/glyphometry-measure --glyphs "$font" 152 "$font" 3 4 --inputs > selected.json

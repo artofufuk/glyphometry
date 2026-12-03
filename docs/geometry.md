@@ -336,6 +336,68 @@ individual height bounds have positive width. a wider interval containing
 zero leaves the direction indeterminate. these statements concern the two
 selected outlines. the reader and role manifest supply their identities.
 
+## common horizontal translation of two marks
+
+`paired_clearance` maximizes the smaller signed vertical clearance as two
+marks move together by a horizontal displacement d in a closed interval.
+positive d moves both marks right. their individual heights and mutual
+spacing stay fixed. the query also supplies a threshold h. the result
+encloses the maximizing displacement, its clearance and the full set of
+displacements with clearance at least h. the latter has a guaranteed inner
+interval and a possible outer interval. a missing inner interval makes no
+existence claim. a missing outer interval proves emptiness.
+
+each mark must be a single axis-aligned rectangle. in each mark's entire
+swept horizontal span, the body must expose one upper arc that rises under
+the left mark and falls under the right. the span lies strictly inside the
+arc's horizontal domain. ordered control coordinates and distinct endpoints
+imply strict monotonicity inside the parameter interval. every other arc's
+control hull must project outside the span or stay strictly below the cap
+there. above this unique transverse crossing the winding is zero, and
+immediately below it the winding is nonzero. this identifies the upper
+boundary of the filled body, including when the glyph contains a counter.
+
+let f(d) be the clearance at the right edge of the left mark, and g(d)
+the clearance at the left edge of the right mark. these are the minimum
+clearances of the respective marks by monotonicity. f decreases strictly
+and g increases strictly. their smaller value has its unique maximum at
+the crossing if they cross, or at one end of the displacement interval.
+the simultaneous threshold set is the intersection of two closed half
+intervals with the allowed displacement interval. this also covers endpoint
+solutions, singleton threshold sets and negative clearances.
+
+the producer brackets the crossing in the displacement coordinate and
+inverts the threshold in each arc's height coordinate. the separate
+`verification::verify_paired_clearance` reconstructs the superlevel set
+for the threshold and for both claimed maximum bounds. it isolates algebraic
+ordinates over rational intervals. ambiguous equality tests can use a
+resultant, a polynomial greatest common divisor and sturm root counts to
+distinguish the actual branch from other algebraic roots.
+
+the producer accepts lines, quadratics and cubics, up to 512 body segments,
+128-bit input numerators and denominators, and refinement depths 1 through
+48. coarse refinement or a failed control-hull test can leave the answer
+wide or unsupported. the checker accepts proof endpoints up to 4,096 bits
+and may reject an unresolved ordering after 384 subdivisions. replay checks
+the inequalities in the packet. wider valid enclosures can also pass. the
+recorded producer depth is a refinement setting. the bounds describe
+unhinted outlines in a common design frame.
+
+general constraints on translating objects have a long history. graphite
+also adjusts mark positions using collision margins and movement costs.
+the release experiment concerns a signed same-x clearance threshold and
+which lattice points satisfy it for one stored glyph.
+[configuration space](https://doi.org/10.1109/TC.1983.1676196),
+[graphite collision positioning](https://static-scripts.sil.org/cms/sites/projects/download/gdldocumentation/GDLdocumentation.pdf#page=56).
+
+bézier clipping also uses parameter intervals to exclude curve
+intersections. opentype anchor tables describe attachment coordinates and
+can include device or variation adjustments. the grid in this experiment
+specifies allowed design edits to the two outlines. a renderer, anchor
+exporter and perceptual spacing model are outside this experiment.
+[curve intersection using bézier clipping](https://www.sciencedirect.com/science/article/pii/001044859090039F),
+[opentype anchor tables](https://learn.microsoft.com/en-us/typography/opentype/spec/gpos#anchor-tables).
+
 ## contour motion
 
 `minimum_contour_motion` asks for a bijection of all contour indices

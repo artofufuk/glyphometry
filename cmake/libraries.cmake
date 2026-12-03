@@ -12,6 +12,7 @@ add_library(glyphometry STATIC
     src/font/font.cpp
     src/font/sfnt_cmap.cpp
     src/geometry/gaps.cpp
+    src/geometry/paired_clearance.cpp
     src/geometry/geometry.cpp
     src/geometry/measure.cpp
     src/geometry/representation.cpp
@@ -44,6 +45,7 @@ if(GLYPHOMETRY_BUILD_VERIFIER)
         verifier/curve_gap_replay.cpp
         verifier/gap_predicates.cpp
         verifier/gap_replay.cpp
+        verifier/paired_clearance.cpp
         verifier/measure_replay.cpp
         verifier/measure_wire.cpp
         verifier/motion_replay.cpp

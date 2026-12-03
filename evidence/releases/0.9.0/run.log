@@ -1,0 +1,111 @@
+glyphometry 0.9.0, macos arm64
+Apple clang version 17.0.0 (clang-1700.6.3.2)
+Target: arm64-apple-darwin25.5.0
+cmake version 4.4.0
+3fdf69cabf06049ea70a00b5919340e2ce1e6d02b0cc3c4b44fb6801bd1e0d22  fixtures/historical/DejaVuSans-2.35.ttf
+18ffa62e2bde3822883a8c08d0f1df044ccbee90c775f603f77525472c8d97b9  fixtures/components/dejavu-odiaeresis.json
+
+release with freetype
+ 1/35 Test #25: component_cli ....................   Passed    0.74 sec
+ 2/35 Test #26: turkish_profile ..................   Passed    1.03 sec
+ 3/35 Test #28: clearance_location_cli ...........   Passed    1.15 sec
+ 4/35 Test #34: controlled_real_font_geometry ....   Passed    1.14 sec
+ 5/35 Test #10: reader_coordinates ...............   Passed    0.40 sec
+ 6/35 Test #13: independent_verifier .............   Passed    0.01 sec
+ 7/35 Test #14: chord_envelope_replay ............   Passed    0.01 sec
+ 8/35 Test  #9: components .......................   Passed    0.56 sec
+ 9/35 Test #19: natural_envelope .................   Passed    0.63 sec
+10/35 Test #20: contour_motion_replay ............   Passed    0.61 sec
+11/35 Test  #4: representation ...................   Passed    0.67 sec
+12/35 Test  #8: optimal_contour_motion ...........   Passed    0.85 sec
+13/35 Test  #7: natural_location_reference .......   Passed    0.78 sec
+14/35 Test  #3: cff ..............................   Passed    0.98 sec
+15/35 Test  #5: filled-measures ..................   Passed    0.96 sec
+16/35 Test #15: polygon_fill_replay ..............   Passed    0.01 sec
+17/35 Test #16: clearance ........................   Passed    0.87 sec
+18/35 Test  #6: natural_moments ..................   Passed    0.94 sec
+19/35 Test #30: component_evidence_replay ........   Passed    0.69 sec
+20/35 Test  #2: geometry .........................   Passed    0.97 sec
+21/35 Test #17: clearance_location ...............   Passed    0.89 sec
+22/35 Test #18: filled-measure-replay ............   Passed    1.09 sec
+23/35 Test #23: cmap .............................   Passed    1.65 sec
+24/35 Test #24: cli ..............................   Passed    0.29 sec
+25/35 Test #29: verifier_serialized_cli ..........   Passed    0.02 sec
+26/35 Test #33: measure_cli ......................   Passed    0.86 sec
+27/35 Test #32: contour_motion_cli ...............   Passed    0.97 sec
+28/35 Test  #1: font .............................   Passed    0.88 sec
+29/35 Test #31: natural_vertical_section .........   Passed    0.95 sec
+30/35 Test #21: contour_weight_intervals .........   Passed    0.89 sec
+31/35 Test #22: native_audit .....................   Passed    0.74 sec
+32/35 Test #35: reader_differential ..............   Passed    0.78 sec
+33/35 Test #11: paired_clearance .................   Passed    0.94 sec
+34/35 Test #27: paired_clearance_cli .............   Passed    1.84 sec
+35/35 Test #12: paired_algebra ...................   Passed    0.87 sec
+100% tests passed out of 35
+Total Test time (real) =  14.13 sec
+
+address and undefined behavior sanitizers, leak detection disabled
+Homebrew clang version 22.1.8
+100% tests passed out of 34
+Total Test time (real) =  21.03 sec
+
+restricted native tool path, relocated installed client
+100% tests passed out of 34
+Total Test time (real) =  23.96 sec
+Square area lies in [4, 4]
+
+analytic grid and independent mark controls
+step=1/1 feasible=0
+step=1/2 feasible=0
+step=1/4 feasible=0
+step=1/8 feasible=1
+step=1/16 feasible=2
+independent_integer_expansion=1 centered_integer_expansion=2
+
+0.8.0 scalar implementation vs 0.9.0 on 513 fixed shifts
+c2503e27cdc6168d150e084298c94d897a34462c79062985568d31a38fed524e
+c2778cec7c15f703ed9415edb2c5dd5c706e558b6f74cc991341fb26b9b02d91  old-grid.tsv
+c2778cec7c15f703ed9415edb2c5dd5c706e558b6f74cc991341fb26b9b02d91  grid.tsv
+meets=1 below=512 undetermined=0
+
+standalone verifier, altered packets
+wrong-frame rejected: packet binding does not match this font and manifest
+wrong-font rejected: packet binding does not match this font and manifest
+wrong-max rejected: incorrect upper maximum clearance
+wrong-inner rejected: inner interval includes an infeasible shift
+wrong-outer rejected: lost feasible shifts
+duplicate rejected: duplicate packet field
+noncanonical rejected: invalid rational encoding
+fractional-depth rejected: expected integer depth
+
+archived proofs, reader and package compatibility
+-- All 646 verifier verdicts matched
+-- historical: known controls passed, 6241 unique pairs, 37 checked witnesses, 2 checked translations
+holdout: known controls passed, 7 unique pairs, 3 checked witnesses, 3 checked translations
+bangers: known controls passed, 583 unique pairs, 576 checked witnesses, 0 checked translations
+mismatches=0
+-- parent-configure passed
+-- parent-build passed
+-- parent-inventory passed
+-- parent-run passed
+-- full-consumer-configure passed
+-- full-consumer-build passed
+-- full-consumer-run passed
+-- full-unknown-consumer-configure passed
+-- core-configure passed
+-- core-build passed
+-- core-install passed
+-- core-consumer-configure passed
+-- core-consumer-build passed
+-- core-consumer-run passed
+-- core-verifier-consumer-configure passed
+-- core-motion_weights-consumer-configure passed
+-- core-unknown_component-consumer-configure passed
+
+producer then verifier, three processes each, elapsed seconds including startup
+real 0.01
+real 0.01
+real 0.01
+real 0.01
+real 0.00
+real 0.00

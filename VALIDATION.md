@@ -1,85 +1,117 @@
-glyphometry 0.8.0 validation
+glyphometry 0.9.0 validation
 
-minimum clearance on a natural outline
+centered marks on an asymmetric body
 
-the input is dejavu sans 2.35, glyph 152 (`Ö`), in its original 2,048-unit
-frame. the manifest assigns contours 0 and 1 to the body, 3 to the left dot
-and 2 to the right dot. together they cover the entire glyph. the following
-placements were applied to copies of that glyph. the unedited outline is the
-baseline. positive x points right and positive y points up.
+in dejavu sans 2.35, the two inward dot edges of `Ö` are at x = 713 and
+901. their midpoint is 807, exactly the x coordinate of the body's crest.
+both dots have the same floor height. even so, the translation that maximizes
+the smaller of their two vertical clearances is about 0.14827143 font units
+to the left. the maximum clearance is about 152.0063074522 font units.
+
+the experiment moves both original dots together, without changing their
+spacing, shape or height. displacements are restricted to [-32,32] in the
+original 2,048-unit glyph frame. the source is glyph 152. the role manifest
+covers all four contours. the test uses unhinted geometry and measures
+clearance at the same horizontal coordinate on the mark and the body.
+
+the 152-unit threshold was selected after inspecting the unshifted glyph.
+it is the next integer above the smaller baseline clearance. the following
+counts cover all allowed shifts on each zero-origin grid. positive shift
+is rightward. these are design-space grids chosen for the experiment.
 
 ```text
-selection                  signed gap in font units       possible x            exact x
-baseline left dot          [151.98970, 151.99020]         [712.99399, 713]       713
-baseline right dot         [152.02239, 152.02289]         [901, 901.00656]       901
-left dot 64 units right    [147.48661, 147.48678]         [776.99232, 777]       777
-left dot 16 units up       [167.98970, 167.99020]         [712.99399, 713]       713
+grid step      positions tested       shifts meeting the threshold
+1                           65       none
+1/2                        129       none
+1/4                        257       none
+1/8                        513       -1/8
+1/16                     1,025       -3/16, -1/8
 ```
 
-the decimals are rounded outwards. the proof packets retain exact fractions.
-the last column comes from a separate test specific to this font. the test
-checks that the dot has a flat lower edge, that one quadratic arc is strictly
-monotone over the common x range, and that no other arc can reach that cap.
-it then encloses the endpoint ordinate with 64 rational bisections. the
-general curve verifier establishes the x enclosure in the preceding column.
+the continuous feasible set is a closed interval with endpoints near
+-0.2055248643 and -0.0908386169. at depth 32 the producer proves that
+[-0.20552474,-0.09083875] lies inside it and that nothing outside
+[-0.20552488,-0.09083860] lies in it. these decimal bounds were rounded
+in the directions appropriate to an inner and an outer interval. the packet
+stores rational endpoints. at depth 1 the possible number of integer
+solutions was still between 0 and 65. at depth 8 one feasible point was
+certified. at depths 16, 32 and 48 the two grid counts matched at every step.
 
-with the original left dot, the default height target alone used 382 visits.
-asking also for an x width of 0.01 used 406 and reduced the horizontal width
-from about 0.1954 to about 0.0060 font units. all eight measurements reached
-the x target. the right dot and body kept their original records in both
-edits. the unchanged copy reproduced both baseline measurements. two runs
-produced the same 17 files byte for byte.
+independent derivation
 
-two-packet comparison
+on the two exposed quadratic caps let t run from the crest toward the flank.
+the horizontal distances from the crest have the following polynomials.
+the vertical clearance at the corresponding inward dot edge has the same
+polynomial on both sides. the c++ test checks the original control points.
 
-each comparison first replayed both location certificates. moving the left
-dot right reduced the signed clearance by between 4.5029 and 4.5036 font
-units. moving it up increased the clearance by between 15.99950 and 16.00050.
-both edits gave exactly zero change for the right dot. a separate curved
-control moved its mark up by one billionth of a unit. its two enclosures
-overlapped and the comparison returned `indeterminate`. different frame,
-different units per em and a value-only certificate were rejected.
+```text
+left distance    630t - (253/2)t²
+right distance   628t - 126t²
+clearance        147 + (421/2)t²
+```
 
-analytic controls and support limits
+at the optimum the two clearances agree, so the nonnegative parameters
+agree. the inward edges stay 188 units apart. adding the distances gives
+`505t² - 2516t + 376 = 0`, with a unique root in [0,1]. substituting it
+gives the displacement `-t + t²/4`. the slight difference between the
+horizontal coefficients accounts for the offset despite exact centering.
 
-on a quadratic roof `y = 4 - x²` with a unit-wide mark at height 6, the
-minimum is at the point of the common interval nearest zero. starting the
-mark at -1/2, 0, 1/2 and 1 yielded bounds containing 2, 2, 9/4 and 3.
-a second roof has two equal minima at x = -4/3 and 4/3. both remained in
-the cover and the midpoint was excluded. a flat polygon minimum retained
-its entire span. the verifier rejected a correct analytic singleton
-submitted with a partition too coarse to establish it.
+at clearance 152, `t = sqrt(10/421)`. the right dot permits shifts greater
+than or equal to `-94 + 628t - 126t²`. the left permits shifts less than or
+equal to `94 - 630t + (253/2)t²`. intersecting these inequalities gives the
+continuous interval. exact rational comparisons after squaring the
+nonnegative sides reproduce all 1,989 entries across the five grids.
 
-on curves, each retained interval may include positions that do not attain
-the minimum. the curved method requires a supported exterior in each
-selection. a node or depth stop can leave a wider enclosure. the general
-certificate checks the supplied outlines. the font reader and role selection
-are upstream of this proof. producer and verifier share the rational number
-type, wire schema and input binding.
+if the dots can instead be edited independently in integer units, keeping
+their heights fixed, the least spacing increase meeting the threshold is
+one unit. moving only the left dot one unit left achieves it. if the pair
+center must stay fixed, moving each dot one unit outward achieves the
+minimum two-unit increase. the test examined all 4,225 integer pairs in
+the specified displacement ranges.
+
+comparison with the previous release
+
+a second program uses only the 0.8.0 public scalar clearance interface and
+its verifier. compiled against the released 0.8.0 libraries, it checked both
+dot measurements at each of the 513 eighth-unit shifts. 512 shifts fell
+below 152 and one met it. all 513 rows were decided. compiling the same
+program against 0.9.0 reproduced the result file byte for byte. on the
+integer grid, zero was the unique best shift. its bottleneck was in
+[151.9900299,151.9900339]. the advantage of continuous placement over the
+best integer shift is between 0.01627 and 0.01628 font units in this glyph.
+the new packet also covers translations between all sampled positions.
+
+scope and controls
+
+the seven additional font and glyph pairs were fixed before running the
+corpus probe. three yielded verified measurements. lowercase `ö` in
+dejavu 2.35 meets the threshold throughout [-32,32]. in 2.36 the capital
+and lowercase outlines each matched the corresponding 2.35 records exactly.
+the four atkinson and bangers rows lacked an unambiguous pair of isolated
+upper rectangles. all four remain in the corpus output. these results
+establish the grid exclusion on one distinct capital outline. the experiment
+does not measure perceptual preferences or display rasterization.
+
+the producer and verifier share rational arithmetic, input types, the font
+reader and role binding. the verifier derives threshold boundaries independently
+from the curves. the analytic test also checks endpoint maxima, a singleton
+feasible set and a near tie disturbed by a vertical shift of 2^-100.
+[mathematical assumptions and prior work](https://github.com/artofufuk/glyphometry/blob/v0.9.0/docs/geometry.md#common-horizontal-translation-of-two-marks).
 
 reproduction
-
-the local macos arm64 release passed 32 tests with the optional freetype
-reader check enabled. the address and undefined behavior sanitizer build
-passed 31, as did the build run with only native tools on the program path.
-an installed verifier-only c++ client replayed the left-dot packet and read
-its upper x bound of 713 in the 2,048-unit frame.
 
 ```sh
 cmake --preset release
 cmake --build --preset release --parallel 4
 ctest --preset release
 bin=out/build/release
-"$bin/glyphometry-clearance-location" fixtures location-run
-a=location-run/baseline-left_dot
-b=location-run/left_x_plus_64-left_dot
-"$bin/glyphometry-verify" "$a-inputs.json" "$a-proof.json"
-"$bin/glyphometry-verify" --clearance-change "$a-inputs.json" "$a-proof.json" "$b-inputs.json" "$b-proof.json"
+"$bin/glyphometry-paired-clearance" fixtures placement.json 152 32
+"$bin/glyphometry-verify-paired" fixtures placement.json 152 32
+"$bin/glyphometry-paired-corpus" fixtures
+"$bin/glyphometry-paired-fixed-grid" fixtures/historical/DejaVuSans-2.35.ttf
 ```
 
-the [release evidence](https://github.com/artofufuk/glyphometry/tree/v0.8.0/evidence/releases/0.8.0)
-contains the input bindings, eight certificates, exact results and local test
-record. all 646 archived verifier verdicts matched the reference. the 20
-original scalar clearance certificates for dejavu 2.35 and 2.36 reproduced
-byte for byte. the [0.7.0 validation](https://github.com/artofufuk/glyphometry/blob/v0.7.0/VALIDATION.md)
-records the earlier moment, contour and reader experiments.
+the [evidence directory](https://github.com/artofufuk/glyphometry/tree/v0.9.0/evidence/releases/0.9.0)
+contains the placement packet, verifier output, corpus and full grid records,
+and local test results. the [0.8.0 validation](https://github.com/artofufuk/glyphometry/blob/v0.8.0/VALIDATION.md)
+covers the earlier single-placement localization experiment.

@@ -54,6 +54,15 @@ to the curved body. the other dot keeps the same clearance. for custom
 outlines, `glyphometry-certify vertical-location body.json mark.json --x-tolerance 1/100`
 writes the location proof to standard output and the width status to standard error.
 
+to find how far both dots can move together while keeping 152 units above
+the body, generate a placement certificate and replay it against the font.
+the shift range in this experiment is -32 to 32 font units.
+
+```sh
+install/bin/glyphometry-paired-clearance fixtures placement.json 152 32
+install/bin/glyphometry-verify-paired fixtures placement.json 152 32
+```
+
 to measure the area and first moments of `Ö` in dejavu sans 2.35, select
 gid 152 and compare it with the empty space glyph, gid 3. the left region
 in the certificate describes the whole `Ö`.
@@ -68,7 +77,7 @@ install/bin/glyphometry-verify inputs.json moments.json
 use the library
 
 ```cmake
-find_package(glyphometry 0.8 CONFIG REQUIRED COMPONENTS core verifier)
+find_package(glyphometry 0.9 CONFIG REQUIRED COMPONENTS core verifier)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry glyphometry::verifier)
 ```
 

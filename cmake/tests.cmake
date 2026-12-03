@@ -34,6 +34,10 @@ target_link_libraries(reader_coordinates PRIVATE glyphometry)
 add_test(NAME reader_coordinates COMMAND reader_coordinates "${CMAKE_CURRENT_SOURCE_DIR}/experiments/reader/fixtures")
 
 if(TARGET glyphometry_verifier)
+    add_executable(paired_clearance_test tests/verifier/paired_clearance_test.cpp)
+    target_link_libraries(paired_clearance_test PRIVATE glyphometry glyphometry::verifier)
+    add_test(NAME paired_clearance COMMAND paired_clearance_test "${fixtures}/historical/DejaVuSans-2.35.ttf")
+    glyphometry_cpp_test(paired_algebra paired_algebra_test tests/verifier/paired_algebra_test.cpp glyphometry::verifier)
     target_compile_definitions(representation_test PRIVATE GLYPHOMETRY_TEST_VERIFY)
     target_link_libraries(representation_test PRIVATE glyphometry::verifier)
     glyphometry_cpp_test(independent_verifier verifier_test tests/verifier/verification_test.cpp glyphometry::verifier)
@@ -94,6 +98,10 @@ if(GLYPHOMETRY_BUILD_CLI)
 endif()
 
 if(TARGET glyphometry_verify)
+    add_test(NAME paired_clearance_cli COMMAND "${CMAKE_COMMAND}"
+        "-DPRODUCE=$<TARGET_FILE:glyphometry_paired_clearance>" "-DVERIFY=$<TARGET_FILE:glyphometry_verify_paired>"
+        "-DFIXTURES=${fixtures}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/paired-cli"
+        -P "${integration}/paired_clearance.cmake")
     add_test(NAME clearance_location_cli COMMAND "${CMAKE_COMMAND}"
         "-DDEMO=$<TARGET_FILE:glyphometry_clearance_location>" "-DVERIFY=$<TARGET_FILE:glyphometry_verify>"
         "-DCERTIFY=$<TARGET_FILE:glyphometry_certify>" "-DFIXTURES=${fixtures}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/location-test"
