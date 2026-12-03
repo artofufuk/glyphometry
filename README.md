@@ -1,22 +1,14 @@
 glyphometry
 
-glyphometry is a C++20 library for comparing the geometry of two font
-revisions. It measures supported outlines in font units and writes
-certificates that a separate executable can check. Inputs can be static
-TrueType fonts, a subset of CFF1, or outlines supplied by a C++ application.
+glyphometry is a c++20 library and command-line toolkit for comparing glyph
+outlines in static truetype and supported cff1 fonts. it can locate changes
+in the filled region, measure the gap between a mark and its base, and recover
+possible translations of matching contours. a separate executable checks the
+geometric certificates.
 
-How much space is above Ö?
+build
 
-In DejaVu Sans the bounding boxes give a gap of 147 font units. Measuring
-vertically from the curved body to the dots at a shared horizontal position
-gives about 151.99 units on the left and 152.02 on the right. Each certified
-interval is narrower than 0.008 font units at the selected depth. The example
-uses the actual body and dots of Ö and the font's original coordinate frame.
-
-Build from source
-
-Use CMake 3.20 or later, a C++20 compiler and Boost headers 1.75 or later.
-Run the following commands in the source directory.
+use cmake 3.20 or later, a c++20 compiler and boost headers 1.75 or later.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -25,48 +17,36 @@ ctest --test-dir build --output-on-failure
 cmake --install build --prefix "$PWD/install"
 ```
 
-Generate the Ö measurements and verify the left dot from release 2.36.
+compare two fonts
+
+run these commands from the source directory.
+
+```sh
+fonts=fixtures/historical
+install/bin/glyphometry scan "$fonts/DejaVuSans-2.35.ttf" "$fonts/DejaVuSans-2.36.ttf" -o changes.json
+```
+
+the json report includes matched glyphs, unpaired glyphs and changes to
+unicode mappings. to inspect the spacing above `Ö` in the same two fonts,
+generate and verify the left dot measurement.
 
 ```sh
 install/bin/glyphometry-natural-vertical fixtures vertical-run
 install/bin/glyphometry-verify vertical-run/2.36-left_dot-inputs.json vertical-run/2.36-left_dot-depth-24.json
 ```
 
-What moved between two revisions?
+in this glyph the bounding boxes give a gap of 147 font units. at the same
+horizontal position, the curved body and the left dot are about 151.99 units
+apart. the certified interval is narrower than 0.008 units.
 
-The initial form of U+06BD in DejaVu Sans has three similar dots. Given the
-two files and their glyph IDs, glyphometry finds six whole-glyph assignments
-that preserve the directed contours under translation. At equal axis weights,
-two assignments tie for least movement. Increasing the horizontal weight
-above four leaves one optimal assignment in which each dot moves straight
-down. The certificate retains ties at the exact transition.
-
-```sh
-install/bin/glyphometry-motion fixtures/historical/DejaVuSans-2.35.ttf fixtures/historical/DejaVuSans-2.36.ttf 6199 6211 motion-run --weights
-install/bin/glyphometry-verify motion-run/inputs.json motion-run/proof.json
-install/bin/glyphometry-verify motion-run/inputs.json motion-run/weights.json
-```
-
-See the [one-page drawing](evidence/motion-release/three-dot-motion.pdf) for
-the original outlines and three of the assignments. The ordinary solver
-supports up to 128 contours per side. The optional weight analysis supports
-up to six, with further coordinate and segment limits. The output identifies
-geometrically possible movements. Recovering a designer's editing history
-requires production records.
-
-Use the CMake package
+use the library
 
 ```cmake
-find_package(glyphometry 0.6.1 CONFIG REQUIRED COMPONENTS core verifier)
+find_package(glyphometry 0.6 CONFIG REQUIRED COMPONENTS core verifier)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry glyphometry::verifier)
 ```
 
-The motion_weights component provides the optional weight certificate producer.
-The build, tests, fixture generators and installed commands run without Python.
-
-Documentation
-
-- [Usage](docs/usage.md) covers whole-font scans, component roles, area, the Turkish profile and corpus replay.
-- [Validation](VALIDATION.md) records tested configurations, reference results and current limits.
-- [Contributing](CONTRIBUTING.md) describes the source layout, build presets and external consumer checks.
-- [License](LICENSE) covers the library. Font licenses are next to the inputs in fixtures. Other dependency notices are in notices.
+- [geometry and support limits](docs/geometry.md)
+- [examples and reproduction commands](docs/experiments.md)
+- [validation](VALIDATION.md)
+- [mit license](LICENSE)

@@ -1,7 +1,11 @@
-Atkinson Hyperlegible Regular 1.006, Braille Institute of America.
-Unmodified static font from the earlier licensed local corpus.
-SHA-256 7fb917c89019896d0b52ee84b7cbb3304c18cb90b19a62f5e32712bd23e97669
-The full face is reserved for the Turkish profile and a same-file inventory
-control. Its measurements do not set thresholds or tune any solver. The
-profile uses the preferred static cmap; missing Turkish letters remain missing.
-Distribution: https://github.com/google/fonts/blob/06bfe0d62a98375cb09c942fa18e68bd32cff057/ofl/atkinsonhyperlegible/AtkinsonHyperlegible-Regular.ttf
+family and style: Atkinson Hyperlegible Regular
+version: 1.006
+credit: Braille Institute of America
+source sha-256: 7fb917c89019896d0b52ee84b7cbb3304c18cb90b19a62f5e32712bd23e97669
+
+the earlier licensed local corpus supplied this unmodified static font. the
+turkish profile and the same-file inventory control use the full face. its
+measurements are excluded from solver tuning and threshold selection. the
+profile follows the preferred static cmap and records any missing letters.
+
+https://github.com/google/fonts/blob/06bfe0d62a98375cb09c942fa18e68bd32cff057/ofl/atkinsonhyperlegible/AtkinsonHyperlegible-Regular.ttf

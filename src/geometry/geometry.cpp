@@ -448,7 +448,7 @@ Result classify(const Outline& a, const Outline& b, const std::vector<Point>& wi
         return decision(Decision::proved_equal, "directed_primitive_chain", ProofKind::primitive_chain);
 
     // Conservative size bound for slab vertices, depth-24 dyadic hulls and translated queries.
-    // See docs/representation.md for the derivation. Input validation already bounded each operand.
+    // See docs/geometry.md#representation-equivalence for the derivation. Input validation already bounded each operand.
     for (std::size_t i = 0; i < std::min(witnesses.size(), witness_limit); ++i) {
         const auto& p = witnesses[i];
         auto bits = std::max(detail::bit_size(p.x), detail::bit_size(p.y));

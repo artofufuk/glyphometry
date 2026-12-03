@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <iomanip>
+#include <map>
 #include <regex>
 #include <set>
 #include <sstream>
@@ -126,10 +127,9 @@ json::array remaining(const Font &font, const std::set<GlyphId> &used) {
 }
 }
 
-Scan scan(const fs::path &left, const fs::path &right, bool with_previews) {
+json::object scan(const fs::path &left, const fs::path &right) {
     Font a(left), b(right);
     Inventory inv = match_inventory(a, b);
-    Scan output;
     json::array rows;
     rows.reserve(inv.pairs.size());
     std::map<std::string, std::size_t> counts{{"equal", 0}, {"different", 0}, {"inconclusive", 0}};
@@ -142,12 +142,6 @@ Scan scan(const fs::path &left, const fs::path &right, bool with_previews) {
                 throw Unsupported(b.limitation());
             Outline before = a.outline(match.left), after = b.outline(match.right);
             result = compare(before, after);
-            if (with_previews && output.previews.size() < 24 && result.decision != "equal" &&
-                before.units_per_em == after.units_per_em) {
-                auto preview = svg_preview(before, after, result);
-                if (!preview.empty())
-                    output.previews.emplace(rows.size(), std::move(preview));
-            }
         } catch (const Unsupported &e) {
             result = {"inconclusive", "unsupported", e.what(), {}, {}, {}};
         }
@@ -169,18 +163,17 @@ Scan scan(const fs::path &left, const fs::path &right, bool with_previews) {
                          {"unpaired_right", r.size()},
                          {"added_mappings", inv.added},
                          {"removed_mappings", inv.changes.size() - inv.added}};
-    output.report = {{"schema", "glyphometry.scan/1"},
-                     {"scope", "regularized_nonzero_fill_and_preferred_unicode_mapping"},
-                     {"left", describe(a, left)},
-                     {"right", describe(b, right)},
-                     {"status", changed    ? "changed"
-                                : complete ? "equal"
-                                           : "incomplete"},
-                     {"complete", complete},
-                     {"summary", std::move(summary)},
-                     {"pairs", std::move(rows)},
-                     {"mapping_changes", std::move(inv.changes)},
-                     {"unpaired", json::object{{"left", std::move(l)}, {"right", std::move(r)}}}};
-    return output;
+    return {{"schema", "glyphometry.scan/1"},
+           {"scope", "regularized_nonzero_fill_and_preferred_unicode_mapping"},
+           {"left", describe(a, left)},
+           {"right", describe(b, right)},
+           {"status", changed    ? "changed"
+                      : complete ? "equal"
+                                 : "incomplete"},
+           {"complete", complete},
+           {"summary", std::move(summary)},
+           {"pairs", std::move(rows)},
+           {"mapping_changes", std::move(inv.changes)},
+           {"unpaired", json::object{{"left", std::move(l)}, {"right", std::move(r)}}}};
 }
 }

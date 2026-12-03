@@ -1,1 +1,10 @@
-These two paths come from Shantell Sans, glyph hyphen_line.3 at GID 917, after a Skia union and after TrueType grid rounding. Both have one closed contour of 39 segments. Fraction strings retain the original precision at the exported drawing stage. The comparison is in the glyph's local design frame. See ShantellSans-OFL.txt for the font notice.
+family: Shantell Sans
+glyph: hyphen_line.3
+gid: 917
+
+one path records the skia union. the other records the same outline after
+truetype grid rounding. each has one closed contour of 39 segments. fraction
+strings preserve the coordinates from each export. the comparison uses the
+glyph's local design frame.
+
+font notice: ShantellSans-OFL.txt

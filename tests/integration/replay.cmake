@@ -2,12 +2,8 @@ cmake_minimum_required(VERSION 3.20)
 file(MAKE_DIRECTORY "${OUTPUT_DIR}")
 
 function(compare_fonts label left right)
-  set(options "")
-  if(label STREQUAL "holdout")
-    list(APPEND options --html "${OUTPUT_DIR}/fira.html")
-  endif()
   execute_process(COMMAND "${CLI}" scan "${FIXTURES}/${left}" "${FIXTURES}/${right}"
-      --ci -o "${OUTPUT_DIR}/${label}.json" ${options}
+      --ci -o "${OUTPUT_DIR}/${label}.json"
     RESULT_VARIABLE code)
   if(NOT "${code}" STREQUAL "1")
     message(FATAL_ERROR "${label}: expected a confirmed change, exit code was ${code}")

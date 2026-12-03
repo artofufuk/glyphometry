@@ -1,5 +1,10 @@
-Fira Sans Regular 4.203
-Source file SHA-256: c29556a2719bf613ef3d5e070e40d903a8965d9c081beca1375dc1e6e0f93c23
-Source: https://github.com/google/fonts/blob/06bfe0d62a98375cb09c942fa18e68bd32cff057/ofl/firasans/FiraSans-Regular.ttf
+family and style: Fira Sans Regular
+version: 4.203
+source sha-256: c29556a2719bf613ef3d5e070e40d903a8965d9c081beca1375dc1e6e0f93c23
 
-The fixture is a six-character subset of the source font plus glyph zero. The candidate moves S by (-1, 0), o by (0, 1) and g by (1, -2). The advances stay fixed. A, H, space and glyph zero retain the same outlines. These controlled edits are local to the fixture. They are not changes made by the original type designers.
+the fixture contains six characters from the source font plus glyph zero.
+the candidate moves S by (-1, 0), o by (0, 1) and g by (1, -2). all advances
+stay fixed. A, H, space and glyph zero retain their outlines. these changes
+were made for this fixture.
+
+https://github.com/google/fonts/blob/06bfe0d62a98375cb09c942fa18e68bd32cff057/ofl/firasans/FiraSans-Regular.ttf

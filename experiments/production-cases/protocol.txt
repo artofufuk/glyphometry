@@ -1,0 +1,31 @@
+production comparison protocol
+
+1. selection recorded before opening the held-out cases
+
+case                comparison                        expected before the run
+djv-dots            dejavu three-dot revision         test constituent translations
+djv-qof             dejavu contour direction          test fill equality
+djv-lira            dejavu lira position              different fill
+bangers-kra         bangers version pair              find an independent difference
+raleway-instance    static instance and overlap       equal fill
+raleway-compiler    two compilers, same outlines      equal fill
+shantell-grid       path union and grid rounding      different fill
+source-decompose    component export, then flatten    equal fill, different graph
+controlled-split    exact split and contour reorder   equal fill
+identical           same file and glyph               equal fill
+holdout-h           source code pro, capital h        test fill equality
+holdout-o           source code pro, lowercase o      test for rounding differences
+
+the two source code pro cases were withheld together. the archived selection
+records every glyph and the original expectations. its member path in
+evidence/natural-release/source-records.zip is
+experiments/production-cases/preregistration.txt. its sha-256 is recorded
+in fixtures/production/cases.json.
+
+2. measurement plan recorded before the first comparator run
+
+the primary endpoint for all twelve preregistered rows is raw filled-region equality. no interval applies to that boolean proposition. for the two curve-conversion comparisons (shantell rounding and source code pro o), also compute a separate symmetric-difference area interval in squared font units, at max_depth 5, curve_depth 2, max_cells 1365 and max_work 1000000. this measurement is diagnostic and cannot promote exact equality from an interval that includes zero or from a user tolerance. scheduled before the first comparator run. record elapsed time, actual cells/work, verifier result and both endpoints, including broad or unavailable intervals.
+
+3. outline-only supplement recorded after opening the held-out cases
+
+the first direct run of 0.5.0 on both withheld source code pro pairs returned the documented whole-face color/svg exclusion. keep both original rows and their outcomes. as a secondary post-opening diagnostic, read the same H and o from the same unmodified font binaries with freetype, explicitly selecting unhinted static outlines and disabling svg/bitmap loading. freeze those four coordinate snapshots, then run the unchanged old and new producers and independent verifier on them. the direct whole-face adapter coverage denominator stays twelve. these two diagnostic rows form a separate denominator. no parameter changes or replacement holdouts.

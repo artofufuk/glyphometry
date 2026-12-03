@@ -4,10 +4,10 @@
 #include <charconv>
 #include <fstream>
 #include <iostream>
-#include <memory>
+#include <optional>
 #include <random>
-#include <set>
 #include <stdexcept>
+#include <vector>
 
 namespace {
 using namespace glyphometry;
@@ -16,7 +16,7 @@ using namespace glyphometry::cli;
 constexpr std::string_view help = "glyphometry " GLYPHOMETRY_VERSION_STRING R"(
 
 Usage:
-  glyphometry scan OLD NEW [-o REPORT.json] [--html REPORT.html] [--ci]
+  glyphometry scan OLD NEW [-o REPORT.json] [--ci]
   glyphometry --glyph NAME OLD NEW [--witness X Y]
   glyphometry --paths OLD.json NEW.json [--witness X Y]
   glyphometry --version
@@ -26,11 +26,10 @@ Coordinates may be integers, decimals or fractions. JSON defaults to stdout.
 )";
 
 constexpr std::string_view scan_help =
-    R"(glyphometry scan OLD NEW [-o REPORT.json] [--html REPORT.html] [--ci]
+    R"(glyphometry scan OLD NEW [-o REPORT.json] [--ci]
 
 Scan all glyphs and preferred Unicode mappings in two font builds.
 -o, --output PATH     Write JSON to a file instead of stdout.
---html PATH           Write an offline review with up to 24 outline previews.
 --ci                  Exit 0 for a complete equal comparison, 1 for confirmed
                       changes, 2 for an input/output error, and 3 when only
                       inconclusive or unpaired entries remain.
@@ -69,7 +68,7 @@ Outline read_glyph(const fs::path &path, const std::string &name) {
 struct Options {
     bool batch = false, ci = false, paths = false;
     std::optional<std::string> glyph;
-    std::optional<fs::path> json_file, html_file;
+    std::optional<fs::path> json_file;
     std::vector<fs::path> inputs;
     std::vector<std::pair<std::string, std::string>> witnesses;
 };
@@ -91,8 +90,6 @@ Options parse_options(const std::vector<std::string> &args) {
             parsed.inputs.emplace_back(token);
         } else if (parsed.batch && (token == "-o" || token == "--output")) {
             parsed.json_file = next();
-        } else if (parsed.batch && token == "--html") {
-            parsed.html_file = next();
         } else if (parsed.batch && token == "--ci") {
             parsed.ci = true;
         } else if (!parsed.batch && token == "--glyph") {
@@ -121,32 +118,22 @@ bool same_file(const fs::path &a, const fs::path &b) {
     return fs::exists(a) && fs::exists(b) && fs::equivalent(a, b);
 }
 
-void check_destinations(const Options &opts) {
-    std::vector<fs::path> seen;
-    for (const auto &input : opts.inputs)
-        seen.push_back(fs::weakly_canonical(input));
-    for (const auto &dest : {opts.json_file, opts.html_file}) {
-        if (!dest)
-            continue;
-        auto path = fs::weakly_canonical(fs::absolute(*dest));
-        if (!fs::is_directory(path.parent_path()) || (fs::exists(path) && !fs::is_regular_file(path))) {
-            throw std::invalid_argument("Invalid report destination: " + path.string());
-        }
-        for (const auto &other : seen) {
-            if (same_file(path, other))
-                throw std::invalid_argument("Reports must differ from each other and both inputs");
-        }
-        seen.push_back(std::move(path));
+fs::path report_destination(const Options &opts) {
+    auto path = fs::weakly_canonical(fs::absolute(*opts.json_file));
+    if (!fs::is_directory(path.parent_path()) || (fs::exists(path) && !fs::is_regular_file(path)))
+        throw std::invalid_argument("Invalid report destination: " + path.string());
+    for (const auto &input : opts.inputs) {
+        if (same_file(path, fs::weakly_canonical(input)))
+            throw std::invalid_argument("Report destination must differ from both inputs");
     }
+    return path;
 }
 
 class StagedFile {
     fs::path dest_, stage_;
-    bool existed_ = false, committed_ = false, preserve_backup_ = false;
 
   public:
-    explicit StagedFile(const fs::path &destination)
-        : dest_(fs::weakly_canonical(fs::absolute(destination))) {
+    explicit StagedFile(const fs::path &destination) : dest_(destination) {
         std::random_device random;
         for (int tries = 0; tries < 32; ++tries) {
             stage_ = dest_.parent_path() /
@@ -159,66 +146,30 @@ class StagedFile {
     StagedFile(const StagedFile &) = delete;
     StagedFile &operator=(const StagedFile &) = delete;
     ~StagedFile() {
-        if (!preserve_backup_) {
-            std::error_code ec;
-            fs::remove_all(stage_, ec);
-        }
+        std::error_code ec;
+        fs::remove_all(stage_, ec);
     }
-    void prepare(const std::string &data) {
+    void write(const std::string &data) {
         std::ofstream file;
         file.exceptions(std::ios::badbit | std::ios::failbit);
         file.open(stage_ / "new", std::ios::binary);
         file.write(data.data(), static_cast<std::streamsize>(data.size()));
         file.close();
-        existed_ = fs::exists(dest_);
-        if (existed_)
-            fs::copy_file(dest_, stage_ / "previous");
-    }
-    void commit() {
         fs::rename(stage_ / "new", dest_);
-        committed_ = true;
-    }
-    void rollback() noexcept {
-        if (!committed_)
-            return;
-        std::error_code ec;
-        if (existed_)
-            fs::rename(stage_ / "previous", dest_, ec);
-        else
-            fs::remove(dest_, ec);
-        // If restoration failed, leave the original copy available for recovery.
-        if (ec) {
-            preserve_backup_ = true;
-            std::cerr << "Could not restore " << dest_ << ". Staging directory: " << stage_ << '\n';
-        }
     }
 };
 
 int batch(const Options &opts) {
-    check_destinations(opts);
-    auto result = scan(opts.inputs[0], opts.inputs[1], opts.html_file.has_value());
-    std::string machine = json::serialize(result.report) + "\n";
-    std::vector<std::unique_ptr<StagedFile>> outputs;
-    auto stage = [&](const fs::path &p, const std::string &content) {
-        auto out = std::make_unique<StagedFile>(p);
-        out->prepare(content);
-        outputs.push_back(std::move(out));
-    };
+    std::optional<fs::path> destination;
     if (opts.json_file)
-        stage(*opts.json_file, machine);
-    if (opts.html_file)
-        stage(*opts.html_file, html_report(result));
-    try {
-        for (const auto &output : outputs)
-            output->commit();
-    } catch (...) {
-        for (const auto &output : outputs)
-            output->rollback();
-        throw;
-    }
-    if (opts.json_file) {
-        auto &s = result.report.at("summary").as_object();
-        std::cerr << result.report.at("status").as_string().c_str() << ": " << s.at("equal") << " equal, "
+        destination = report_destination(opts);
+    auto result = scan(opts.inputs[0], opts.inputs[1]);
+    std::string machine = json::serialize(result) + "\n";
+    if (destination) {
+        StagedFile output(*destination);
+        output.write(machine);
+        const auto &s = result.at("summary").as_object();
+        std::cerr << result.at("status").as_string().c_str() << ": " << s.at("equal") << " equal, "
                   << s.at("different") << " different, " << s.at("inconclusive") << " inconclusive; "
                   << s.at("unpaired_left") << " / " << s.at("unpaired_right") << " unpaired; +"
                   << s.at("added_mappings") << " / -" << s.at("removed_mappings") << " mappings.\n";
@@ -229,7 +180,7 @@ int batch(const Options &opts) {
     }
     if (!opts.ci)
         return 0;
-    const auto &status = result.report.at("status");
+    const auto &status = result.at("status");
     return status == "changed" ? 1 : status == "incomplete" ? 3 : 0;
 }
 

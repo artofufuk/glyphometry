@@ -1,96 +1,61 @@
-Glyphometry 0.6.1 validation
+glyphometry 0.6.2 validation
 
-This maintenance release reorganizes the C++ sources and fixes three
-downstream integration defects. The public geometry headers, input fonts
-and historical proof records were compared with the 0.6.0 source archive.
-Its SHA-256 is
-20340732eb84dacc82505fc0933177fdf551034c4b6c11c777a1d59a9fbb6987.
-The original research report is in [validation-0.6.0.md](docs/validation-0.6.0.md).
+the release was built on macos arm64 with appleclang 17. the freetype
+configuration passed all 27 ctest cases. the scanner produced byte-identical
+json to v0.6.1 for the fira fixture, dejavu sans 2.35/2.36, bangers
+2.000/2.100 and the incomplete raleway self-comparison. the comparison
+covered the entire report, including unpaired glyphs and unicode mappings.
 
-Downstream integration
+the standalone c++ verifier replayed 646 archived certificates against their
+outline inputs. all 616 winding witnesses, 20 curved-clearance intervals,
+five contour-motion certificates and five weight certificates matched the
+recorded verdicts, in order. the sha-256 of the resulting tsv is
+`7e3fb156f6318433bd3a7aabcd428a7aba2fc43c53ca767165ffc89744189af7`.
 
-| Consumer | Observed in 0.6.0 | Observed in 0.6.1 |
-| --- | --- | --- |
-| A parent with CTest enabled and its own component_test target uses add_subdirectory | Configuration failed on the duplicate target | The parent built, ran and registered no child tests by default |
-| An installed CMake consumer requests the verifier component | Package discovery failed despite the installed verifier archive | The consumer found the component, linked the verifier and ran |
-| A consumer force-loads both static libraries | Apple ld rejected duplicate SHA-256 and canonical outline hash symbols | The executable linked with one copy of the neutral support code and ran |
+for `Ö`, the two dejavu releases use the same contour roles and yield the same
+intervals. at depth 16 the left and right interval widths are each below
+0.008 font units. the quantity is the minimum signed vertical gap on the
+shared horizontal domain of each dot and the curved body.
 
-A full installation accepted required core, verifier and motion_weights
-components. The core-only installation accepted the core component and
-returned a diagnostic for each unavailable required component. Unknown
-required components also failed by name. A verifier-only client linked
-the verifier, support and JSON archives independently of the geometry
-producer. A relocated install was used to build and execute an external
-C++ application. See tests/packaging/check.cmake for the executable checks.
+for bangers, the comparison covers 583 paired glyphs. the spatial search
+identified a difference in 576 and equality was established for seven.
+among the 423 pairs the frozen search left inconclusive, the expanded
+legacy grid found 113 differences. the spatial search found a winding
+witness for all 423. three left and ten right glyphs had no partner.
+these counts describe one pair of font releases. in the original timed
+run, comparison took 224.3 ms with the legacy search and 408.4 ms with the
+spatial search. certificate generation and replay took 107.5 and 460.6 ms.
 
-```sh
-cmake -DSOURCE="$PWD" -DWORK="$PWD/out/package-check" -P tests/packaging/check.cmake
+a separate build with a restricted program path passed all 26 tests and
+ran a relocated c++ consumer without a python interpreter. the motion
+study reproduced all 6,824 paired rows, including 612 outside the translation
+model. the verifier accepted the other 6,212 certificates.
+
+downstream integration
+
+```text
+consumer               0.6.0                  0.6.2
+embedded project       target name conflict   parent test passed
+installed verifier     package lookup failed  linked and ran
+both static archives   duplicate symbols      linked and ran
 ```
 
-Source and release checks
+the embedded project registers one test of its own. the installed client
+requests the verifier by its component name. the archive check forces both
+static libraries into the same executable.
 
-Public headers are in include/glyphometry. Library sources are organized by
-domain in src, executable entry points are in apps, and replay implementation
-is in verifier. Unit, integration, verifier and package tests have their own
-directories. The weighted assignment solver now names its two cost axes and
-expresses the crossing and zero-weight cases directly.
-
-Before preparing the public checkout, an independent comparison with 0.6.0 found identical bytes in 14 public
-headers, 73 fixture files, 316 historical evidence files, two profiles,
-two third-party notices and the project license. The fresh verification
-records are in evidence/package-0.6.1. The five real motion cases reproduced
-all 20 input, result and certificate files exactly.
-
-The standalone 0.6.1 verifier replayed 616 archived winding witnesses,
-20 curved vertical-clearance records, five ordinary motion certificates and
-five weight certificates. All 646 verdicts matched the previous release.
-The TSV digest is
-7e3fb156f6318433bd3a7aabcd428a7aba2fc43c53ca767165ffc89744189af7.
-Run this check from the source root after installing the commands.
+reproduce from the source root
 
 ```sh
-cmake -DVERIFY="$PWD/install/bin/glyphometry-verify" -DWORK="$PWD/out/archived-replay" -P tests/packaging/replay-certificates.cmake
+cmake --preset release
+cmake --build --preset release --parallel 4
+ctest --preset release
+cmake -DVERIFY="$PWD/out/build/release/glyphometry-verify" \
+  -DWORK="$PWD/out/proof-replay" -P tests/packaging/replay-certificates.cmake
 ```
 
-The native package check completed 19 steps, covering embedded projects,
-relocated installations, optional and required components and forced archive
-linking. Its output is in evidence/package-0.6.1/validated-packaging.log.
-
-The full motion study regenerated every paired GID from DejaVu and Bangers
-and compared all rows, selected packets and the independent enumerator
-against the 0.6.0 records. Of 6824 pairs, 6212 had certificates and 612
-were incompatible with the translation model. The new run reproduced
-the reference bytes. Whole-fill scanning separately retained 576 Bangers
-differences, seven equal pairs and zero inconclusive pairs.
-
-```sh
-cmake -DWORK="$PWD/out/motion-study-run" -P experiments/motion-study/reproduce.cmake
-```
-
-Platform
-
-The local test platform was macOS on Apple Silicon. The release preset
-used AppleClang, Boost and the optional FreeType reader comparison. The
-Release suite passed 27 of 27 tests. The whole-fill benchmark, production
-case driver and independent reader comparison ran. Clang 22.1.8 ran 26 of 26 tests with AddressSanitizer and
-UndefinedBehaviorSanitizer, with leak detection disabled. A separate clean
-build on a restricted program path without Python passed 26 of 26 tests,
-installed the libraries and ran the external C++ client after relocation. The workflow under .github
-defines macOS and Ubuntu jobs for future hosted runs.
-
-Absolute project and build paths are remapped during compilation. The
-nine installed macOS executables and five static archives were scanned
-for the local build location. The C++ sources, build scripts and plain English README were scanned for
-generator signatures and tool branding. Clang-Tidy also checked the weighted
-solver for core analyzer findings, use after move and range-loop copies. This
-was a focused check of one translation unit.
-
-Public checkout
-
-The publication copy shortens machine-specific paths in 47 transcripts and
-in eight logs inside the historical baseline archive. Counts and verdicts
-remain unchanged. Its internal checksum manifest was updated, and both
-archive digests are recorded in experiments/frozen-0.5/README.md. Original
-font bytes, outline selections and certificate payloads are preserved.
-The MIT notice includes both the repository owner and the prior contributor
-notice. Source and binary distributions each carry a SHA256SUMS manifest.
+the [release test log](https://github.com/artofufuk/glyphometry/blob/v0.6.2/evidence/releases/0.6.2.log)
+records the local run. the [experiment guide](https://github.com/artofufuk/glyphometry/blob/v0.6.2/docs/experiments.md)
+gives the corpus, budgets and additional replay commands.
+the [geometry reference](https://github.com/artofufuk/glyphometry/blob/v0.6.2/docs/geometry.md)
+defines the accepted outlines, certificate checks and stopping conditions.

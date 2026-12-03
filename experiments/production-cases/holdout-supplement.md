@@ -1,3 +1,0 @@
-# Supplemental outline-only replay
-
-The first direct run of 0.5.0 on both withheld Source Code Pro pairs returned the documented whole-face color/SVG exclusion. Keep both original rows and their outcomes. As a secondary post-opening diagnostic, read the same H and o from the same unmodified font binaries with FreeType, explicitly selecting unhinted static outlines and disabling SVG/bitmap loading. Freeze those four coordinate snapshots, then run the unchanged old and new producers and independent verifier on them. The direct whole-face adapter coverage denominator stays twelve. These two diagnostic rows form a separate denominator. No parameter changes or replacement holdouts.

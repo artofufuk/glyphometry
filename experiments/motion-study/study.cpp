@@ -202,7 +202,7 @@ int main(int argc, char **argv) {
         const bool replay = mode == "replay";
         require(replay || mode == "run", "Unknown experiment mode");
         fs::path source = argv[2], out = argv[3];
-        require(hash(bytes(source / "experiments/motion-study/selection.md")) == selection_hash, "Selection hash mismatch");
+        require(hash(bytes(source / "experiments/motion-study/selection.txt")) == selection_hash, "Selection hash mismatch");
         if (!replay) require(fs::create_directory(out), "Results directory already exists");
         j::object report{{"schema", "glyphometry.motion-study/1"}, {"selection_sha256", selection_hash}};
         for (const auto &cohort : {"historical", "bangers"}) report[cohort] = study(source, out, cohort, replay);

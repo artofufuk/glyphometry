@@ -35,9 +35,9 @@ file(ARCHIVE_EXTRACT INPUT "${root}/evidence/natural-corpus/difference-replay.zi
     DESTINATION "${data}/examples"
     PATTERNS "bangers/494-505.inputs.json" "bangers/494-505.proof.json")
 file(COPY "${root}/LICENSE" "${root}/VALIDATION.md" DESTINATION "${stage}/${name}")
-file(WRITE "${stage}/${name}/START.txt" "glyphometry ${GLYPHOMETRY_VERSION} for macOS arm64\n" [=[
+file(WRITE "${stage}/${name}/START.txt" "glyphometry ${GLYPHOMETRY_VERSION} for macos arm64\n" [=[
 
-Open a terminal in this directory and run:
+run from the package directory
 
 bin/glyphometry --version
 bin/glyphometry-motion share/glyphometry/fixtures/historical/DejaVuSans-2.35.ttf share/glyphometry/fixtures/historical/DejaVuSans-2.36.ttf 6199 6211 motion-run --weights
@@ -51,9 +51,9 @@ bin/glyphometry-verify share/glyphometry/examples/representation/inputs.json sha
 bin/glyphometry-explain share/glyphometry/fixtures/components/before.ttf share/glyphometry/fixtures/components/after.ttf share/glyphometry/fixtures/components/odiaeresis.json
 bin/glyphometry-profile share/glyphometry/fixtures/atkinson/AtkinsonHyperlegible-Regular.ttf share/glyphometry/profiles/tr-morphology-1.json share/glyphometry/profiles/atkinson-regular.json csv
 
-The command line programs are native executables. For C++ development use the
-headers and CMake package under this directory, plus Boost development headers.
-The separate source package contains all experiments, raw corpus reports and
+the command line programs are native executables. for c++ development use the
+headers and cmake package under this directory, plus boost development headers.
+the separate source package contains all experiments, raw corpus reports and
 reproduction commands.
 ]=])
 include("${CMAKE_CURRENT_LIST_DIR}/distribution.cmake")

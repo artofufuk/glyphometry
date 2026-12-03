@@ -75,7 +75,7 @@ void validate_pair(const Outline &a, const Outline &b, const Work &work,
     }
   }
   // Conservative expression-size gate for dyadic cubic restriction and the
-  // fixed-size determinant/projection formulas below (see docs/clearance.md).
+  // fixed-size determinant/projection formulas below (see docs/geometry.md#trace-distance).
   unsigned depth = std::min(lim.max_depth, hard_depth);
   if (256u * (input_width + depth + 8) > lim.max_intermediate_bits)
     throw Stop{GapStatus::bit_limit};
