@@ -71,4 +71,17 @@ struct MeasureResult {
 MeasureResult measure_regions(const Outline &left, const Outline &right, const MeasureLimits &limits = {},
                               std::stop_token cancel = {});
 
+// Integrals of w, w x, w y, w x^2, w x y and w y^2 over the plane, where w is
+// the winding number of the outline. Positive orientation is counterclockwise.
+// Where every winding lies in {0, s} for one sign s, the values are s times the
+// exact measures of the nonzero fill.
+struct WindingMoments {
+    Rational area{}, moment_x{}, moment_y{}, moment_xx{}, moment_xy{}, moment_yy{};
+    friend bool operator==(const WindingMoments &, const WindingMoments &) = default;
+};
+
+// Throws std::invalid_argument for a segment that is not a line, quadratic or
+// cubic, or for a contour that does not close.
+WindingMoments winding_moments(const Outline &outline);
+
 } // namespace glyphometry

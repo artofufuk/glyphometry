@@ -208,6 +208,32 @@ body is [2,4] by [-2,0], with area 4, centroid (3,-1) and first moments
 redraw. original mark provenance requires other evidence. a small area
 upper bound allows a small difference.
 
+### exact winding moments
+
+`winding_moments(O)` returns the integrals of `w`, `wx`, `wy`, `wx²`, `wxy`
+and `wy²` over the plane, where `w` is the winding number of `O`. green's
+theorem turns each one into a contour integral,
+
+    A   = 1/2 ∮ (x dy - y dx)     Ixx = 1/3 ∮ x³ dy
+    Mx  = 1/2 ∮ x² dy             Ixy = 1/2 ∮ x² y dy
+    My  = -1/2 ∮ y² dx            Iyy = -1/3 ∮ y³ dx
+
+on a bézier segment of degree `n ≤ 3` the coordinates are polynomials in `t`
+with power coefficients `c_k = C(n,k) Σ_i (-1)^(k-i) C(k,i) P_i`. each
+integrand is then a polynomial of degree at most `4n - 1`, integrated over
+[0,1] in rationals with no rounding or subdivision. counterclockwise
+contours count positively and overlaps count once per winding.
+
+the values equal the fill measures when every winding is 0 or one fixed
+sign `s`, as in an outline without overlapping contours. then the fill area
+is `sA`, and the interval from `measure_regions` must contain it. the
+central second moments `Ixx - Mx²/A`, `Iyy - My²/A` and `Ixy - Mx My/A`
+give the inertia tensor about the centroid, whose eigenvectors are the
+principal axes of the glyph. translation by `(a,b)` follows the parallel axis
+rule, for example `Ixy + b Mx + a My + ab A`, and the tests check it exactly.
+for dejavu sans 2.35 gid 152 the function reproduces the pinned fill
+area 10417531/12 with opposite sign, because the filled contours run clockwise.
+
 ## trace distance
 
 `raw_trace_distance_squared` encloses the minimum squared euclidean distance
