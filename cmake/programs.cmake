@@ -10,6 +10,9 @@ target_compile_definitions(glyphometry_cli PRIVATE GLYPHOMETRY_VERSION_STRING="$
 glyphometry_program(glyphometry_explain glyphometry-explain apps/explain/main.cpp)
 target_link_libraries(glyphometry_explain PRIVATE glyphometry_app_common)
 
+glyphometry_program(glyphometry_glyph_info glyphometry-glyph-info examples/glyph-info/main.cpp)
+target_link_libraries(glyphometry_glyph_info PRIVATE glyphometry)
+
 glyphometry_program(glyphometry_profile glyphometry-profile apps/profile/main.cpp)
 target_include_directories(glyphometry_profile PRIVATE src/support)
 target_link_libraries(glyphometry_profile PRIVATE glyphometry glyphometry_json)

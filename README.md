@@ -81,6 +81,11 @@ find_package(glyphometry 0.9 CONFIG REQUIRED COMPONENTS core verifier)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry glyphometry::verifier)
 ```
 
+the header `glyphometry/glyph_math.hpp` gives font tools exact curve
+splitting, degree elevation, affine transforms, contour direction correction,
+tight bounds and mass properties. see [outline math for font tools](docs/library.md).
+
+- [outline math for font tools](docs/library.md)
 - [geometry and support limits](docs/geometry.md)
 - [examples and reproduction commands](docs/experiments.md)
 - [validation](VALIDATION.md)

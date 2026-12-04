@@ -17,6 +17,7 @@ add_library(glyphometry STATIC
     src/geometry/measure.cpp
     src/geometry/winding_moments.cpp
     src/geometry/fill_moments.cpp
+    src/geometry/glyph_math.cpp
     src/geometry/representation.cpp
     src/geometry/spatial_witness.cpp
     src/components/components.cpp

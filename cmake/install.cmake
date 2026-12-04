@@ -3,7 +3,7 @@ include(CMakePackageConfigHelpers)
 install(TARGETS glyphometry glyphometry_support EXPORT glyphometryTargets
     ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 set(glyphometry_headers
-    components.hpp font.hpp gaps.hpp geometry.hpp measure.hpp motion.hpp profile.hpp representation.hpp)
+    components.hpp font.hpp gaps.hpp geometry.hpp glyph_math.hpp measure.hpp motion.hpp profile.hpp representation.hpp)
 if(TARGET glyphometry_verifier)
     install(TARGETS glyphometry_verifier glyphometry_motion_weights glyphometry_json
         EXPORT glyphometryTargets ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
