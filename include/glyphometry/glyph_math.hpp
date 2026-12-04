@@ -6,6 +6,7 @@
 #include <glyphometry/components.hpp>
 #include <glyphometry/measure.hpp>
 
+#include <array>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -71,26 +72,73 @@ double principal_angle(const MassProperties &properties);
 // Nonzero fill test. Returns nothing for a point on the outline.
 std::optional<bool> contains(const Outline &outline, const Point &point);
 
-// How the tangents meet at the end of segment i and the start of segment
-// i + 1, cyclically. A zero end derivative uses the nearest distinct control.
-enum class Join { smooth, corner, cusp };
+// Parameters of a segment, found exactly where they are rational and otherwise
+// enclosed in open intervals of width at most the tolerance. Each interval
+// holds exactly one root of the polynomial it was isolated for.
+struct Roots {
+    std::vector<Rational> exact;
+    std::vector<std::array<Rational, 2>> enclosed;
+};
+
+// Curvature at t is cross / speed2^(3/2), with cross = x' y'' - y' x'' and
+// speed2 = x'^2 + y'^2. Positive cross turns left. Both parts are exact.
+struct Curvature {
+    Rational cross{}, speed2{};
+    double value() const; // floating point; NaN where the speed is zero
+};
+Curvature curvature(const Segment &segment, const Rational &t);
+
+// How segment i meets segment i + 1, cyclically. curvature_continuous is a
+// smooth node where both sides have the same signed curvature (G2). smooth
+// has parallel tangents in the same direction (G1). A zero end derivative uses
+// the nearest distinct control, and such a node is at most smooth.
+enum class Join { curvature_continuous, smooth, corner, cusp };
 std::vector<Join> joins(const Contour &contour);
 
-// Parameters in (0,1) where x or y of the segment has a local extreme, sorted
-// and distinct. Extremes at irrational parameters are counted in irrational.
-struct Extrema {
-    std::vector<Rational> parameters;
-    std::size_t irrational = 0;
-};
-Extrema extrema(const Segment &segment);
+// Parameters in (0,1) where x or y has a local extreme, sorted.
+Roots extrema(const Segment &segment, const Rational &tolerance = Rational(1, 1 << 20));
 
-// Splits every segment at its rational interior extremes, so that each
-// remaining extreme lies on a node. unresolved counts irrational extremes.
+// Parameters in (0,1) where the curvature changes sign. Lines and
+// quadratics have none.
+Roots inflections(const Segment &segment, const Rational &tolerance = Rational(1, 1 << 20));
+
+// Splits every segment at its exact interior extremes, so that each such
+// extreme lies on a node. unresolved counts extremes at irrational parameters.
 struct ExtremaSplit {
     Contour contour;
     std::size_t added = 0, unresolved = 0;
 };
 ExtremaSplit with_extrema(const Contour &contour);
+
+// Where the outline meets the horizontal line at height y, sorted by x. The
+// parameter and x are exact when the root is rational, otherwise enclosed
+// within tolerance in t; x is enclosed by the control hull of that piece.
+// direction is +1 where the outline rises through the line, -1 where it
+// falls and 0 where it touches and turns back. A node on the line is reported
+// once, on the segment it starts, and parts lying on the line are skipped,
+// their ends counting as one crossing or touch. For a closed outline the
+// directions sum to zero, and the nonzero fill along the line is where the
+// running sum of directions from the left is nonzero.
+struct Crossing {
+    std::size_t contour = 0, segment = 0;
+    Rational t_lower{}, t_upper{}, x_lower{}, x_upper{};
+    int direction = 0;
+};
+std::vector<Crossing> crossings(const Outline &outline, const Rational &y,
+                                const Rational &tolerance = Rational(1, 1 << 20));
+
+// A point of the outline whose distance to the query is within tolerance of
+// the smallest distance. distance2 encloses the squared smallest distance and
+// point is attained at parameter t of the given segment. Lines are projected
+// exactly. A work budget can leave a wider interval, which stays valid.
+struct Nearest {
+    std::size_t contour = 0, segment = 0;
+    Rational t{};
+    Point point;
+    Rational distance2_lower{}, distance2_upper{};
+};
+std::optional<Nearest> nearest(const Outline &outline, const Point &query,
+                               const Rational &tolerance = Rational(1, 1024));
 
 // Arc length enclosed between the chord and the control polygon length of
 // adaptive subdivisions, with square roots bounded by rationals. The width is

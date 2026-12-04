@@ -1,10 +1,11 @@
-# outline math for font tools
+outline math for font tools
 
-`#include <glyphometry/glyph_math.hpp>` collects exact operations that a font
-editor, a linter or a build step can call on an `Outline`. coordinates are
-`cpp_rational` values in design units, x right and y up. a segment holds 2, 3
-or 4 controls for a line, a quadratic or a cubic. no function rounds unless
-its comment says so.
+the header `glyphometry/glyph_math.hpp` collects the geometry a font editor, a
+linter or a build step needs on an `Outline`. coordinates are `cpp_rational`
+values in design units, x right and y up. a segment holds 2, 3 or 4 controls
+for a line, a quadratic or a cubic. every result is exact unless its
+description says that it is enclosed, and an enclosure always contains the
+true value. nothing is rounded silently.
 
 ```cpp
 #include <glyphometry/font.hpp>
@@ -15,132 +16,211 @@ using namespace glyphometry;
 Font font{std::filesystem::path("MyFont.ttf")};
 Outline o = font.outline(152);
 
-auto box = bounds(o);                                 // tight box, exact for quadratics
-auto fixed = with_direction(o, Direction::postscript);  // ready for a cff build
-auto m = mass_properties(o);                          // area, centroid, inertia
-auto tt = to_quadratics(o, Rational(1, 2));           // cubics within half a unit
-auto qa = with_extrema(o.contours[0]);                // nodes at extremes
+auto box = bounds(o);
+auto fixed = with_direction(o, Direction::postscript);
+auto m = mass_properties(o);
+auto tt = to_quadratics(o, Rational(1, 2));
+auto at_x_height = crossings(o, 1120);
 ```
 
-## curves
+curves
 
-| function | result |
-| --- | --- |
-| `evaluate(s, t)` | point at `t` in [0,1] by de casteljau |
-| `tangent(s, t)` | first derivative at `t` |
-| `split(s, t)` | two segments meeting at `evaluate(s, t)`, `t` in (0,1) |
-| `subsegment(s, lo, hi)` | the part between `lo` and `hi`, reparametrized to [0,1] |
-| `elevate(s)` | the same curve with one more control |
-| `reversed(s)`, `reversed(c)` | the same curve or contour traced backwards |
-| `transformed(o, a)` | every control mapped by an `Affine` |
+`evaluate(s, t)` returns the point at `t` in [0,1] by de casteljau and
+`tangent(s, t)` the first derivative there. `split(s, t)` cuts a segment at
+`t` in (0,1) into two segments that meet at `evaluate(s, t)`, and
+`subsegment(s, lo, hi)` returns the part between two parameters,
+reparametrized to [0,1]. cutting at a rational parameter gives rational
+controls, so the cuts an editor makes stay exact.
 
-splitting at a rational `t` gives rational controls, so cuts made by an editor
-stay exact. a quadratic `P0 P1 P2` elevates to the cubic
-`P0, (P0 + 2 P1)/3, (2 P1 + P2)/3, P2`, which is how a truetype outline is
-stored in cff without changing its shape. bézier curves commute with affine
-maps, so `transformed` is exact for slant, scale, rotation and mirroring.
-a mirror reverses every contour direction.
+`elevate(s)` returns the same curve with one more control. a quadratic
+`P0 P1 P2` becomes the cubic `P0, (P0 + 2 P1)/3, (2 P1 + P2)/3, P2`, which is
+how a truetype outline is stored in cff without changing its shape.
+`reversed` traces a segment or a contour backwards. `transformed(o, a)` maps
+every control by an `Affine`. bézier curves commute with affine maps, so this
+is exact for slant, scale, rotation and mirroring. a mirror reverses every
+contour direction.
 
-## contour direction
+roots
+
+most questions about a curve come down to the roots of a polynomial in `t`
+of degree at most three on [0,1]: where a coordinate has an extreme, where
+the curvature changes sign, where the curve meets a line. the library answers
+them in one way.
+
+the polynomial is first reduced to its square free part `p / gcd(p, p')`,
+computed exactly by euclid's algorithm over the rationals. this part has the
+same distinct roots, each simple, so a tangency or an inflection of a
+coordinate cannot stall the search. roots at 0 and 1 are tested directly and
+divided out. a linear part, or a quadratic part whose discriminant is the
+square of a rational, gives its roots in closed form.
+
+otherwise the coefficients are converted to the bernstein basis on the
+interval. by descartes' rule of signs in that basis, the number of roots in
+the open interval is at most the number of sign changes among the
+coefficients and has the same parity. no change means no root and one change
+means exactly one. any other count halves the interval, and a midpoint that
+is itself a root is recorded and divided out, so no interval ever ends on a
+root. each isolating interval is then bisected on the sign of the
+polynomial until it is narrower than the tolerance. a result `Roots` holds
+the roots found exactly and the open intervals that each enclose one root.
+
+for example the derivative of `y = (t - 1/2)³` has a double root at 1/2. the
+square free part is `t - 1/2`, the root is exact, and the sign of the
+derivative does not change there, so `extrema` reports no extreme while
+`inflections` reports one at 1/2.
+
+contour direction
 
 `orientation(c)` is the sign of the signed area, +1 for counterclockwise.
 truetype fills clockwise outer contours and postscript fills counterclockwise
 ones. `with_direction(o, d)` first proves with `fill_moments` that the contours
-are simple and disjoint. it then reverses contours so that even nesting depth
-is filled and odd depth is a hole. the result draws the even-odd fill of the
+are simple and disjoint, then reverses contours so that even nesting depth is
+filled and odd depth is a hole. the result draws the even-odd fill of the
 input under the nonzero rule. crossing, touching or self-intersecting contours
 return nothing instead of a guess. the reader fixture
 `experiments/reader/fixtures/cubic-cases.otf` gid 1 is an example: its cubic
 crosses the closing line, which the certificate reports.
 
-## bounds
+bounds
 
-`bounds(o, tolerance)` returns a box containing the outline. the endpoints of a
-segment are always attained. if all controls of an axis lie between them, the
-endpoints are the extremes. otherwise the extremes are at roots of the
-derivative:
+`bounds(o, tolerance)` returns a box containing the outline. the endpoints of
+a segment are always attained. if all controls of an axis lie between them,
+the endpoints are the extremes. otherwise the extremes are at roots of the
+derivative. a quadratic has one, `t = (p0 - p1) / (p0 - 2 p1 + p2)`, always
+rational. a cubic has a quadratic derivative `a t² + b t + c` whose roots are
+exact when `b² - 4ac` is a rational square. an irrational root is bracketed by
+bisection and the value is enclosed by the control hull of the subcurve over
+the bracket, which shrinks until it is narrower than the tolerance. `exact`
+is true when every side is attained. otherwise each side lies at most the
+tolerance beyond the true extreme, never inside it.
 
-- a quadratic has one root, `t = (p0 - p1) / (p0 - 2 p1 + p2)`, always rational.
-- a cubic has a quadratic derivative `a t² + b t + c`. when the discriminant
-  `b² - 4ac` is the square of a rational the roots are exact.
-- otherwise each irrational root is simple and lies on one side of the vertex
-  `-b / 2a`. bisection on the sign of the derivative brackets it, and the
-  control hull of the subcurve over the bracket encloses the value. the
-  bracket shrinks until the hull is narrower than `tolerance`.
+nodes, extremes and inflections
 
-`exact` is true when every side is attained. otherwise every side lies at
-most `tolerance` beyond the true extreme, never inside it.
+`joins(c)` classifies node `i`, between segment `i` and the next, from the
+incoming and outgoing tangents `u` and `v`. the node is a corner unless
+`u × v = 0`. with `u · v < 0` it is a cusp. otherwise it is smooth, and it is
+curvature continuous when both sides also have the same signed curvature. a
+zero end derivative, as when a handle is retracted onto its node, falls back
+to the nearest distinct control, and such a node is at most smooth. the tests
+are exact, so a node is never called smooth because two directions are merely
+close.
 
-## mass properties
+`curvature(s, t)` returns the parts of `κ = (x' y'' - y' x'') / (x'² + y'²)^(3/2)`
+as two exact rationals, the cross product and the squared speed. two signed
+curvatures `c₁ / s₁^(3/2)` and `c₂ / s₂^(3/2)` are equal exactly when the signs
+of `c₁` and `c₂` agree and `c₁² s₂³ = c₂² s₁³`, which is how curvature
+continuity is decided without a square root. `value()` converts to floating
+point for drawing a curvature comb. for `y = x²` written as the quadratic
+`(0,0) (1/2,0) (1,1)` the curvature at the origin is 2. two quadratics that
+meet at an implied truetype point can be curvature continuous, while a line
+running into a tangent arc is smooth but not.
+
+`extrema(s)` returns the parameters in (0,1) where x or y has a local
+extreme, the sign changes of the derivative. `inflections(s)` returns the sign
+changes of `x' y'' - y' x''`, a polynomial of degree at most two for a cubic
+and a constant for a quadratic, which therefore never inflects.
+`with_extrema(c)` splits each segment at its exact extremes, the usual font
+quality rule that every horizontal and vertical extreme carries a node.
+slanting a glyph moves its extremes off the nodes, and after `with_extrema`
+every segment of a quadratic outline is monotone in both axes again.
+
+horizontal crossings
+
+`crossings(o, y)` lists where the outline meets the horizontal line at height
+`y`, sorted by x. this is the measurement behind sidebearings at the x height,
+stem widths, overshoot checks and the distance between two glyphs at a given
+height. along each segment the roots of `y(t) - y` are found as above. a root
+is exact when rational, and otherwise its x is enclosed by the control hull
+of the subcurve over the root's interval.
+
+each crossing has a direction, +1 where the outline rises through the line,
+-1 where it falls and 0 where it touches and turns back. at an interior root
+the direction follows from the first derivative of `y(t) - y` that does not
+vanish there: an odd order crosses and an even order touches. at a node it
+follows from the side of the line on which the neighbouring segments leave
+and arrive. a part of the outline lying on the line, such as the flat top of
+a stem, is skipped, and its two ends count as one crossing or touch. the
+directions of a closed outline sum to zero, and the nonzero fill along the
+line is where their running sum from the left is nonzero. the lower edges of
+the dots of `Ö` in dejavu sans 2.35 lie on y = 1667, and the line there
+reports two touches.
+
+nearest point
+
+`nearest(o, q, tolerance)` returns a point on the outline whose distance to
+`q` is within the tolerance of the smallest distance, with the segment and
+parameter where it is attained, and an interval for the squared smallest
+distance. a line is settled at once by projecting `q` onto it, a rational
+parameter clamped to [0,1]. curves go through a branch and bound over
+subdivided pieces. the squared distance from `q` to the convex hull of a
+piece's controls is a lower bound for the piece, computed exactly as zero
+inside a triangle of controls and otherwise as the smallest distance to a
+chord between two controls. the hull of a short piece hugs the curve to
+second order, so the bound tightens quickly where a bounding box would not.
+every evaluated point is an upper bound for the whole outline. the piece with
+the smallest lower bound is split next, and pieces that cannot beat the best
+point are dropped. the search stops when the upper bound `U` and the
+smallest lower bound `L` satisfy `U - L ≤ tolerance²`, because
+`√U - √L ≤ √(U - L)`. a work budget can stop it earlier with a wider
+interval that is still valid. on the 761 glyphs of the atkinson hyperlegible
+and dejavu sans fixtures every query met the tolerance.
+this is the hit test of an editor with a guarantee.
+
+point inside
+
+`contains(o, p)` answers the nonzero fill test exactly and returns nothing
+for a point on the outline, where a hit test should prefer the outline
+itself.
+
+arc length
+
+the length of a bézier curve is not a rational number in general.
+`arc_length(s, tolerance)` returns rationals `lower ≤ L ≤ upper`. the chord
+never exceeds the arc and the control polygon never falls short of it,
+because the curve lies in the convex hull of every subdivision. the curve is
+halved until the gap is within a share of the tolerance that halves with each
+level, so the shares sum to the tolerance. square roots are enclosed by
+integer square roots scaled by 2⁶⁴. the perimeter of `Ö` in dejavu sans 2.35
+lies in an interval narrower than 1/1000 unit around 9803.948.
+
+truetype output
+
+`to_quadratics(c, tolerance)` replaces each cubic by quadratics. on a piece
+`P0..P3` the quadratic with control `Q = (3 P1 + 3 P2 - P0 - P3) / 4`, written
+as a cubic, differs from the piece by `D/2 · t(1-t)(1-2t)` with
+`D = P3 - 3 P2 + 3 P1 - P0`. the factor peaks at `√3/18`, so corresponding
+points are at most `√3/36 |D|` apart, which also bounds the hausdorff
+distance. equal parameter pieces of a cubic scale `D` by `1/n³`, so the
+function takes the smallest `n` with `|D|²/432 ≤ n⁶ tolerance²`, an exact
+rational test. the pieces meet at points of the cubic, but their tangents
+there generally differ from the cubic's, so a join between pieces is a corner
+within the tolerance rather than an exact smooth node.
+
+`truetype_points(c)` writes the on-curve and off-curve points of a quadratic
+contour, leaving an on-curve point implied when it is the midpoint of the two
+neighbouring controls. `from_truetype_points` reads such a list back with the
+rule of the font reader. the tests check that the round trip reproduces every
+contour of `Ö` in dejavu sans 2.35 exactly.
+
+mass properties
 
 `mass_properties(o)` returns the area, centroid and central second moments
 `xx = ∫(x - cx)²`, `xy = ∫(x - cx)(y - cy)` and `yy = ∫(y - cy)²` of the
-nonzero fill as exact rationals. it uses the certified face decomposition of
-[exact fill measures](geometry.md#exact-fill-measures), so overlapping
+nonzero fill as exact rationals. it uses the certified face decomposition
+described under exact fill measures in [geometry](geometry.md), so overlapping
 same-direction contours count once. `principal_angle` returns, in floating
 point, the direction `½ atan2(2xy, xx - yy)` of greatest spread. the centroid
 can serve as an optical center for spacing and the principal angle as an
 estimate of the stress or slant of a stroke. for a rectangle of width `w` and
 height `h` the moments are `w³h/12` and `wh³/12`.
 
-## nodes and extreme points
-
-`joins(c)` classifies node `i`, between segment `i` and the next, from the
-incoming and outgoing tangents `u` and `v`. the node is smooth when
-`u × v = 0` and `u · v > 0`, a cusp when `u × v = 0` and `u · v < 0`, and a
-corner otherwise. a zero end derivative, as when a handle is retracted onto
-its node, falls back to the nearest distinct control. the tests are exact, so
-a node is never reported smooth because two directions are merely close.
-
-`extrema(s)` returns the parameters in (0,1) where x or y has a local
-extreme: sign changes of the derivative. quadratic extremes are always
-rational. a cubic derivative `a t² + b t + c` has rational roots when its
-discriminant is a rational square, and a double root is an inflection of that
-coordinate, not an extreme. irrational extremes are only counted.
-`with_extrema(c)` splits each segment at its rational extremes, the usual
-font quality rule that every horizontal and vertical extreme carries a node.
-slanting a glyph moves its extremes off the nodes. after `with_extrema` every
-remaining segment of a quadratic outline is monotone in both axes.
-
-`contains(o, p)` answers the nonzero fill test exactly and returns nothing for
-a point on the outline, where a hit test should prefer the outline itself.
-
-## arc length
-
-the length of a bézier curve is not a rational number in general.
-`arc_length(s, tolerance)` returns rationals `lower ≤ L ≤ upper`. the chord
-never exceeds the arc and the control polygon never falls short of it,
-because the curve lies in the convex hull of every subdivision. the curve is
-halved until the gap is within a share of the tolerance that halves with
-each level, so the shares sum to the tolerance. square roots are enclosed by
-integer square roots scaled by 2⁶⁴. the perimeter of `Ö` in dejavu sans 2.35
-lies in an interval narrower than 1/1000 unit around 9803.948.
-
-## truetype output
-
-`to_quadratics(c, tolerance)` replaces each cubic by quadratics. on a piece
-`P0..P3` the quadratic with control `Q = (3 P1 + 3 P2 - P0 - P3) / 4`, written
-as a cubic, differs from the piece by `D/2 · t(1-t)(1-2t)` with
-`D = P3 - 3 P2 + 3 P1 - P0`. the factor peaks at `√3/18`, so corresponding
-points are at most `√3/36 |D|` apart. this bounds the hausdorff distance
-too. equal parameter pieces of a cubic scale `D` by `1/n³`, so the function
-takes the smallest `n` with `|D|²/432 ≤ n⁶ tolerance²`, an exact rational
-test. the pieces meet at points of the cubic, but their tangents there
-generally differ from the cubic's, so a join between pieces is a corner
-within the tolerance rather than an exact smooth node.
-
-`truetype_points(c)` writes the on-curve and off-curve points of a quadratic
-contour, leaving an on-curve point implied when it is the midpoint of the two
-neighbouring controls. `from_truetype_points` reads such a list back with the
-rule of the font reader. the tests check that the round trip reproduces
-every contour of `Ö` in dejavu sans 2.35 exactly.
-
-## example program
+example program
 
 `glyphometry-glyph-info font gid` prints, for one glyph, the contour
-directions, smooth nodes, cusps, extremes off nodes and the quadratic count
-for truetype output, then the bounds, perimeter, fill certificate, area,
-centroid and principal axis.
+directions, the curvature continuous, smooth and cusp nodes, the extremes off
+nodes, the inflections and the quadratic count for truetype output, then the
+bounds, the horizontal extent at half height, the perimeter, the fill
+certificate, the area, the centroid and the principal axis.
 
 ```sh
 install/bin/glyphometry-glyph-info fixtures/historical/DejaVuSans-2.35.ttf 152

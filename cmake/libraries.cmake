@@ -19,6 +19,7 @@ add_library(glyphometry STATIC
     src/geometry/fill_moments.cpp
     src/geometry/glyph_math.cpp
     src/geometry/glyph_tools.cpp
+    src/geometry/polynomial.cpp
     src/geometry/representation.cpp
     src/geometry/spatial_witness.cpp
     src/components/components.cpp

@@ -1,6 +1,7 @@
 #include "measure_fixtures.hpp"
 #include <glyphometry/font.hpp>
 #include <glyphometry/glyph_math.hpp>
+#include "polynomial.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -162,20 +163,127 @@ void lengths() {
 }
 
 void nodes() {
-    require(extrema(quad).parameters == std::vector<Rational>{Rational(1, 2)}, "quadratic extreme");
-    require(extrema(Segment{{0, 0}, {3, 4}}).parameters.empty(), "line has no extreme");
-    require(extrema(cubic).irrational > 0, "irrational cubic extreme");
+    require(extrema(quad).exact == std::vector<Rational>{Rational(1, 2)}, "quadratic extreme");
+    require(extrema(Segment{{0, 0}, {3, 4}}).exact.empty(), "line has no extreme");
+    require(!extrema(cubic).enclosed.empty(), "irrational cubic extreme");
     const auto j = joins(shape({rect(0, 0, 1, 1)}).contours[0]);
     require(std::all_of(j.begin(), j.end(), [](Join k) { return k == Join::corner; }), "rectangle corners");
     const Contour round = from_truetype_points({{{0, 0}, true}, {{1, 1}, false}, {{3, 1}, false}, {{4, 0}, true},
                                                 {{2, -2}, false}});
-    require(joins(round)[0] == Join::smooth && joins(round)[1] == Join::corner, "implied point is smooth");
+    require(joins(round)[0] == Join::curvature_continuous && joins(round)[1] == Join::corner,
+            "an implied point joins with equal curvature");
     const Contour spike{{{0, 0}, {2, 0}}, {{2, 0}, {1, 0}}, {{1, 0}, {1, 1}, {0, 0}}};
     require(joins(spike)[0] == Join::cusp, "cusp");
     const auto square = shape({rect(0, 0, 2, 2)});
     require(contains(square, {1, 1}) == true && contains(square, {3, 1}) == false &&
                 !contains(square, {2, 1}),
             "point inside");
+}
+
+// Chord from (0,0) to (2,0) and the arch x = 2 - 2t, y = 4t(1 - t) back.
+Outline arch_shape() { return shape({Contour{{{0, 0}, {2, 0}}, {{2, 0}, {1, 2}, {0, 0}}}}); }
+
+bool encloses(const std::array<Rational, 2> &i, double v) {
+    return i[0].convert_to<double>() < v && v < i[1].convert_to<double>();
+}
+
+void roots() {
+    // y' = 9 - 42t + 42t^2 has roots (42 -+ sqrt 252) / 84.
+    const Rational tol(1, 1 << 30);
+    const auto e = extrema(cubic, tol);
+    require(e.exact.empty() && e.enclosed.size() == 2, "two irrational extremes");
+    for (std::size_t k = 0; k < 2; ++k) {
+        const double t = (42 + (k ? 1 : -1) * std::sqrt(252.0)) / 84;
+        require(encloses(e.enclosed[k], t) && e.enclosed[k][1] - e.enclosed[k][0] <= tol, "extreme enclosed");
+    }
+    // y = (t - 1/2)^3 has a double root of y' at 1/2: no extreme there.
+    const Segment flat{{0, Rational(-1, 8)}, {Rational(1, 3), Rational(1, 8)}, {Rational(2, 3), Rational(-1, 8)},
+                       {1, Rational(1, 8)}};
+    const auto none = extrema(flat);
+    require(none.exact.empty() && none.enclosed.empty(), "double root is not an extreme");
+    require(inflections(flat).exact == std::vector<Rational>{Rational(1, 2)}, "inflection of a flat cubic");
+    const Segment s_curve{{0, 0}, {1, 1}, {2, -1}, {3, 0}};
+    require(inflections(s_curve).exact == std::vector<Rational>{Rational(1, 2)}, "symmetric inflection");
+    require(inflections(quad).exact.empty() && inflections(quad).enclosed.empty(), "quadratics do not inflect");
+    const auto i = inflections(cubic);
+    require(i.exact.size() + i.enclosed.size() == 1, "one inflection");
+}
+
+void polynomial_roots() {
+    using detail::Polynomial;
+    const auto roots = [](std::initializer_list<Rational> zeros, int power = 1) {
+        Polynomial p{1};
+        for (const auto &z : zeros)
+            for (int k = 0; k < power; ++k) {
+                Polynomial next(p.size() + 1, 0);
+                for (std::size_t i = 0; i < p.size(); ++i) {
+                    next[i] -= p[i] * z;
+                    next[i + 1] += p[i];
+                }
+                p = next;
+            }
+        return detail::roots01(p, Rational(1, 1 << 20));
+    };
+    // Triple root: the square free part is linear.
+    auto r = roots({Rational(1, 3)}, 3);
+    require(r.exact == std::vector<Rational>{Rational(1, 3)} && r.enclosed.empty(), "triple root");
+    // Roots at both ends and a dyadic interior root.
+    r = roots({0, Rational(1, 2), 1});
+    require(r.exact == std::vector<Rational>{0, Rational(1, 2), 1}, "end roots");
+    // 1/2 and 3/4 are met by bisection; 1/3 is never a dyadic midpoint.
+    r = roots({Rational(1, 3), Rational(1, 2), Rational(3, 4)});
+    require(r.exact == std::vector<Rational>{Rational(1, 2), Rational(3, 4)} && r.enclosed.size() == 1 &&
+                r.enclosed[0][0] < Rational(1, 3) && Rational(1, 3) < r.enclosed[0][1],
+            "isolated rational root");
+    // Close double and simple roots outside and inside the interval.
+    r = roots({Rational(-1, 2), Rational(1, 1000), Rational(2, 1000), 2}, 2);
+    require(r.exact.size() + r.enclosed.size() == 2, "close double roots separated");
+    require(detail::roots01(Polynomial{1, 0, 1}, Rational(1, 8)).exact.empty(), "no real roots");
+}
+
+void curvatures() {
+    // y = x^2 has curvature 2 at the origin.
+    const Segment parabola{{0, 0}, {Rational(1, 2), 0}, {1, 1}};
+    const auto k = curvature(parabola, 0);
+    require(k.cross == 2 && k.speed2 == 1 && k.value() == 2.0, "parabola curvature");
+    require(curvature(Segment{{0, 0}, {3, 4}}, Rational(1, 2)).cross == 0, "lines are straight");
+    // A line meeting a tangent arc is smooth but changes curvature.
+    const Contour g1{{{0, 0}, {1, 0}}, {{1, 0}, {2, 0}, {2, 1}}, {{2, 1}, {0, 0}}};
+    require(joins(g1)[0] == Join::smooth, "tangent but not curvature continuous");
+}
+
+void horizontal() {
+    const auto square = shape({rect(0, 0, 4, 4)});
+    auto x = crossings(square, 2);
+    require(x.size() == 2 && x[0].x_lower == 0 && x[0].direction == -1 && x[1].x_lower == 4 &&
+                x[1].direction == 1,
+            "square crossings");
+    x = crossings(square, 4);
+    require(x.size() == 1 && x[0].direction == 0, "top edge touches");
+    require(crossings(square, 5).empty(), "line above");
+    const auto arch = arch_shape();
+    x = crossings(arch, Rational(1, 2), Rational(1, 1 << 24));
+    require(x.size() == 2 && x[0].direction == -1 && x[1].direction == 1, "arch crossings");
+    const double r = std::sqrt(0.5);
+    require(x[0].x_lower.convert_to<double>() <= 1 - r && 1 - r <= x[0].x_upper.convert_to<double>() &&
+                x[1].x_lower.convert_to<double>() <= 1 + r && 1 + r <= x[1].x_upper.convert_to<double>(),
+            "irrational crossings enclosed");
+    x = crossings(arch, 1);
+    require(x.size() == 1 && x[0].direction == 0 && x[0].x_lower == 1 && x[0].t_lower == Rational(1, 2),
+            "tangent at the apex");
+}
+
+void closest() {
+    const auto square = shape({rect(0, 0, 4, 4)});
+    const Rational tol(1, 1000);
+    auto n = nearest(square, {2, 1}, tol);
+    require(n && n->point == Point{2, 0} && n->distance2_upper == 1 && n->distance2_lower <= 1, "square");
+    const auto arch = arch_shape();
+    n = nearest(arch, {1, 3}, tol);
+    require(n && n->distance2_lower <= 4 && 4 <= n->distance2_upper, "apex distance enclosed");
+    require(n->point == evaluate(arch.contours[0][n->segment], n->t), "point on the outline");
+    require(n->distance2_upper - n->distance2_lower <= tol * tol, "distance tolerance");
+    require(!nearest(Outline{}, {0, 0}), "empty outline");
 }
 
 void glyph(const char *path) {
@@ -202,9 +310,24 @@ void glyph(const char *path) {
         require(e.unresolved == 0, "quadratic extremes are rational");
         added += e.added;
         for (const auto &s : e.contour)
-            require(extrema(s).parameters.empty(), "every extreme on a node");
+            require(extrema(s).exact.empty() && extrema(s).enclosed.empty(), "every extreme on a node");
     }
     require(added > 0, "slant needs new extreme points");
+    for (const Rational h : {Rational(0), Rational(700), Rational(1000), Rational(1700)}) {
+        int sum = 0, running = 0;
+        bool inside = false;
+        const auto x = crossings(o, h);
+        for (const auto &c : x) {
+            sum += c.direction;
+            running += c.direction;
+            inside = inside || running != 0;
+        }
+        require(sum == 0 && inside, "glyph crossings balance");
+    }
+    // Between the body and the dots, and along the lower edges of the dots.
+    require(crossings(o, 1556).empty(), "gap above the body");
+    const auto edges = crossings(o, 1667);
+    require(edges.size() == 2 && edges[0].direction == 0 && edges[1].direction == 0, "dot edges touch");
     const auto len = arc_length(o);
     require(len.upper - len.lower <= Rational(1, 1024) && len.lower > 0, "glyph perimeter");
     require(b->xmin < m->centroid.x && m->centroid.x < b->xmax && b->ymin < m->centroid.y && m->centroid.y < b->ymax,
@@ -222,6 +345,11 @@ int main(int argc, char **argv) {
         points();
         lengths();
         nodes();
+        roots();
+        polynomial_roots();
+        curvatures();
+        horizontal();
+        closest();
         if (argc > 1)
             glyph(argv[1]);
     } catch (const std::exception &e) {

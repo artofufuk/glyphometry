@@ -208,7 +208,7 @@ body is [2,4] by [-2,0], with area 4, centroid (3,-1) and first moments
 redraw. original mark provenance requires other evidence. a small area
 upper bound allows a small difference.
 
-### exact winding moments
+exact winding moments
 
 `winding_moments(O)` returns the integrals of `w`, `wx`, `wy`, `wx²`, `wxy`
 and `wy²` over the plane, where `w` is the winding number of `O`. green's
@@ -234,7 +234,7 @@ rule, for example `Ixy + b Mx + a My + ab A`, and the tests check it exactly.
 for dejavu sans 2.35 gid 152 the function reproduces the pinned fill
 area 10417531/12 with opposite sign, because the filled contours run clockwise.
 
-### exact fill measures
+exact fill measures
 
 winding moments count a point once per winding, so two nested contours with
 the same direction count their common part twice. `fill_moments(O)` returns

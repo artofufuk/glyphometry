@@ -83,8 +83,9 @@ target_link_libraries(my_program PRIVATE glyphometry::glyphometry glyphometry::v
 
 the header `glyphometry/glyph_math.hpp` gives font tools exact curve
 splitting, degree elevation, affine transforms, contour direction correction,
-tight bounds, mass properties, node and extreme point checks, certified arc
-length and cubic to quadratic conversion with a proved error bound. see [outline math for font tools](docs/library.md).
+tight bounds, mass properties, curvature and curvature continuity, extremes
+and inflections, crossings with a horizontal line, nearest points, certified
+arc length and cubic to quadratic conversion with a proved error bound. see [outline math for font tools](docs/library.md).
 
 - [outline math for font tools](docs/library.md)
 - [geometry and support limits](docs/geometry.md)

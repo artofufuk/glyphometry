@@ -1,7 +1,10 @@
 #include <glyphometry/glyph_math.hpp>
+#include "polynomial.hpp"
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <tuple>
 #include <stdexcept>
 
 namespace glyphometry {
@@ -34,51 +37,66 @@ LengthInterval root(const Rational &v, unsigned bits = 64) {
     return {lower, Rational(s + 1, q * scale)};
 }
 
-// Power coefficients of the derivative of one axis.
-std::vector<Rational> derivative(const Segment &s, Rational Point::*a) {
-    if (s.size() == 2)
-        return {s[1].*a - s[0].*a};
-    if (s.size() == 3)
-        return {2 * (s[1].*a - s[0].*a), 2 * (s[2].*a - 2 * (s[1].*a) + s[0].*a)};
-    const Rational d0 = s[1].*a - s[0].*a, d1 = s[2].*a - s[1].*a, d2 = s[3].*a - s[2].*a;
-    return {3 * d0, 6 * (d1 - d0), 3 * (d0 - 2 * d1 + d2)};
+std::vector<Rational> coordinates(const Segment &s, Rational Point::*a) {
+    std::vector<Rational> c;
+    for (const auto &p : s)
+        c.push_back(p.*a);
+    return c;
 }
 
-Rational value(const std::vector<Rational> &f, const Rational &t) {
-    Rational v = 0;
-    for (std::size_t i = f.size(); i-- > 0;)
-        v = v * t + f[i];
-    return v;
+int sign(const Rational &v) { return v > 0 ? 1 : v < 0 ? -1 : 0; }
+
+detail::Polynomial product(const detail::Polynomial &a, const detail::Polynomial &b) {
+    detail::Polynomial c(a.size() + b.size() - 1, 0);
+    for (std::size_t i = 0; i < a.size(); ++i)
+        for (std::size_t j = 0; j < b.size(); ++j)
+            c[i + j] += a[i] * b[j];
+    detail::trim(c);
+    return c;
 }
 
-// Interior roots of the derivative where its sign changes.
-void axis_extrema(const std::vector<Rational> &f, Extrema &out) {
-    const auto inside = [](const Rational &t) { return t > 0 && t < 1; };
-    const Rational a = f.size() > 2 ? f[2] : Rational(0), b = f.size() > 1 ? f[1] : Rational(0), c = f[0];
-    if (a == 0) {
-        if (b != 0 && inside(-c / b))
-            out.parameters.push_back(-c / b);
-        return;
+detail::Polynomial difference(detail::Polynomial a, const detail::Polynomial &b) {
+    a.resize(std::max(a.size(), b.size()), 0);
+    for (std::size_t i = 0; i < b.size(); ++i)
+        a[i] -= b[i];
+    detail::trim(a);
+    return a;
+}
+
+bool zero_polynomial(const detail::Polynomial &p) { return p.size() == 1 && p[0] == 0; }
+
+// The sign of p just after t when after is true, otherwise just before.
+int side_sign(detail::Polynomial p, const Rational &t, bool after) {
+    for (int order = 0; !zero_polynomial(p); ++order) {
+        const int s = sign(detail::evaluate(p, t));
+        if (s != 0)
+            return after || order % 2 == 0 ? s : -s;
+        p = detail::derivative(p);
     }
-    const Rational disc = b * b - 4 * a * c;
-    if (disc <= 0)
-        return; // no root, or a double root where the sign does not change
-    const auto r = root(disc);
-    if (r.lower == r.upper) {
-        for (const Rational &t : std::array<Rational, 2>{(-b - r.lower) / (2 * a), (-b + r.lower) / (2 * a)})
-            if (inside(t))
-                out.parameters.push_back(t);
-        return;
-    }
-    std::vector<Rational> cuts{0};
-    if (inside(-b / (2 * a)))
-        cuts.push_back(-b / (2 * a));
-    cuts.push_back(1);
-    for (std::size_t i = 0; i + 1 < cuts.size(); ++i) {
-        const Rational lo = value(f, cuts[i]), hi = value(f, cuts[i + 1]);
-        if ((lo < 0 && hi > 0) || (lo > 0 && hi < 0))
-            ++out.irrational;
-    }
+    return 0;
+}
+
+// Roots of p in (0,1) where p changes sign.
+Roots sign_changes(const detail::Polynomial &p, const Rational &tolerance) {
+    Roots r;
+    if (zero_polynomial(p))
+        return r;
+    const auto found = detail::roots01(p, tolerance);
+    for (const auto &t : found.exact)
+        if (t > 0 && t < 1 && side_sign(p, t, false) != side_sign(p, t, true))
+            r.exact.push_back(t);
+    for (const auto &i : found.enclosed)
+        if (sign(detail::evaluate(p, i[0])) != sign(detail::evaluate(p, i[1])))
+            r.enclosed.push_back(i);
+    return r;
+}
+
+void merge(Roots &into, Roots from) {
+    into.exact.insert(into.exact.end(), from.exact.begin(), from.exact.end());
+    into.enclosed.insert(into.enclosed.end(), from.enclosed.begin(), from.enclosed.end());
+    std::sort(into.exact.begin(), into.exact.end());
+    into.exact.erase(std::unique(into.exact.begin(), into.exact.end()), into.exact.end());
+    std::sort(into.enclosed.begin(), into.enclosed.end());
 }
 
 // Splits a segment at sorted parameters in (0,1).
@@ -125,6 +143,22 @@ std::optional<bool> contains(const Outline &outline, const Point &point) {
     return *w != 0;
 }
 
+double Curvature::value() const {
+    const double s = speed2.convert_to<double>();
+    return cross.convert_to<double>() / (s * std::sqrt(s));
+}
+
+Curvature curvature(const Segment &s, const Rational &t) {
+    require_segment(s);
+    if (t < 0 || t > 1)
+        throw std::invalid_argument("Bezier parameter outside its range");
+    const auto x = detail::from_bezier(coordinates(s, &Point::x)), y = detail::from_bezier(coordinates(s, &Point::y));
+    const auto dx = detail::derivative(x), dy = detail::derivative(y);
+    const auto ddx = detail::derivative(dx), ddy = detail::derivative(dy);
+    const Rational vx = detail::evaluate(dx, t), vy = detail::evaluate(dy, t);
+    return {vx * detail::evaluate(ddy, t) - vy * detail::evaluate(ddx, t), vx * vx + vy * vy};
+}
+
 std::vector<Join> joins(const Contour &c) {
     std::vector<Join> result;
     for (std::size_t i = 0; i < c.size(); ++i) {
@@ -136,36 +170,204 @@ std::vector<Join> joins(const Contour &c) {
             in = minus(a.back(), a[k]);
         for (std::size_t k = 1; k < b.size() && zero(out); ++k)
             out = minus(b[k], b.front());
-        if (zero(in) || zero(out) || cross(in, out) != 0)
+        if (zero(in) || zero(out) || cross(in, out) != 0) {
             result.push_back(Join::corner);
-        else
-            result.push_back(dot(in, out) > 0 ? Join::smooth : Join::cusp);
+            continue;
+        }
+        if (dot(in, out) < 0) {
+            result.push_back(Join::cusp);
+            continue;
+        }
+        // Equal signed curvature: same sign and ca^2 sb^3 = cb^2 sa^3.
+        const auto ka = curvature(a, 1), kb = curvature(b, 0);
+        const bool g2 = ka.speed2 != 0 && kb.speed2 != 0 && sign(ka.cross) == sign(kb.cross) &&
+                        ka.cross * ka.cross * kb.speed2 * kb.speed2 * kb.speed2 ==
+                            kb.cross * kb.cross * ka.speed2 * ka.speed2 * ka.speed2;
+        result.push_back(g2 ? Join::curvature_continuous : Join::smooth);
     }
     return result;
 }
 
-Extrema extrema(const Segment &s) {
+Roots extrema(const Segment &s, const Rational &tolerance) {
     require_segment(s);
-    Extrema e;
-    if (s.size() == 2)
-        return e;
-    axis_extrema(derivative(s, &Point::x), e);
-    axis_extrema(derivative(s, &Point::y), e);
-    std::sort(e.parameters.begin(), e.parameters.end());
-    e.parameters.erase(std::unique(e.parameters.begin(), e.parameters.end()), e.parameters.end());
-    return e;
+    Roots r;
+    for (const auto axis : {&Point::x, &Point::y})
+        merge(r, sign_changes(detail::derivative(detail::from_bezier(coordinates(s, axis))), tolerance));
+    return r;
+}
+
+Roots inflections(const Segment &s, const Rational &tolerance) {
+    require_segment(s);
+    const auto dx = detail::derivative(detail::from_bezier(coordinates(s, &Point::x)));
+    const auto dy = detail::derivative(detail::from_bezier(coordinates(s, &Point::y)));
+    const auto c = difference(product(dx, detail::derivative(dy)), product(dy, detail::derivative(dx)));
+    return sign_changes(c, tolerance);
 }
 
 ExtremaSplit with_extrema(const Contour &c) {
     ExtremaSplit r;
     for (const auto &s : c) {
         const auto e = extrema(s);
-        r.unresolved += e.irrational;
-        r.added += e.parameters.size();
-        for (auto &piece : cut(s, e.parameters))
+        r.unresolved += e.enclosed.size();
+        r.added += e.exact.size();
+        for (auto &piece : cut(s, e.exact))
             r.contour.push_back(std::move(piece));
     }
     return r;
+}
+
+std::vector<Crossing> crossings(const Outline &o, const Rational &y, const Rational &tolerance) {
+    if (tolerance <= 0)
+        throw std::invalid_argument("Crossing tolerance must be positive");
+    std::vector<Crossing> out;
+    for (std::size_t ci = 0; ci < o.contours.size(); ++ci) {
+        const auto &c = o.contours[ci];
+        const std::size_t n = c.size();
+        std::vector<std::vector<Rational>> f(n);
+        std::vector<bool> on(n);
+        for (std::size_t i = 0; i < n; ++i) {
+            require_segment(c[i]);
+            for (const auto &p : c[i])
+                f[i].push_back(p.y - y);
+            on[i] = std::all_of(f[i].begin(), f[i].end(), [](const Rational &v) { return v == 0; });
+        }
+        if (std::all_of(on.begin(), on.end(), [](bool b) { return b; }))
+            continue;
+        const auto first_sign = [&](std::size_t i) {
+            for (const auto &v : f[i])
+                if (v != 0)
+                    return sign(v);
+            return 0;
+        };
+        const auto last_sign = [&](std::size_t i) {
+            for (auto it = f[i].rbegin(); it != f[i].rend(); ++it)
+                if (*it != 0)
+                    return sign(*it);
+            return 0;
+        };
+        for (std::size_t i = 0; i < n; ++i) {
+            const std::size_t prev = (i + n - 1) % n;
+            // A node on the line, or the start of a run lying on it.
+            if (f[i].front() == 0 && !on[prev]) {
+                std::size_t next = i;
+                while (on[next])
+                    next = (next + 1) % n;
+                const int before = last_sign(prev), after = first_sign(next);
+                const Rational x = c[i].front().x;
+                out.push_back({ci, i, 0, 0, x, x, (after - before) / 2});
+            }
+            if (on[i])
+                continue;
+            const auto p = detail::from_bezier(f[i]);
+            const auto r = detail::roots01(p, tolerance);
+            for (const auto &t : r.exact) {
+                if (t <= 0 || t >= 1)
+                    continue;
+                const Rational x = evaluate(c[i], t).x;
+                out.push_back({ci, i, t, t, x, x, (side_sign(p, t, true) - side_sign(p, t, false)) / 2});
+            }
+            for (const auto &[lo, hi] : r.enclosed) {
+                const auto piece = coordinates(subsegment(c[i], lo, hi), &Point::x);
+                const auto [mn, mx] = std::minmax_element(piece.begin(), piece.end());
+                const int d = (sign(detail::evaluate(p, hi)) - sign(detail::evaluate(p, lo))) / 2;
+                out.push_back({ci, i, lo, hi, *mn, *mx, d});
+            }
+        }
+    }
+    std::sort(out.begin(), out.end(), [](const Crossing &a, const Crossing &b) {
+        return a.x_lower < b.x_lower || (a.x_lower == b.x_lower && a.x_upper < b.x_upper);
+    });
+    return out;
+}
+
+std::optional<Nearest> nearest(const Outline &o, const Point &q, const Rational &tolerance) {
+    if (tolerance <= 0)
+        throw std::invalid_argument("Nearest point tolerance must be positive");
+    struct Piece {
+        Rational lower;
+        std::size_t contour, segment;
+        Rational lo, hi;
+        Segment controls;
+    };
+    // Squared distance from q to segment ab, and the parameter of the closest point.
+    const auto to_chord = [&](const Point &a, const Point &b) {
+        const Point d = minus(b, a);
+        const Rational len = norm2(d);
+        Rational t = len == 0 ? Rational(0) : dot(minus(q, a), d) / len;
+        t = std::clamp(t, Rational(0), Rational(1));
+        const Point p{a.x + d.x * t, a.y + d.y * t};
+        return std::pair{norm2(minus(q, p)), t};
+    };
+    // A lower bound for a piece: the squared distance from q to the convex
+    // hull of its controls. The hull is covered by the triangles of control
+    // triples, and its boundary by the chords between control pairs.
+    const auto hull_distance2 = [&](const Segment &s) {
+        for (std::size_t i = 0; i < s.size(); ++i)
+            for (std::size_t j = i + 1; j < s.size(); ++j)
+                for (std::size_t k = j + 1; k < s.size(); ++k) {
+                    const Rational a = cross(minus(s[j], s[i]), minus(q, s[i]));
+                    const Rational b = cross(minus(s[k], s[j]), minus(q, s[j]));
+                    const Rational c = cross(minus(s[i], s[k]), minus(q, s[k]));
+                    if ((a >= 0 && b >= 0 && c >= 0) || (a <= 0 && b <= 0 && c <= 0))
+                        return Rational(0);
+                }
+        Rational best = norm2(minus(q, s[0]));
+        for (std::size_t i = 0; i < s.size(); ++i)
+            for (std::size_t j = i + 1; j < s.size(); ++j)
+                best = std::min(best, to_chord(s[i], s[j]).first);
+        return best;
+    };
+    const auto later = [](const Piece &a, const Piece &b) { return a.lower > b.lower; };
+    std::vector<Piece> heap;
+    std::optional<Nearest> best;
+    const auto offer = [&](std::size_t ci, std::size_t si, const Rational &t, const Point &p) {
+        const Rational d = norm2(minus(p, q));
+        if (!best || d < best->distance2_upper)
+            best = Nearest{ci, si, t, p, 0, d};
+    };
+    for (std::size_t ci = 0; ci < o.contours.size(); ++ci)
+        for (std::size_t si = 0; si < o.contours[ci].size(); ++si) {
+            const auto &s = o.contours[ci][si];
+            require_segment(s);
+            offer(ci, si, 0, s.front());
+            offer(ci, si, 1, s.back());
+            if (s.size() == 2) {
+                // A line is settled by its exact projection.
+                const auto t = to_chord(s[0], s[1]).second;
+                offer(ci, si, t, evaluate(s, t));
+                continue;
+            }
+            heap.push_back({hull_distance2(s), ci, si, 0, 1, s});
+            std::push_heap(heap.begin(), heap.end(), later);
+        }
+    if (!best)
+        return std::nullopt;
+    const Rational slack = tolerance * tolerance;
+    for (std::size_t steps = 0; !heap.empty() && steps < 100000 && heap.size() < 50000; ++steps) {
+        std::pop_heap(heap.begin(), heap.end(), later);
+        Piece p = std::move(heap.back());
+        heap.pop_back();
+        // Every remaining piece is at least p.lower away, and
+        // sqrt(U) - sqrt(L) <= sqrt(U - L) <= tolerance.
+        if (best->distance2_upper - p.lower <= slack) {
+            best->distance2_lower = std::min(p.lower, best->distance2_upper);
+            return best;
+        }
+        const Rational mid = (p.lo + p.hi) / 2;
+        auto [l, r] = split(p.controls, Rational(1, 2));
+        offer(p.contour, p.segment, mid, l.back());
+        for (auto &[seg, lo, hi] : {std::tuple{l, p.lo, mid}, std::tuple{r, mid, p.hi}}) {
+            const Rational lower = hull_distance2(seg);
+            if (lower < best->distance2_upper) {
+                heap.push_back({lower, p.contour, p.segment, lo, hi, seg});
+                std::push_heap(heap.begin(), heap.end(), later);
+            }
+        }
+    }
+    // Budget reached or nothing left: every remaining piece is at least as
+    // far as the smallest lower bound, so the interval stays valid.
+    best->distance2_lower = heap.empty() ? best->distance2_upper : std::min(best->distance2_upper, heap.front().lower);
+    return best;
 }
 
 LengthInterval arc_length(const Segment &s, const Rational &tolerance) {
