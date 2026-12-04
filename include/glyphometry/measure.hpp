@@ -84,4 +84,19 @@ struct WindingMoments {
 // cubic, or for a contour that does not close.
 WindingMoments winding_moments(const Outline &outline);
 
+enum class FillStop { complete, invalid_outline, not_simple, contours_meet, depth_limit, winding_undecided };
+
+// Exact measures of the regularized nonzero fill. The result is complete when
+// subdivision proves that every contour is a simple closed curve and that
+// distinct contours are disjoint. Each contour then bounds one face of the
+// nesting forest, and face_winding[i] is the winding just inside contour i.
+// The moments are positive for any orientation and any winding values.
+struct FillMoments {
+    FillStop stop = FillStop::complete;
+    WindingMoments moments;
+    std::vector<int> face_winding, parent;
+};
+
+FillMoments fill_moments(const Outline &outline, unsigned max_depth = 20);
+
 } // namespace glyphometry

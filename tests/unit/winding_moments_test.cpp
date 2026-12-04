@@ -108,6 +108,44 @@ void pinned_glyph(const char *path) {
     const Rational cyy = -m.moment_yy + m.moment_y * m.moment_y / m.area;
     const Rational cxy = -m.moment_xy + m.moment_x * m.moment_y / m.area;
     require(cxx > 0 && cyy > 0 && cxx * cyy > cxy * cxy, "central second moments");
+    const auto f = fill_moments(outline);
+    require(f.stop == FillStop::complete, "glyph fill certificate");
+    require(f.face_winding == std::vector<int>({0, -1, -1, -1}) && f.parent[0] == 1, "glyph faces");
+    require(f.moments.area == -m.area && f.moments.moment_x == -m.moment_x &&
+                f.moments.moment_xx == -m.moment_xx && f.moments.moment_yy == -m.moment_yy,
+            "glyph fill moments");
+}
+void filled(const Outline &o, FillStop stop, Rational area = 0, std::vector<int> faces = {}) {
+    const auto f = fill_moments(o);
+    require(f.stop == stop, "fill certificate stop");
+    if (stop != FillStop::complete)
+        return;
+    require(f.moments.area == area, "exact fill area");
+    require(f.face_winding == faces, "face windings");
+}
+
+void fills() {
+    const auto inner = rect(1, 1, 3, 3);
+    // Same orientation: winding 2 inside, but the fill counts it once.
+    filled(shape({rect(0, 0, 4, 4), inner}), FillStop::complete, 16, {1, 2});
+    // The independent cell measure agrees where winding moments count 20.
+    exact(run(shape({rect(0, 0, 4, 4), inner})).regions[0].area, 16);
+    filled(shape({rect(0, 0, 4, 4), reversed(shape({inner})).contours[0]}), FillStop::complete, 12, {1, 0});
+    // Island in a hole, all clockwise reversed: windings -1, 0, -1.
+    const auto nest = reversed(shape({rect(0, 0, 6, 6), reversed(shape({rect(1, 1, 5, 5)})).contours[0],
+                                      rect(2, 2, 4, 4)}));
+    filled(nest, FillStop::complete, 24, {-1, 0, -1});
+    // A curved contour with a winding 2 face.
+    const auto lens = moved(parabola(false), 1, 1);
+    const auto f = fill_moments(shape({rect(0, 0, 4, 4), lens.contours[0]}));
+    require(f.stop == FillStop::complete && f.face_winding == std::vector<int>{1, 2} && f.parent[1] == 0,
+            "nested curve faces");
+    require(f.moments == winding_moments(shape({rect(0, 0, 4, 4)})), "nested curve fill");
+    filled(parabola(false), FillStop::complete, Rational(4, 3), {1});
+    filled(shape({rect(0, 0, 2, 2), rect(1, 1, 3, 3)}), FillStop::contours_meet);
+    filled(shape({rect(0, 0, 1, 1), rect(1, 1, 2, 2)}), FillStop::contours_meet);
+    filled(shape({polygon({{0, 0}, {2, 2}, {2, 0}, {0, 2}})}), FillStop::not_simple);
+    filled(shape({Contour{{{0, 0}, {1, 0}}, {{1, 1}, {0, 0}}}}), FillStop::invalid_outline);
 }
 } // namespace
 
@@ -117,6 +155,7 @@ int main(int argc, char **argv) {
         curves();
         parallel_axes();
         invalid_inputs();
+        fills();
         if (argc > 1)
             pinned_glyph(argv[1]);
     } catch (const std::exception &e) {

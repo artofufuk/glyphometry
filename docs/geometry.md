@@ -234,6 +234,41 @@ rule, for example `Ixy + b Mx + a My + ab A`, and the tests check it exactly.
 for dejavu sans 2.35 gid 152 the function reproduces the pinned fill
 area 10417531/12 with opposite sign, because the filled contours run clockwise.
 
+### exact fill measures
+
+winding moments count a point once per winding, so two nested contours with
+the same direction count their common part twice. `fill_moments(O)` returns
+the exact area, first and second moments of the nonzero fill itself, for
+any orientation and any winding values, once it proves that the contours
+form a nesting forest of disjoint simple closed curves.
+
+the proof works in rationals with halving by de casteljau. a piece is
+injective when the origin lies outside the convex hull of its hodograph
+controls, since its projection on some direction is then strictly
+monotone. each segment is halved until its pieces are injective. two pieces
+that share no joint are disjoint when the bounding boxes of some
+subdivisions are strictly apart. at a joint `P` each piece lies in the cone
+at `P` spanned by its controls. a line through `P` that holds one cone in a
+closed half plane, touching only along one of its own rays, and the other
+cone in the open half plane leaves `P` as the only common point. a piece
+pair is split until every subpair is settled or the depth limit is reached.
+contours that cross, touch or form a cusp at a joint stop with
+`contours_meet`, `not_simple` or `depth_limit`. a stop never claims a value.
+
+for disjoint simple contours `c` and `d`, `c` lies inside `d` exactly when
+the winding of `d` at the first point of `c` is nonzero. the face just
+inside `c` has winding `o_c + Σ o_d` over the contours `d` that contain
+`c`, where `o` is the sign of the signed area. the face is the disk of `c`
+minus the disks of its children, so the fill is
+
+    F = Σ_{w_c ≠ 0} ( o_c W(c) - Σ_{k child of c} o_k W(k) )
+
+with `W` the winding moments of one contour. a square of side 4 holding a
+square of side 2 in the same direction has winding moments area 20 and
+fill area 16, and the cell measure of `measure_regions` agrees at 16. for
+dejavu sans 2.35 gid 152 the faces have windings 0, -1, -1 and -1, and the
+fill area is 10417531/12.
+
 ## trace distance
 
 `raw_trace_distance_squared` encloses the minimum squared euclidean distance
