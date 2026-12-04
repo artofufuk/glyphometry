@@ -1,5 +1,5 @@
-// Prints exact geometry of one glyph: contour directions, bounds, area,
-// centroid and principal axis.
+// Prints exact geometry of one glyph: contour directions, node joins,
+// missing extreme points, bounds, perimeter, area, centroid and principal axis.
 //
 //   glyphometry-glyph-info font.ttf gid
 
@@ -51,14 +51,33 @@ int main(int argc, char **argv) try {
 
     for (std::size_t i = 0; i < outline.contours.size(); ++i) {
         const int o = orientation(outline.contours[i]);
-        std::cout << "contour " << i << ": " << outline.contours[i].size() << " segments, "
-                  << (o > 0 ? "counterclockwise" : o < 0 ? "clockwise" : "no area") << '\n';
+        const auto &c = outline.contours[i];
+        std::size_t smooth = 0, cusp = 0, missing = 0, cubic = 0;
+        for (const auto j : joins(c)) {
+            smooth += j == Join::smooth;
+            cusp += j == Join::cusp;
+        }
+        for (const auto &s : c) {
+            const auto e = extrema(s);
+            missing += e.parameters.size() + e.irrational;
+            cubic += s.size() == 4;
+        }
+        std::cout << "contour " << i << ": " << c.size() << " segments, "
+                  << (o > 0 ? "counterclockwise" : o < 0 ? "clockwise" : "no area") << ", " << smooth
+                  << " smooth nodes, " << cusp << " cusps, " << missing << " extremes off nodes\n";
+        if (cubic) {
+            if (const auto q = to_quadratics(c, Rational(1, 2)))
+                std::cout << "  truetype: " << q->size() << " quadratic segments within 1/2 unit\n";
+        }
     }
 
     if (const auto b = bounds(outline)) {
         std::cout << "bounds" << (b->exact ? " (exact)" : " (enclosing)") << ": x " << b->xmin << " .. " << b->xmax
                   << ", y " << b->ymin << " .. " << b->ymax << '\n';
     }
+
+    const auto perimeter = arc_length(outline, Rational(1, 1000));
+    std::cout << "perimeter " << decimal(perimeter.lower) << " .. " << decimal(perimeter.upper) << '\n';
 
     const auto fill = fill_moments(outline);
     std::cout << "fill certificate: " << stop_name(fill.stop) << '\n';

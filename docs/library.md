@@ -18,6 +18,8 @@ Outline o = font.outline(152);
 auto box = bounds(o);                                 // tight box, exact for quadratics
 auto fixed = with_direction(o, Direction::postscript);  // ready for a cff build
 auto m = mass_properties(o);                          // area, centroid, inertia
+auto tt = to_quadratics(o, Rational(1, 2));           // cubics within half a unit
+auto qa = with_extrema(o.contours[0]);                // nodes at extremes
 ```
 
 ## curves
@@ -81,10 +83,64 @@ can serve as an optical center for spacing and the principal angle as an
 estimate of the stress or slant of a stroke. for a rectangle of width `w` and
 height `h` the moments are `w³h/12` and `wh³/12`.
 
+## nodes and extreme points
+
+`joins(c)` classifies node `i`, between segment `i` and the next, from the
+incoming and outgoing tangents `u` and `v`. the node is smooth when
+`u × v = 0` and `u · v > 0`, a cusp when `u × v = 0` and `u · v < 0`, and a
+corner otherwise. a zero end derivative, as when a handle is retracted onto
+its node, falls back to the nearest distinct control. the tests are exact, so
+a node is never reported smooth because two directions are merely close.
+
+`extrema(s)` returns the parameters in (0,1) where x or y has a local
+extreme: sign changes of the derivative. quadratic extremes are always
+rational. a cubic derivative `a t² + b t + c` has rational roots when its
+discriminant is a rational square, and a double root is an inflection of that
+coordinate, not an extreme. irrational extremes are only counted.
+`with_extrema(c)` splits each segment at its rational extremes, the usual
+font quality rule that every horizontal and vertical extreme carries a node.
+slanting a glyph moves its extremes off the nodes. after `with_extrema` every
+remaining segment of a quadratic outline is monotone in both axes.
+
+`contains(o, p)` answers the nonzero fill test exactly and returns nothing for
+a point on the outline, where a hit test should prefer the outline itself.
+
+## arc length
+
+the length of a bézier curve is not a rational number in general.
+`arc_length(s, tolerance)` returns rationals `lower ≤ L ≤ upper`. the chord
+never exceeds the arc and the control polygon never falls short of it,
+because the curve lies in the convex hull of every subdivision. the curve is
+halved until the gap is within a share of the tolerance that halves with
+each level, so the shares sum to the tolerance. square roots are enclosed by
+integer square roots scaled by 2⁶⁴. the perimeter of `Ö` in dejavu sans 2.35
+lies in an interval narrower than 1/1000 unit around 9803.948.
+
+## truetype output
+
+`to_quadratics(c, tolerance)` replaces each cubic by quadratics. on a piece
+`P0..P3` the quadratic with control `Q = (3 P1 + 3 P2 - P0 - P3) / 4`, written
+as a cubic, differs from the piece by `D/2 · t(1-t)(1-2t)` with
+`D = P3 - 3 P2 + 3 P1 - P0`. the factor peaks at `√3/18`, so corresponding
+points are at most `√3/36 |D|` apart. this bounds the hausdorff distance
+too. equal parameter pieces of a cubic scale `D` by `1/n³`, so the function
+takes the smallest `n` with `|D|²/432 ≤ n⁶ tolerance²`, an exact rational
+test. the pieces meet at points of the cubic, but their tangents there
+generally differ from the cubic's, so a join between pieces is a corner
+within the tolerance rather than an exact smooth node.
+
+`truetype_points(c)` writes the on-curve and off-curve points of a quadratic
+contour, leaving an on-curve point implied when it is the midpoint of the two
+neighbouring controls. `from_truetype_points` reads such a list back with the
+rule of the font reader. the tests check that the round trip reproduces
+every contour of `Ö` in dejavu sans 2.35 exactly.
+
 ## example program
 
-`glyphometry-glyph-info font gid` prints the contour directions, bounds, fill
-certificate, area, centroid and principal axis of one glyph.
+`glyphometry-glyph-info font gid` prints, for one glyph, the contour
+directions, smooth nodes, cusps, extremes off nodes and the quadratic count
+for truetype output, then the bounds, perimeter, fill certificate, area,
+centroid and principal axis.
 
 ```sh
 install/bin/glyphometry-glyph-info fixtures/historical/DejaVuSans-2.35.ttf 152

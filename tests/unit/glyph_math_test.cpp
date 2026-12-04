@@ -2,6 +2,7 @@
 #include <glyphometry/font.hpp>
 #include <glyphometry/glyph_math.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <iostream>
@@ -106,6 +107,77 @@ void mass() {
     require(!mass_properties(Outline{}), "empty fill");
 }
 
+Rational distance2(const Point &a, const Point &b) {
+    return (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y);
+}
+
+void quadratics() {
+    const Contour c{cubic, {{4, 2}, {0, 0}}};
+    for (const Rational tol : {Rational(1), Rational(1, 10), Rational(1, 1000)}) {
+        const auto q = to_quadratics(c, tol);
+        require(q && q->back() == c.back(), "line kept");
+        const std::size_t n = q->size() - 1;
+        for (std::size_t k = 0; k < n; ++k) {
+            require((*q)[k].size() == 3, "quadratic pieces");
+            for (int j = 0; j <= 32; ++j) {
+                const Rational u(j, 32), t = (k + u) / n;
+                require(distance2(evaluate((*q)[k], u), evaluate(cubic, t)) <= tol * tol, "approximation error");
+            }
+        }
+        // One piece fewer would break the bound.
+        if (n > 1) {
+            const Point third{cubic[3].x - 3 * cubic[2].x + 3 * cubic[1].x - cubic[0].x,
+                              cubic[3].y - 3 * cubic[2].y + 3 * cubic[1].y - cubic[0].y};
+            const Rational m = n - 1;
+            require((third.x * third.x + third.y * third.y) / 432 > tol * tol * m * m * m * m * m * m,
+                    "smallest piece count");
+        }
+    }
+    require(!to_quadratics(c, Rational(1, 1000000), 8), "piece limit");
+    require(to_quadratics(Contour{quad, {{4, 0}, {0, 0}}}, Rational(1, 100))->front() == quad, "quadratic kept");
+}
+
+void points() {
+    const std::vector<OutlinePoint> list{
+        {{0, 0}, true}, {{1, 1}, false}, {{3, 1}, false}, {{4, 0}, true}, {{2, -2}, false}};
+    const auto c = from_truetype_points(list);
+    require(c.size() == 3 && c[0].back() == Point{2, 1} && c[2].back() == Point{0, 0}, "implied midpoint");
+    require(truetype_points(c) == list, "implied point stays implied");
+    require(from_truetype_points(truetype_points(c)) == c, "point round trip");
+    require(rejects([] { truetype_points(Contour{cubic, {{4, 2}, {0, 0}}}); }), "cubic has no truetype points");
+}
+
+void lengths() {
+    const auto line = arc_length(Segment{{0, 0}, {3, 4}});
+    require(line.lower == 5 && line.upper == 5, "line length");
+    // y = x^2 on [0,1]: (2 sqrt 5 + asinh 2) / 4.
+    const Rational tol(1, 100000);
+    const auto p = arc_length(Segment{{0, 0}, {Rational(1, 2), 0}, {1, 1}}, tol);
+    const double exact = (2 * std::sqrt(5.0) + std::asinh(2.0)) / 4;
+    require(p.lower.convert_to<double>() <= exact + 1e-12 && exact - 1e-12 <= p.upper.convert_to<double>(),
+            "parabola length enclosed");
+    require(p.upper - p.lower <= tol, "length tolerance");
+    const auto box = arc_length(shape({rect(0, 0, 2, 3)}));
+    require(box.lower == 10 && box.upper == 10, "perimeter");
+}
+
+void nodes() {
+    require(extrema(quad).parameters == std::vector<Rational>{Rational(1, 2)}, "quadratic extreme");
+    require(extrema(Segment{{0, 0}, {3, 4}}).parameters.empty(), "line has no extreme");
+    require(extrema(cubic).irrational > 0, "irrational cubic extreme");
+    const auto j = joins(shape({rect(0, 0, 1, 1)}).contours[0]);
+    require(std::all_of(j.begin(), j.end(), [](Join k) { return k == Join::corner; }), "rectangle corners");
+    const Contour round = from_truetype_points({{{0, 0}, true}, {{1, 1}, false}, {{3, 1}, false}, {{4, 0}, true},
+                                                {{2, -2}, false}});
+    require(joins(round)[0] == Join::smooth && joins(round)[1] == Join::corner, "implied point is smooth");
+    const Contour spike{{{0, 0}, {2, 0}}, {{2, 0}, {1, 0}}, {{1, 0}, {1, 1}, {0, 0}}};
+    require(joins(spike)[0] == Join::cusp, "cusp");
+    const auto square = shape({rect(0, 0, 2, 2)});
+    require(contains(square, {1, 1}) == true && contains(square, {3, 1}) == false &&
+                !contains(square, {2, 1}),
+            "point inside");
+}
+
 void glyph(const char *path) {
     const Font font{std::filesystem::path(path)};
     const auto o = font.outline(152);
@@ -119,6 +191,22 @@ void glyph(const char *path) {
     require(b->xmin >= 115 && b->ymin >= -29 && b->xmax <= 1497 && b->ymax <= 1870, "box inside control box");
     const auto m = mass_properties(o);
     require(m && m->area == Rational(10417531, 12), "glyph area");
+    for (const auto &c : o.contours)
+        require(from_truetype_points(truetype_points(c)) == c, "glyph point round trip");
+    // Slanting by 1/5 moves the extremes off the nodes; splitting restores them.
+    const Affine slant{1, 0, Rational(1, 5), 1, 0, 0};
+    const auto italic = transformed(o, slant);
+    std::size_t added = 0;
+    for (const auto &c : italic.contours) {
+        const auto e = with_extrema(c);
+        require(e.unresolved == 0, "quadratic extremes are rational");
+        added += e.added;
+        for (const auto &s : e.contour)
+            require(extrema(s).parameters.empty(), "every extreme on a node");
+    }
+    require(added > 0, "slant needs new extreme points");
+    const auto len = arc_length(o);
+    require(len.upper - len.lower <= Rational(1, 1024) && len.lower > 0, "glyph perimeter");
     require(b->xmin < m->centroid.x && m->centroid.x < b->xmax && b->ymin < m->centroid.y && m->centroid.y < b->ymax,
             "centroid inside the box");
 }
@@ -130,6 +218,10 @@ int main(int argc, char **argv) {
         directions();
         boxes();
         mass();
+        quadratics();
+        points();
+        lengths();
+        nodes();
         if (argc > 1)
             glyph(argv[1]);
     } catch (const std::exception &e) {
