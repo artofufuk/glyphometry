@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <string>
 #include <cmath>
 #include <tuple>
 #include <stdexcept>
@@ -46,28 +47,9 @@ std::vector<Rational> coordinates(const Segment &s, Rational Point::*a) {
 
 int sign(const Rational &v) { return v > 0 ? 1 : v < 0 ? -1 : 0; }
 
-detail::Polynomial product(const detail::Polynomial &a, const detail::Polynomial &b) {
-    detail::Polynomial c(a.size() + b.size() - 1, 0);
-    for (std::size_t i = 0; i < a.size(); ++i)
-        for (std::size_t j = 0; j < b.size(); ++j)
-            c[i + j] += a[i] * b[j];
-    detail::trim(c);
-    return c;
-}
-
-detail::Polynomial difference(detail::Polynomial a, const detail::Polynomial &b) {
-    a.resize(std::max(a.size(), b.size()), 0);
-    for (std::size_t i = 0; i < b.size(); ++i)
-        a[i] -= b[i];
-    detail::trim(a);
-    return a;
-}
-
-bool zero_polynomial(const detail::Polynomial &p) { return p.size() == 1 && p[0] == 0; }
-
 // The sign of p just after t when after is true, otherwise just before.
 int side_sign(detail::Polynomial p, const Rational &t, bool after) {
-    for (int order = 0; !zero_polynomial(p); ++order) {
+    for (int order = 0; !detail::is_zero(p); ++order) {
         const int s = sign(detail::evaluate(p, t));
         if (s != 0)
             return after || order % 2 == 0 ? s : -s;
@@ -79,7 +61,7 @@ int side_sign(detail::Polynomial p, const Rational &t, bool after) {
 // Roots of p in (0,1) where p changes sign.
 Roots sign_changes(const detail::Polynomial &p, const Rational &tolerance) {
     Roots r;
-    if (zero_polynomial(p))
+    if (detail::is_zero(p))
         return r;
     const auto found = detail::roots01(p, tolerance);
     for (const auto &t : found.exact)
@@ -200,7 +182,7 @@ Roots inflections(const Segment &s, const Rational &tolerance) {
     require_segment(s);
     const auto dx = detail::derivative(detail::from_bezier(coordinates(s, &Point::x)));
     const auto dy = detail::derivative(detail::from_bezier(coordinates(s, &Point::y)));
-    const auto c = difference(product(dx, detail::derivative(dy)), product(dy, detail::derivative(dx)));
+    const auto c = detail::subtract(detail::multiply(dx, detail::derivative(dy)), detail::multiply(dy, detail::derivative(dx)));
     return sign_changes(c, tolerance);
 }
 
@@ -423,6 +405,152 @@ std::optional<Contour> to_quadratics(const Contour &c, const Rational &tolerance
         }
     }
     return r;
+}
+
+namespace {
+
+// The quadratic through the meeting point of the end tangents of a cubic
+// piece, when that point lies ahead of both ends.
+std::optional<Point> tangent_control(const Segment &p) {
+    Point d0 = minus(p[1], p[0]), d3 = minus(p[3], p[2]);
+    if (zero(d0))
+        d0 = minus(p[2], p[0]);
+    if (zero(d3))
+        d3 = minus(p[3], p[1]);
+    const Rational det = cross(d0, d3);
+    if (det == 0)
+        return std::nullopt;
+    const Point chord = minus(p[3], p[0]);
+    const Rational a = cross(chord, d3) / det, b = cross(d0, chord) / det;
+    if (a <= 0 || b <= 0)
+        return std::nullopt;
+    return Point{p[0].x + a * d0.x, p[0].y + a * d0.y};
+}
+
+// max(|D1|, |D2|)^2 for the cubic piece and the quadratic with control q.
+Rational elevated_gap2(const Segment &p, const Point &q) {
+    const Point e1{(p[0].x + 2 * q.x) / 3, (p[0].y + 2 * q.y) / 3};
+    const Point e2{(2 * q.x + p[3].x) / 3, (2 * q.y + p[3].y) / 3};
+    return std::max(norm2(minus(p[1], e1)), norm2(minus(p[2], e2)));
+}
+
+} // namespace
+
+std::optional<Contour> to_smooth_quadratics(const Contour &c, const Rational &tolerance, unsigned max_pieces) {
+    if (tolerance <= 0)
+        throw std::invalid_argument("Approximation tolerance must be positive");
+    const Rational allowed = tolerance * tolerance;
+    Contour r;
+    for (const auto &s : c) {
+        require_segment(s);
+        if (s.size() < 4) {
+            r.push_back(s);
+            continue;
+        }
+        const auto f = inflections(s);
+        // Cuts at exact inflections, and at the middle of enclosed ones,
+        // which only approximately separate the arcs.
+        std::vector<std::pair<Rational, bool>> at;
+        for (const auto &t : f.exact)
+            at.push_back({t, true});
+        for (const auto &i : f.enclosed)
+            at.push_back({(i[0] + i[1]) / 2, false});
+        std::sort(at.begin(), at.end());
+        std::vector<Rational> params;
+        for (const auto &[t, exact] : at)
+            params.push_back(t);
+        const auto parts = cut(s, params);
+        for (std::size_t pi = 0; pi < parts.size(); ++pi) {
+            const auto &part = parts[pi];
+            const bool loose_start = pi > 0 && !at[pi - 1].second;
+            const bool loose_end = pi + 1 < parts.size() && !at[pi].second;
+            // Bisect until every piece fits. The bound compares the cubic with
+            // the elevated quadratic at equal parameters, so beside an
+            // inflection it only shrinks linearly; halving reaches it in a
+            // few steps where an even split would need hundreds of pieces.
+            std::vector<Segment> quads;
+            bool failed = false;
+            const auto fit = [&](const auto &self, const Segment &p, bool first, bool last) -> void {
+                if (failed)
+                    return;
+                auto q = tangent_control(p);
+                // Only a piece next to an approximate cut may lose its tangents.
+                if (!q && ((first && loose_start) || (last && loose_end)))
+                    q = Point{(3 * p[1].x + 3 * p[2].x - p[0].x - p[3].x) / 4,
+                              (3 * p[1].y + 3 * p[2].y - p[0].y - p[3].y) / 4};
+                if (q && elevated_gap2(p, *q) <= allowed) {
+                    quads.push_back({p[0], *q, p[3]});
+                    return;
+                }
+                if (quads.size() + 2 > max_pieces) {
+                    failed = true;
+                    return;
+                }
+                const auto [left, right] = split(p, Rational(1, 2));
+                self(self, left, first, false);
+                self(self, right, false, last);
+            };
+            fit(fit, part, true, true);
+            if (failed || quads.size() > max_pieces)
+                return std::nullopt;
+            r.insert(r.end(), quads.begin(), quads.end());
+        }
+    }
+    return r;
+}
+
+Compatibility compatibility(const Outline &a, const Outline &b) {
+    Compatibility r;
+    const auto fail = [&](std::string why) {
+        r.compatible = false;
+        r.problem = std::move(why);
+        return r;
+    };
+    if (a.contours.size() != b.contours.size())
+        return fail("contour count " + std::to_string(a.contours.size()) + " and " + std::to_string(b.contours.size()));
+    for (std::size_t i = 0; i < a.contours.size(); ++i) {
+        const auto &ca = a.contours[i], &cb = b.contours[i];
+        if (ca.size() != cb.size())
+            return fail("contour " + std::to_string(i) + " has " + std::to_string(ca.size()) + " and " +
+                        std::to_string(cb.size()) + " segments");
+        for (std::size_t j = 0; j < ca.size(); ++j)
+            if (ca[j].size() != cb[j].size())
+                return fail("contour " + std::to_string(i) + " segment " + std::to_string(j) +
+                            " has degree " + std::to_string(ca[j].size() - 1) + " and " +
+                            std::to_string(cb[j].size() - 1));
+        if (orientation(ca) != orientation(cb))
+            r.direction_flips.push_back(i);
+    }
+    return r;
+}
+
+std::optional<Outline> interpolate(const Outline &a, const Outline &b, const Rational &t) {
+    if (!compatibility(a, b).compatible)
+        return std::nullopt;
+    Outline r = a;
+    for (std::size_t i = 0; i < r.contours.size(); ++i)
+        for (std::size_t j = 0; j < r.contours[i].size(); ++j)
+            for (std::size_t k = 0; k < r.contours[i][j].size(); ++k) {
+                auto &p = r.contours[i][j][k];
+                const auto &q = b.contours[i][j][k];
+                p = {p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t};
+            }
+    return r;
+}
+
+std::vector<Rational> unsafe_instances(const Outline &a, const Outline &b, unsigned steps) {
+    if (steps == 0)
+        throw std::invalid_argument("Expected at least one interpolation step");
+    std::vector<Rational> bad;
+    for (unsigned k = 0; k <= steps; ++k) {
+        const Rational t(k, steps);
+        const auto o = interpolate(a, b, t);
+        if (!o)
+            throw std::invalid_argument("Masters are not compatible");
+        if (fill_moments(*o).stop != FillStop::complete)
+            bad.push_back(t);
+    }
+    return bad;
 }
 
 std::optional<Outline> to_quadratics(const Outline &o, const Rational &tolerance, unsigned max_pieces) {

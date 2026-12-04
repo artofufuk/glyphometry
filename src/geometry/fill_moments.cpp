@@ -1,4 +1,6 @@
 #include <glyphometry/measure.hpp>
+#include <glyphometry/glyph_math.hpp>
+#include "polynomial.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -30,16 +32,21 @@ std::pair<Piece, Piece> halve(const Piece &p) {
     return {{left, p.at_start, false}, {right, false, p.at_end}};
 }
 
-// The curve is injective when every hodograph control lies in one open half
-// plane: its projection on the normal of that half plane is strictly monotone.
-// Equivalently, the origin is outside the convex hull of the differences.
+// The curve is injective when every nonzero hodograph control lies in one
+// open half plane with normal n: the derivative is a combination of these
+// controls with weights that are positive inside (0,1), so the projection on
+// n is strictly increasing. A zero control, as when a handle sits on its node,
+// only drops a term and is ignored. Equivalently, the origin is outside the
+// convex hull of the nonzero differences.
 bool monotone(const Segment &s) {
     std::vector<Point> d;
     for (std::size_t i = 0; i + 1 < s.size(); ++i) {
-        d.push_back(minus(s[i + 1], s[i]));
-        if (d.back().x == 0 && d.back().y == 0)
-            return false;
+        const Point v = minus(s[i + 1], s[i]);
+        if (v.x != 0 || v.y != 0)
+            d.push_back(v);
     }
+    if (d.empty())
+        return false;
     for (std::size_t i = 0; i < d.size(); ++i)
         for (std::size_t j = i + 1; j < d.size(); ++j)
             if (cross(d[i], d[j]) == 0 && dot(d[i], d[j]) < 0)
@@ -69,30 +76,79 @@ Box box(const Segment &s) {
 
 bool apart(const Box &a, const Box &b) { return a.x1 < b.x0 || b.x1 < a.x0 || a.y1 < b.y0 || b.y1 < a.y0; }
 
-// Both pieces lie in the cones at P spanned by their controls. A line through P
-// that keeps one cone in a closed half plane, touching it at most along one of
-// its own rays, and the other cone in the open half plane leaves P as the only
-// common point.
+// Both pieces lie in the cones at P spanned by their controls. A line through
+// P that holds one cone in its closed upper half plane and the other in its
+// closed lower half plane, where any rays on the line itself point in
+// opposite directions, leaves P as the only common point. This covers a
+// straight continuation, whose two rays lie on the line.
 bool cones_apart(const std::vector<Point> &a, const std::vector<Point> &b) {
     if (a.empty() || b.empty())
         return false;
-    const auto split = [](const std::vector<Point> &closed, const std::vector<Point> &open, const Point &v, int sign) {
-        for (const auto &u : closed) {
+    const auto split = [](const std::vector<Point> &up, const std::vector<Point> &down, const Point &v, int sign) {
+        for (const auto &u : up) {
             const auto c = cross(v, u) * sign;
             if (c < 0 || (c == 0 && dot(v, u) <= 0))
                 return false;
         }
-        for (const auto &u : open)
-            if (cross(v, u) * sign >= 0)
+        for (const auto &u : down) {
+            const auto c = cross(v, u) * sign;
+            if (c > 0 || (c == 0 && dot(v, u) >= 0))
                 return false;
+        }
         return true;
     };
     for (const auto *set : {&a, &b})
         for (const auto &v : *set)
-            for (int sign : {1, -1})
-                if (split(a, b, v, sign) || split(b, a, v, sign))
+            for (int sign : {1, -1}) {
+                // v as the line direction, and its reverse, so either cone may
+                // own the rays along it.
+                const Point w{-v.x, -v.y};
+                if (split(a, b, v, sign) || split(b, a, v, sign) || split(a, b, w, sign) || split(b, a, w, sign))
                     return true;
+            }
     return false;
+}
+
+// A finer test at a joint, for a cusp or a shared tangent where the hulls
+// overlap along the tangent line. The signed distance from the line through P
+// with direction v is a polynomial on each piece. If it vanishes only at the
+// end at P and is positive on one piece and negative on the other, the pieces
+// lie in opposite open half planes apart from P.
+bool strictly_beside(const Segment &s, const Point &apex, bool apex_at_start, const Point &v, int sign) {
+    std::vector<Rational> c;
+    for (const auto &p : s)
+        c.push_back(sign * cross(v, minus(p, apex)));
+    const auto f = detail::from_bezier(c);
+    if (detail::is_zero(f))
+        return false;
+    const auto r = detail::roots01(f, Rational(1, 2));
+    const Rational end = apex_at_start ? 0 : 1;
+    if (!r.enclosed.empty() || std::any_of(r.exact.begin(), r.exact.end(), [&](const Rational &t) { return t != end; }))
+        return false;
+    return detail::evaluate(f, Rational(1, 2)) > 0;
+}
+
+bool sides_apart(const Segment &a, bool a_starts, const Segment &b, bool b_starts, const Point &apex) {
+    std::vector<Point> directions;
+    for (const auto *s : {&a, &b})
+        for (const auto &p : *s)
+            if (p != apex)
+                directions.push_back(minus(p, apex));
+    for (const auto &v : directions)
+        for (int sign : {1, -1})
+            if (strictly_beside(a, apex, a_starts, v, sign) && strictly_beside(b, apex, b_starts, v, -sign))
+                return true;
+    return false;
+}
+
+// The most general joint test: every common point of two segments is a root
+// of both resultant polynomials, so when the only common point found is the
+// exact joint, there is no other.
+bool only_meet_at(const Segment &a, const Segment &b, const Point &apex) {
+    const auto x = intersections(a, b);
+    return !x.coincident && std::all_of(x.points.begin(), x.points.end(), [&](const Intersection &i) {
+        return i.exact && i.lower == apex;
+    });
 }
 
 std::vector<Point> rays(const Segment &s, const Point &apex) {
@@ -118,7 +174,9 @@ public:
             return true;
         if (forward != backward) {
             const Point &p = forward ? a.controls.back() : a.controls.front();
-            if (cones_apart(rays(a.controls, p), rays(b.controls, p)))
+            if (cones_apart(rays(a.controls, p), rays(b.controls, p)) ||
+                sides_apart(a.controls, !forward, b.controls, forward, p) ||
+                (depth >= 2 && only_meet_at(a.controls, b.controls, p)))
                 return true;
         }
         if (depth >= max_depth_)

@@ -8,6 +8,7 @@
 
 #include <array>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -140,6 +141,43 @@ struct Nearest {
 std::optional<Nearest> nearest(const Outline &outline, const Point &query,
                                const Rational &tolerance = Rational(1, 1024));
 
+// A common point of two segments. The parameters on a and b and the point are
+// exact when exact is true, and otherwise enclosed: the parameters within
+// tolerance and the point by the control hulls of both pieces.
+struct Intersection {
+    Rational ta_lower{}, ta_upper{}, tb_lower{}, tb_upper{};
+    Point lower, upper; // corners of a box holding the point
+    bool exact = false;
+};
+
+// All common points of two segments, sorted by the parameter on a. When the
+// segments share a piece of curve, coincident is true and points lists only
+// common endpoints of that piece. The method substitutes each segment into the
+// implicit equation of the other, isolates the roots of the two resulting
+// polynomials and pairs them; see docs/library.md.
+struct IntersectionSet {
+    std::vector<Intersection> points;
+    bool coincident = false;
+};
+IntersectionSet intersections(const Segment &a, const Segment &b,
+                              const Rational &tolerance = Rational(1, 1 << 20));
+
+// Boolean operations on fills. The inputs are read with the nonzero rule.
+// Segments are split at their intersections, each piece is kept when the fill
+// differs on its two sides, and the kept pieces are linked into contours with
+// the fill on the requested side. Intersections at irrational points are
+// replaced by a rational point inside their enclosure, and points closer than
+// tolerance are merged, so the result may differ from the exact boundary by
+// about tolerance near such points. Returns nothing when a step cannot be
+// completed, for example when a sample point beside a piece cannot be placed
+// off the outline.
+enum class BooleanOp { unite, intersect, subtract, exclusive };
+std::optional<Outline> remove_overlaps(const Outline &outline, Direction direction = Direction::truetype,
+                                       const Rational &tolerance = Rational(1, 1024));
+std::optional<Outline> combine(const Outline &a, const Outline &b, BooleanOp op,
+                               Direction direction = Direction::truetype,
+                               const Rational &tolerance = Rational(1, 1024));
+
 // Arc length enclosed between the chord and the control polygon length of
 // adaptive subdivisions, with square roots bounded by rationals. The width is
 // at most tolerance unless the depth limit is reached; the interval is valid
@@ -160,6 +198,37 @@ std::optional<Contour> to_quadratics(const Contour &contour, const Rational &tol
                                      unsigned max_pieces = 64);
 std::optional<Outline> to_quadratics(const Outline &outline, const Rational &tolerance,
                                      unsigned max_pieces = 64);
+
+// Quadratic approximation that keeps tangent directions, so that smooth
+// cubic nodes stay smooth. Cubics are first cut at their inflections. Each
+// piece P0..P3 becomes the quadratic whose control is the meeting point of
+// the end tangents, used only when that point lies ahead of both ends. The
+// difference to the piece, written as a cubic, has controls 0, D1, D2, 0, so
+// corresponding points are at most max(|D1|, |D2|) apart; a piece is halved
+// until this bound is within tolerance. Only a piece next to an inflection at an irrational parameter
+// may fall back to the control of to_quadratics, since the cut there is not
+// exactly at the inflection. Returns nothing when an arc between inflections needs more than max_pieces.
+std::optional<Contour> to_smooth_quadratics(const Contour &contour, const Rational &tolerance,
+                                            unsigned max_pieces = 64);
+
+// Masters of a variable glyph must match in structure to interpolate.
+// compatible is false with a description of the first mismatch in contour or
+// segment count or segment degree. direction_flips lists contours whose
+// orientation differs between the masters, a common source of interpolation
+// errors even when the structure matches.
+struct Compatibility {
+    bool compatible = true;
+    std::string problem;
+    std::vector<std::size_t> direction_flips;
+};
+Compatibility compatibility(const Outline &a, const Outline &b);
+
+// (1 - t) a + t b control by control. Nothing when the structure differs.
+std::optional<Outline> interpolate(const Outline &a, const Outline &b, const Rational &t);
+
+// The instances t = k / steps, k = 0..steps, whose contours are not proved
+// simple and disjoint: kinks and crossings that appear between masters.
+std::vector<Rational> unsafe_instances(const Outline &a, const Outline &b, unsigned steps = 16);
 
 // Truetype point lists. The first point is always the on-curve start of the
 // first segment. An on-curve point between two quadratics is left implied

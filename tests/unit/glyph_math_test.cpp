@@ -1,5 +1,6 @@
 #include "measure_fixtures.hpp"
 #include <glyphometry/font.hpp>
+#include <glyphometry/fast_math.hpp>
 #include <glyphometry/glyph_math.hpp>
 #include "polynomial.hpp"
 
@@ -31,7 +32,7 @@ void curves() {
     const auto [left, right] = split(cubic, t);
     require(left.front() == cubic.front() && right.back() == cubic.back(), "split ends");
     require(left.back() == evaluate(cubic, t) && right.front() == left.back(), "split joint");
-    for (const Rational u : {Rational(0), Rational(1, 4), Rational(3, 5), Rational(1)}) {
+    for (const Rational &u : {Rational(0), Rational(1, 4), Rational(3, 5), Rational(1)}) {
         require(evaluate(left, u) == evaluate(cubic, u * t), "left half reparametrized");
         require(evaluate(right, u) == evaluate(cubic, t + u * (1 - t)), "right half reparametrized");
         require(evaluate(subsegment(cubic, Rational(1, 5), Rational(7, 8)), u) ==
@@ -42,7 +43,7 @@ void curves() {
     require(e.size() == 4, "quadratic elevated to cubic");
     const auto line = elevate(Segment{{0, 0}, {3, 6}});
     require(line[1] == Point{Rational(3, 2), 3}, "line elevated to quadratic");
-    for (const Rational u : {Rational(1, 7), Rational(1, 2), Rational(5, 6)}) {
+    for (const Rational &u : {Rational(1, 7), Rational(1, 2), Rational(5, 6)}) {
         require(evaluate(e, u) == evaluate(quad, u), "elevation keeps the curve");
         require(evaluate(reversed(cubic), u) == evaluate(cubic, 1 - u), "reversal");
     }
@@ -114,7 +115,7 @@ Rational distance2(const Point &a, const Point &b) {
 
 void quadratics() {
     const Contour c{cubic, {{4, 2}, {0, 0}}};
-    for (const Rational tol : {Rational(1), Rational(1, 10), Rational(1, 1000)}) {
+    for (const Rational &tol : {Rational(1), Rational(1, 10), Rational(1, 1000)}) {
         const auto q = to_quadratics(c, tol);
         require(q && q->back() == c.back(), "line kept");
         const std::size_t n = q->size() - 1;
@@ -286,6 +287,138 @@ void closest() {
     require(!nearest(Outline{}, {0, 0}), "empty outline");
 }
 
+double gap(const Segment &a, const Segment &b, const Intersection &x) {
+    const auto p = evaluate(a, (x.ta_lower + x.ta_upper) / 2), q = evaluate(b, (x.tb_lower + x.tb_upper) / 2);
+    return std::hypot((p.x - q.x).convert_to<double>(), (p.y - q.y).convert_to<double>());
+}
+
+void crossing_curves() {
+    auto r = intersections(Segment{{0, 0}, {4, 4}}, Segment{{0, 4}, {4, 0}});
+    require(r.points.size() == 1 && r.points[0].exact && r.points[0].lower == Point{2, 2} &&
+                r.points[0].ta_lower == Rational(1, 2) && r.points[0].tb_lower == Rational(1, 2),
+            "crossing lines");
+    require(intersections(Segment{{0, 0}, {4, 0}}, Segment{{0, 1}, {4, 1}}).points.empty(), "parallel lines");
+    r = intersections(Segment{{0, 0}, {4, 0}}, Segment{{2, 0}, {6, 0}});
+    require(r.coincident && r.points.size() == 2, "overlapping lines");
+    require(intersections(cubic, cubic).coincident, "a segment coincides with itself");
+    r = intersections(Segment{{0, 0}, {4, 0}}, Segment{{4, 0}, {4, 4}});
+    require(r.points.size() == 1 && r.points[0].ta_lower == 1 && r.points[0].tb_lower == 0, "shared end");
+
+    // The arch x = 2 - 2t, y = 4t(1 - t) against y = 1/2 and y = 1.
+    const Segment arch{{2, 0}, {1, 2}, {0, 0}};
+    r = intersections(arch, Segment{{-1, Rational(1, 2)}, {3, Rational(1, 2)}}, Rational(1, 1 << 24));
+    require(r.points.size() == 2 && !r.points[0].exact, "two irrational points");
+    const double h = std::sqrt(0.5);
+    for (std::size_t k = 0; k < 2; ++k) {
+        const double x = 1 + (k ? -h : h);
+        require(r.points[k].lower.x.convert_to<double>() <= x && x <= r.points[k].upper.x.convert_to<double>(),
+                "irrational point enclosed");
+    }
+    r = intersections(arch, Segment{{0, 1}, {3, 1}});
+    require(r.points.size() == 1 && r.points[0].exact && r.points[0].lower == Point{1, 1}, "tangent point");
+
+    // y = 9t(1 - t)(1 - 2t) meets the x axis, written as a cubic, at three nodes.
+    const Segment wave{{0, 0}, {1, 3}, {2, -3}, {3, 0}}, axis{{0, 0}, {1, 0}, {2, 0}, {3, 0}};
+    r = intersections(wave, axis);
+    require(r.points.size() == 3 && r.points[1].exact && r.points[1].lower == Point{Rational(3, 2), 0},
+            "wave crosses its axis");
+    // Two genuine cubics: every reported pair is the same point.
+    const Segment other{{0, -2}, {4, 1}, {-1, 2}, {3, 3}};
+    r = intersections(wave, other);
+    require(!r.points.empty(), "cubics meet");
+    for (const auto &x : r.points)
+        require(gap(wave, other, x) < 1e-5, "paired parameters give one point");
+    // Brute force sign count along wave of the implicit test through sampling.
+    int changes = 0;
+    for (int k = 0; k < 4000; ++k) {
+        const auto p = evaluate(other, Rational(k, 4000)), q = evaluate(other, Rational(k + 1, 4000));
+        for (const auto &x : intersections(wave, Segment{p, q}).points)
+            changes += x.tb_lower < 1;
+    }
+    require(changes == static_cast<int>(r.points.size()), "count agrees with a fine polyline");
+}
+
+Rational fill_area(const Outline &o) {
+    const auto f = fill_moments(o);
+    require(f.stop == FillStop::complete, "boolean result is simple and disjoint");
+    return f.moments.area;
+}
+
+void booleans() {
+    const auto a = shape({rect(0, 0, 2, 2)}), b = shape({rect(1, 1, 3, 3)});
+    const auto u = combine(a, b, BooleanOp::unite);
+    require(u && u->contours.size() == 1 && u->contours[0].size() == 8 && fill_area(*u) == 7, "union");
+    require(orientation(u->contours[0]) == -1, "truetype result runs clockwise");
+    require(fill_area(*combine(a, b, BooleanOp::intersect)) == 1, "intersection");
+    require(fill_area(*combine(a, b, BooleanOp::subtract)) == 3, "difference");
+    const auto x = combine(a, b, BooleanOp::exclusive);
+    require(x && x->contours.size() == 2 && winding_moments(*x).area == -6, "exclusive or touches at two corners");
+    require(combine(a, shape({rect(5, 5, 6, 6)}), BooleanOp::intersect)->contours.empty(), "disjoint intersection");
+
+    // Same direction nesting and a self overlapping contour.
+    const auto ring = remove_overlaps(shape({rect(0, 0, 4, 4), rect(1, 1, 3, 3)}));
+    require(ring && ring->contours.size() == 1 && fill_area(*ring) == 16, "nested overlap removed");
+    const auto bow = remove_overlaps(shape({polygon({{0, 0}, {2, 2}, {2, 0}, {0, 2}})}), Direction::postscript);
+    require(bow && bow->contours.size() == 2 && winding_moments(*bow).area == 2, "figure eight splits");
+
+    // Shared edges: two squares side by side merge into one rectangle.
+    const auto pair = combine(a, shape({rect(2, 0, 4, 2)}), BooleanOp::unite);
+    require(pair && pair->contours.size() == 1 && fill_area(*pair) == 8, "shared edge");
+
+    // Curves meeting at irrational points: the area stays within the
+    // certified interval of the exact union, widened by the snapping.
+    const auto lens = shape({Contour{{{0, 0}, {4, 0}}, {{4, 0}, {2, 4}, {0, 0}}}});
+    const auto shifted = transformed(lens, Affine{1, 0, 0, 1, 1, Rational(1, 3)});
+    const Rational tol(1, 4096);
+    const auto merged = combine(lens, shifted, BooleanOp::unite, Direction::postscript, tol);
+    require(merged && merged->contours.size() == 1, "curved union");
+    const auto exact = run(lens, shifted).regions[static_cast<std::size_t>(RegionOp::set_union)].area;
+    const Rational area = fill_area(*merged), slack = 64 * tol;
+    require(exact.lower - slack <= area && area <= exact.upper + slack, "curved union area");
+}
+
+void smooth_quadratics() {
+    // A quarter circle cubic and an S curve with an exact inflection at 1/2.
+    const Rational k(55228, 100000);
+    const Segment arc{{1, 0}, {1, k}, {k, 1}, {0, 1}};
+    const Segment wave{{0, 0}, {1, 1}, {2, -1}, {3, 0}};
+    for (const auto &curve : {arc, wave}) {
+        const Contour c{curve, {curve.back(), curve.front()}};
+        const Rational tol(1, 2000);
+        const auto q = to_smooth_quadratics(c, tol);
+        require(q && q->back() == c.back(), "smooth conversion");
+        const auto j = joins(*q);
+        for (std::size_t i = 0; i + 2 < q->size(); ++i)
+            require(j[i] == Join::smooth || j[i] == Join::curvature_continuous, "tangents kept");
+        // Every piece stays within the tolerance of its part of the cubic.
+        const auto plain = to_quadratics(c, tol);
+        require(plain && plain->size() <= q->size() + 8, "comparable piece count");
+    }
+    const auto w = to_smooth_quadratics(Contour{wave, {{3, 0}, {0, 0}}}, Rational(1, 100));
+    bool node_at_inflection = false;
+    for (const auto &seg : *w)
+        node_at_inflection = node_at_inflection || seg.front() == Point{Rational(3, 2), 0};
+    require(node_at_inflection, "node at the inflection");
+}
+
+void masters() {
+    const auto light = shape({rect(0, 0, 2, 4)}), bold = shape({rect(0, 0, 4, 4)});
+    auto c = compatibility(light, bold);
+    require(c.compatible && c.direction_flips.empty(), "compatible masters");
+    const auto mid = interpolate(light, bold, Rational(1, 2));
+    require(mid && fill_moments(*mid).moments.area == 12, "interpolated instance");
+    c = compatibility(light, shape({reversed(bold.contours[0])}));
+    require(c.compatible && c.direction_flips == std::vector<std::size_t>{0}, "direction flip");
+    c = compatibility(light, shape({polygon({{0, 0}, {1, 0}, {0, 1}})}));
+    require(!c.compatible && c.problem == "contour 0 has 4 and 3 segments", "segment count mismatch");
+    require(!interpolate(light, Outline{}, Rational(1, 2)), "no instance without structure");
+    // Moving two corners past each other twists the square into a bow tie.
+    const auto twisted = shape({polygon({{0, 0}, {4, 0}, {0, 4}, {4, 4}})});
+    const auto bad = unsafe_instances(shape({rect(0, 0, 4, 4)}), twisted, 8);
+    require(!bad.empty() && bad.back() == 1 && bad.front() > 0, "kink between masters");
+    require(unsafe_instances(light, bold, 8).empty(), "safe interpolation");
+}
+
 void glyph(const char *path) {
     const Font font{std::filesystem::path(path)};
     const auto o = font.outline(152);
@@ -313,7 +446,7 @@ void glyph(const char *path) {
             require(extrema(s).exact.empty() && extrema(s).enclosed.empty(), "every extreme on a node");
     }
     require(added > 0, "slant needs new extreme points");
-    for (const Rational h : {Rational(0), Rational(700), Rational(1000), Rational(1700)}) {
+    for (const Rational &h : {Rational(0), Rational(700), Rational(1000), Rational(1700)}) {
         int sum = 0, running = 0;
         bool inside = false;
         const auto x = crossings(o, h);
@@ -328,6 +461,51 @@ void glyph(const char *path) {
     require(crossings(o, 1556).empty(), "gap above the body");
     const auto edges = crossings(o, 1667);
     require(edges.size() == 2 && edges[0].direction == 0 && edges[1].direction == 0, "dot edges touch");
+    // Aogonek: the ogonek overlaps the A. Inclusion and exclusion holds
+    // exactly, since this glyph's intersections are rational.
+    const auto ao = font.outline(198);
+    require(fill_moments(ao).stop != FillStop::complete, "Aogonek overlaps");
+    Outline letter = ao, hook = ao;
+    letter.contours.pop_back();
+    hook.contours = {ao.contours.back()};
+    const auto merged = remove_overlaps(ao);
+    require(merged && merged->contours.size() == 2, "ogonek merged into the A");
+    const auto common = combine(letter, hook, BooleanOp::intersect);
+    require(common && fill_area(*merged) == fill_area(letter) + fill_area(hook) - fill_area(*common),
+            "inclusion and exclusion");
+    require(fill_area(*merged) == Rational(9061799, 12), "Aogonek area");
+    // The floating point copy agrees with exact arithmetic.
+    const FastOutline fast(o);
+    const auto fb = fast.bounds();
+    require(fb && (*fb)[0] == 115 && (*fb)[1] == -29 && (*fb)[2] == 1497 && (*fb)[3] == 1870, "fast bounds");
+    std::size_t probes = 0;
+    for (int i = 0; i <= 40; ++i)
+        for (int j = 0; j <= 40; ++j) {
+            // Grid points include nodes and points on straight edges.
+            const Rational px = 100 + Rational(i * 1400, 40), py = -50 + Rational(j * 1950, 40);
+            const auto w = winding_at(o, {px, py});
+            require(fast.contains(px.convert_to<double>(), py.convert_to<double>()) == (w && *w != 0),
+                    "fast containment");
+            ++probes;
+        }
+    require(probes == 1681, "grid probes");
+    // On a dot's edge and level with its corners: decided exactly.
+    require(!fast.contains(600, 1870) && fast.contains(600, 1700) && !fast.contains(400, 1667),
+            "points level with nodes");
+    require(fast.exact_fallbacks() > 0, "exact fallback near nodes");
+    for (const auto &q : std::vector<Point>{{0, 0}, {800, 900}, {1000, 1800}, {600, 1700}}) {
+        const auto e = nearest(o, q, Rational(1, 1 << 20));
+        const auto f = fast.nearest(q.x.convert_to<double>(), q.y.convert_to<double>());
+        const double lo = std::sqrt(e->distance2_lower.convert_to<double>());
+        const double hi = std::sqrt(e->distance2_upper.convert_to<double>());
+        require(f && lo - 1e-6 <= f->distance && f->distance <= hi + 1e-6, "fast nearest");
+    }
+    const auto fx = fast.crossings(1000);
+    const auto ex = crossings(o, 1000);
+    require(fx.size() == ex.size(), "fast crossings count");
+    for (std::size_t k = 0; k < fx.size(); ++k)
+        require(ex[k].x_lower.convert_to<double>() - 1e-6 <= fx[k] && fx[k] <= ex[k].x_upper.convert_to<double>() + 1e-6,
+                "fast crossings agree");
     const auto len = arc_length(o);
     require(len.upper - len.lower <= Rational(1, 1024) && len.lower > 0, "glyph perimeter");
     require(b->xmin < m->centroid.x && m->centroid.x < b->xmax && b->ymin < m->centroid.y && m->centroid.y < b->ymax,
@@ -350,6 +528,10 @@ int main(int argc, char **argv) {
         curvatures();
         horizontal();
         closest();
+        crossing_curves();
+        booleans();
+        smooth_quadratics();
+        masters();
         if (argc > 1)
             glyph(argv[1]);
     } catch (const std::exception &e) {

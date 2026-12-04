@@ -77,7 +77,7 @@ install/bin/glyphometry-verify inputs.json moments.json
 use the library
 
 ```cmake
-find_package(glyphometry 0.9 CONFIG REQUIRED COMPONENTS core verifier)
+find_package(glyphometry 0.10 CONFIG REQUIRED COMPONENTS core verifier)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry glyphometry::verifier)
 ```
 
@@ -85,9 +85,15 @@ the header `glyphometry/glyph_math.hpp` gives font tools exact curve
 splitting, degree elevation, affine transforms, contour direction correction,
 tight bounds, mass properties, curvature and curvature continuity, extremes
 and inflections, crossings with a horizontal line, nearest points, certified
-arc length and cubic to quadratic conversion with a proved error bound. see [outline math for font tools](docs/library.md).
+arc length, curve intersections, overlap removal and boolean operations,
+cubic to quadratic conversion with a proved error bound, with or without
+kept tangents, and compatibility checks for variable glyph masters.
+`glyphometry/fast_math.hpp` answers hit tests and nearest point queries in
+floating point and falls back to exact arithmetic when the answer is close.
+see [outline math for font tools](docs/library.md).
 
 - [outline math for font tools](docs/library.md)
+- [changes](CHANGES.md)
 - [geometry and support limits](docs/geometry.md)
 - [examples and reproduction commands](docs/experiments.md)
 - [validation](VALIDATION.md)

@@ -115,3 +115,20 @@ the [evidence directory](https://github.com/artofufuk/glyphometry/tree/v0.9.0/ev
 contains the placement packet, verifier output, corpus and full grid records,
 and local test results. the [0.8.0 validation](https://github.com/artofufuk/glyphometry/blob/v0.8.0/VALIDATION.md)
 covers the earlier single-placement localization experiment.
+
+outline math in 0.10.0
+
+the outline functions are checked by `glyph_math_test` and
+`winding_moments_test`. they cover intersections of lines, quadratics and
+cubics with exact and enclosed points, coincident curves, boolean operations
+on squares, rings, a figure eight, shared edges and curved lenses, smooth
+quadratic conversion against its error bound, master compatibility and
+interpolation, and agreement of the floating point hit test with the exact
+winding on a 41 by 41 grid. the fill certificate was run on every glyph of
+three fonts: 365 of 365 in atkinson hyperlegible, 589 of 589 in bangers and
+6177 of 6178 in dejavu sans 2.35. the remaining dejavu glyph, `ţ`, has a
+comma that touches the stem at one point, so refusing it is correct.
+
+all tests passed in a release build and under undefined behaviour sanitizer
+on macOS with apple clang. the address sanitizer and the fuzz targets were
+not run for this release, and the hosted continuous integration did not run.

@@ -17,6 +17,12 @@ void trim(Polynomial &p);
 Rational evaluate(const Polynomial &p, const Rational &t);
 Polynomial derivative(const Polynomial &p);
 
+Polynomial add(Polynomial a, const Polynomial &b);
+Polynomial subtract(Polynomial a, const Polynomial &b);
+Polynomial multiply(const Polynomial &a, const Polynomial &b);
+bool is_zero(const Polynomial &p);
+Polynomial gcd(Polynomial a, Polynomial b);
+
 // Power coefficients of a Bezier coordinate from its controls.
 Polynomial from_bezier(const std::vector<Rational> &controls);
 

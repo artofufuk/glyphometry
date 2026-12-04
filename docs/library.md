@@ -202,6 +202,100 @@ neighbouring controls. `from_truetype_points` reads such a list back with the
 rule of the font reader. the tests check that the round trip reproduces every
 contour of `Ö` in dejavu sans 2.35 exactly.
 
+smooth truetype output
+
+`to_smooth_quadratics(c, tolerance)` keeps the tangent directions of the
+cubics, so a smooth node stays smooth in the converted font. each cubic is
+first cut at its inflections, since a quadratic cannot turn both ways. a piece
+`P0..P3` then becomes the quadratic whose control `Q` is the meeting point of
+the two end tangents, accepted only when `Q` lies ahead of both ends. written
+as a cubic the quadratic has controls `P0, (P0 + 2Q)/3, (2Q + P3)/3, P3`, so
+the difference to the piece has controls `0, D1, D2, 0` and corresponding
+points are at most `max(|D1|, |D2|)` apart. a piece is halved until that
+bound is within tolerance. beside an inflection the bound only shrinks
+linearly with the piece, which is why halving is used rather than an even
+split: the pieces get short near the inflection and stay long elsewhere.
+an inflection at an irrational parameter is cut at the middle of its
+enclosure, and only the two pieces beside that cut may fall back to the
+control of `to_quadratics`.
+
+intersections
+
+`intersections(a, b)` finds every common point of two segments. a line has
+the implicit equation `n · (p - p0) = 0`. a quadratic or a cubic is
+implicitized by the bezout matrix of its two coordinate polynomials, whose
+determinant is a polynomial in `x, y` that vanishes exactly on the curve.
+substituting the other segment gives a polynomial in its parameter, of degree
+at most 9 for two cubics, whose roots in [0,1] are isolated as above. this is
+done in both directions and the candidates on `a` are paired with those on
+`b` whose enclosing hulls overlap. pairs that remain ambiguous are refined
+with a sixteenth of the tolerance, at most 24 times. a rational root on both
+sides gives an exact point. when the substituted polynomial vanishes
+identically the curves share a piece, `coincident` is set and the ends of the
+shared piece are reported.
+
+overlaps and boolean operations
+
+`remove_overlaps(o)` returns the nonzero fill of `o` as contours that neither
+cross nor overlap, and `combine(a, b, op)` unites, intersects, subtracts or
+takes the exclusive or of two fills. every segment is split at its
+intersections with all others. an irrational intersection is replaced by a
+rational point inside its enclosure, and points closer than the tolerance are
+merged into one vertex. each piece is then judged by the exact winding
+numbers just left and right of the middle of the original curve, which is
+the step that decides which pieces belong to the result. kept pieces are
+linked at each vertex by the sharpest left turn, pieces that run along each
+other are kept once, and pieces of the same segment or collinear lines are
+joined again. the result has the requested direction. exact input with
+rational crossings gives the exact fill, otherwise the boundary moves by
+about the tolerance near the replaced points. the tests check union,
+intersection, difference and exclusive or of squares, a ring, a figure eight
+split at its crossing, a shared edge and two curved lenses whose union area
+must fall inside the certified interval of the exact region, and the
+inclusion exclusion identity on every contour pair of `Ą` in dejavu sans.
+
+fast double path
+
+`glyphometry/fast_math.hpp` is for work that runs while the pointer moves.
+`FastOutline` converts an outline once to doubles and keeps the exact outline
+beside it. `contains(x, y)` counts crossings in floating point and accepts the
+answer only when every crossing is clear of nodes and tangencies by a margin
+well above the rounding error. otherwise it computes the exact winding at the
+same point, and `exact_fallbacks()` counts how often that happened.
+`nearest`, `crossings` and `bounds` use the same root finding in doubles and
+skip segments whose box cannot matter. on a recent laptop a hit test takes
+about 2 µs against 7 to 10 µs exact, and a nearest point about 4 µs against
+600 µs exact. the tests compare `contains` with the exact winding on a 41 by
+41 grid over a glyph.
+
+variable glyphs
+
+`compatibility(a, b)` checks that two masters have the same contour count,
+the same segment count per contour and the same degree per segment, and
+names the first mismatch. contours whose direction differs between masters
+are listed in `direction_flips`, since they interpolate through a degenerate
+shape even when the structure matches. `interpolate(a, b, t)` mixes the
+controls exactly. `unsafe_instances(a, b, steps)` runs the fill certificate
+on each instance `t = k/steps` and returns those where a contour is not
+proved simple or contours meet, which finds kinks and crossings that appear
+only between the masters.
+
+fill certificate
+
+`fill_moments` proves that the contours are simple and pairwise disjoint
+before it trusts the area. besides crossings it has to accept the shapes
+editors produce: a handle retracted onto its node, two segments that continue
+in a straight line, and a cusp. a zero hodograph difference is ignored when
+checking that a piece is monotone. at a joint, the two outgoing directions
+are compared by a cone test that also accepts opposite rays on one line. at
+a cusp the two pieces leave in the same direction, so the test instead
+checks with a polynomial that each lies strictly on its own side of the
+common tangent. when none of these decides, the exact intersections of the
+two pieces are computed and they must meet only at the joint. on all glyphs
+of atkinson hyperlegible, bangers and dejavu sans 2.35 the certificate
+succeeds except for one dejavu glyph, `ţ`, whose comma truly touches the
+stem at a point.
+
 mass properties
 
 `mass_properties(o)` returns the area, centroid and central second moments

@@ -35,15 +35,6 @@ std::pair<Polynomial, Polynomial> divide(Polynomial a, const Polynomial &b) {
     return {q, a};
 }
 
-Polynomial gcd(Polynomial a, Polynomial b) {
-    while (!(b.size() == 1 && b[0] == 0)) {
-        auto r = divide(a, b).second;
-        a = std::move(b);
-        b = std::move(r);
-    }
-    return a;
-}
-
 // Bernstein coefficients on [0,1]: b_i = sum_k C(i,k) / C(n,k) a_k.
 std::vector<Rational> bernstein(const Polynomial &p) {
     const unsigned n = static_cast<unsigned>(p.size() - 1);
@@ -128,6 +119,44 @@ void trim(Polynomial &p) {
         p.push_back(0);
 }
 
+Polynomial add(Polynomial a, const Polynomial &b) {
+    a.resize(std::max(a.size(), b.size()), 0);
+    for (std::size_t i = 0; i < b.size(); ++i)
+        a[i] += b[i];
+    trim(a);
+    return a;
+}
+
+Polynomial subtract(Polynomial a, const Polynomial &b) {
+    a.resize(std::max(a.size(), b.size()), 0);
+    for (std::size_t i = 0; i < b.size(); ++i)
+        a[i] -= b[i];
+    trim(a);
+    return a;
+}
+
+Polynomial multiply(const Polynomial &a, const Polynomial &b) {
+    Polynomial c(a.size() + b.size() - 1, 0);
+    for (std::size_t i = 0; i < a.size(); ++i)
+        for (std::size_t j = 0; j < b.size(); ++j)
+            c[i + j] += a[i] * b[j];
+    trim(c);
+    return c;
+}
+
+bool is_zero(const Polynomial &p) { return p.size() == 1 && p[0] == 0; }
+
+Polynomial gcd(Polynomial a, Polynomial b) {
+    trim(a);
+    trim(b);
+    while (!is_zero(b)) {
+        auto r = divide(a, b).second;
+        a = std::move(b);
+        b = std::move(r);
+    }
+    return a;
+}
+
 Rational evaluate(const Polynomial &p, const Rational &t) {
     Rational v = 0;
     for (std::size_t i = p.size(); i-- > 0;)
@@ -172,7 +201,7 @@ RootSet roots01(Polynomial p, const Rational &tolerance) {
     const auto g = gcd(p, derivative(p));
     Polynomial f = divide(p, g).first;
     // Roots at the ends of [0,1] are exact; divide them out.
-    for (const Rational end : {Rational(0), Rational(1)})
+    for (const Rational &end : {Rational(0), Rational(1)})
         if (evaluate(f, end) == 0) {
             r.exact.push_back(end);
             f = divide(f, Polynomial{-end, 1}).first;
