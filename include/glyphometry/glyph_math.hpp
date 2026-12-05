@@ -254,6 +254,23 @@ std::optional<Outline> interpolate(const Outline &a, const Outline &b, const Rat
 // simple and disjoint: kinks and crossings that appear between masters.
 std::vector<Rational> unsafe_instances(const Outline &a, const Outline &b, unsigned steps = 16);
 
+// The double point of a cubic inside [0,1], found in closed form: a cubic
+// crosses itself at most once. loop gives parameters s < u with
+// evaluate(segment, s) == evaluate(segment, u); cusp gives s == u where the
+// derivative vanishes. The parameters are exact when exact is true and
+// otherwise enclosed within tolerance, and the point lies in the box
+// lower..upper. collinear marks a cubic whose controls lie on one line, which
+// may run back over itself; its overlap is not described. Lines and
+// quadratics give none.
+struct SelfIntersection {
+    enum class Kind { none, loop, cusp, collinear };
+    Kind kind = Kind::none;
+    std::array<Rational, 2> s{}, u{}; // lower and upper bounds
+    Point lower, upper;
+    bool exact = false;
+};
+SelfIntersection self_intersection(const Segment &segment, const Rational &tolerance = Rational(1, 1 << 20));
+
 // Exact hazards along the whole interpolation path (1 - t) a + t b, t in
 // [0,1]. unsafe_instances samples a few instances; these checks cover every
 // t, because each quantity is a polynomial of degree at most two in t.

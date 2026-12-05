@@ -13,6 +13,11 @@ sampled instances. area collapse, retracting and reversing handles, smooth
 nodes that break and tangents that oppose are located at exact or enclosed
 values of `t`, using that each of these quantities is at most quadratic in `t`.
 
+`self_intersection` locates the loop or cusp of a cubic in closed form, with
+exact parameters where they are rational and enclosures otherwise. the
+outline fuzz target now also drives `self_intersection`, `match_masters` and
+`interpolation_hazards`, and traps when an exact loop does not close.
+
 0.10.0
 
 outline math for font tools grew into a full library. new are exact curve

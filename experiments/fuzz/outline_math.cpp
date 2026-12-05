@@ -55,6 +55,15 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size
                 (void)intersections(s, t);
         (void)to_smooth_quadratics(a.contours[0], Rational(1, 64));
         (void)compatibility(a, b);
+        for (const auto &s : a.contours[0]) {
+            const auto d = self_intersection(s, Rational(1, 1 << 16));
+            if (d.exact && d.kind == SelfIntersection::Kind::loop && evaluate(s, d.s[0]) != evaluate(s, d.u[0]))
+                __builtin_trap(); // an exact loop must close
+        }
+        if (compatibility(a, b).compatible) {
+            (void)match_masters(a, b);
+            (void)interpolation_hazards(a, b);
+        }
         (void)combine(a, b, static_cast<BooleanOp>(data[2] % 4));
     } catch (const std::invalid_argument &) {
         // degenerate segments are rejected by design

@@ -453,6 +453,35 @@ void masters() {
             "start restored");
 }
 
+void double_points() {
+    using K = SelfIntersection::Kind;
+    require(self_intersection(cubic).kind == K::none, "s curve has no double point");
+    require(self_intersection(quad).kind == K::none, "quadratic has no double point");
+    // Symmetric loop: s + u = 1 and the point is exact.
+    const Segment loop{{0, 0}, {Rational(13, 7), 3}, {Rational(-6, 7), 3}, {1, 0}};
+    const auto l = self_intersection(loop);
+    require(l.kind == K::loop && l.exact && l.s[0] == Rational(1, 8) && l.u[0] == Rational(7, 8), "symmetric loop");
+    require(evaluate(loop, l.s[0]) == evaluate(loop, l.u[0]) && l.lower == evaluate(loop, l.s[0]), "loop point");
+    // An asymmetric loop with irrational parameters is enclosed.
+    const Segment skew{{0, 0}, {5, 3}, {-2, 4}, {2, 0}};
+    const Rational tol(1, 1 << 30);
+    const auto k = self_intersection(skew, tol);
+    require(k.kind == K::loop && !k.exact, "irrational loop enclosed");
+    require(k.s[1] - k.s[0] <= 2 * tol && k.s[1] < k.u[0], "narrow ordered parameters");
+    require(k.lower.x <= k.upper.x && k.lower.y <= k.upper.y, "nonempty point box");
+    const auto ps = evaluate(skew, k.s[0]), pu = evaluate(skew, k.u[1]);
+    const double gap = std::hypot(static_cast<double>(ps.x - pu.x), static_cast<double>(ps.y - pu.y));
+    require(gap < 1e-6, "both parameters reach the same point");
+    // Crossed handles of equal length make a cusp at one half.
+    const auto c = self_intersection(Segment{{0, 0}, {1, 1}, {0, 1}, {1, 0}});
+    require(c.kind == K::cusp && c.s[0] == Rational(1, 2), "cusp");
+    require(tangent(Segment{{0, 0}, {1, 1}, {0, 1}, {1, 0}}, c.s[0]) == Point{}, "zero speed at the cusp");
+    // The loop of the full cubic lies outside the segment.
+    const auto cut = subsegment(loop, 0, Rational(1, 2));
+    require(self_intersection(cut).kind == K::none, "loop outside the segment");
+    require(self_intersection(Segment{{0, 0}, {3, 0}, {-1, 0}, {2, 0}}).kind == K::collinear, "collinear cubic");
+}
+
 void hazards() {
     using H = HazardKind;
     const auto light = shape({rect(0, 0, 2, 4)}), bold = shape({rect(0, 0, 4, 4)});
@@ -611,6 +640,7 @@ int main(int argc, char **argv) {
         smooth_quadratics();
         masters();
         hazards();
+        double_points();
         if (argc > 1)
             glyph(argv[1]);
     } catch (const std::exception &e) {

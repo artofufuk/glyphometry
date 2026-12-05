@@ -303,6 +303,15 @@ become corners between the masters (`smoothness_lost`) and where their
 tangents oppose each other (`cusp`). a collapse at `t = 1/4` is reported
 even though sampling at thirds would step over it.
 
+`self_intersection(segment)` finds the double point of a cubic in closed
+form. with `B(s) = a s^3 + b s^2 + c s + d`, a point where `B(s) = B(u)` and
+`s != u` satisfies `a (S^2 - P) + b S + c = 0` for `S = s + u` and
+`P = s u`. crossing with `a` leaves a linear equation for `S`, then `P`
+follows and `s`, `u` are the roots of `z^2 - S z + P`. only that last square
+root can be irrational; it is then enclosed by bisection until both
+parameters are decided against the ends of the segment. a zero discriminant
+is a cusp. a cubic whose controls lie on one line is reported as `collinear`.
+
 fill certificate
 
 `fill_moments` proves that the contours are simple and pairwise disjoint
