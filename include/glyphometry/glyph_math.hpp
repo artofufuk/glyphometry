@@ -291,6 +291,9 @@ struct Hazard {
     std::size_t contour = 0, segment = 0;
     Roots at;
 };
+// Stable lowercase names, as in the list above, for reports and json.
+const char *name(HazardKind kind);
+
 std::optional<std::vector<Hazard>> interpolation_hazards(const Outline &a, const Outline &b,
                                                          const Rational &tolerance = Rational(1, 1 << 20));
 

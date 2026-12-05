@@ -58,6 +58,16 @@ Roots only_interior(Roots r) {
 
 } // namespace
 
+const char *name(HazardKind kind) {
+    switch (kind) {
+    case HazardKind::area_zero: return "area_zero";
+    case HazardKind::control_collapse: return "control_collapse";
+    case HazardKind::smoothness_lost: return "smoothness_lost";
+    case HazardKind::cusp: return "cusp";
+    }
+    return "unknown";
+}
+
 std::optional<std::vector<Hazard>> interpolation_hazards(const Outline &a, const Outline &b,
                                                          const Rational &tolerance) {
     if (!compatibility(a, b).compatible)

@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <iostream>
 #include <numbers>
+#include <string>
 
 namespace {
 using namespace measure_examples;
@@ -502,6 +503,10 @@ void hazards() {
     using H = HazardKind;
     const auto light = shape({rect(0, 0, 2, 4)}), bold = shape({rect(0, 0, 4, 4)});
     require(interpolation_hazards(light, bold)->empty(), "clean path");
+    require(std::string(name(H::area_zero)) == "area_zero" && std::string(name(H::cusp)) == "cusp" &&
+                std::string(name(H::control_collapse)) == "control_collapse" &&
+                std::string(name(H::smoothness_lost)) == "smoothness_lost",
+            "hazard names");
     require(!interpolation_hazards(light, Outline{}), "incompatible masters");
     // A square whose right side moves past its left: area zero at t = 1/2.
     const auto mirrored = shape({polygon({{0, 0}, {-4, 0}, {-4, 4}, {0, 4}})});

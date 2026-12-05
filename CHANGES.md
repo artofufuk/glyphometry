@@ -26,6 +26,8 @@ rationals. such triangles are now skipped and the chords bound them. a new
 test, `outline_math_smoke`, replays the outline fuzz target on the finding
 and on 200 fixed inputs in every ctest run, without libFuzzer.
 
+`name(HazardKind)` gives the stable lowercase name of a hazard for reports.
+
 0.10.0
 
 outline math for font tools grew into a full library. new are exact curve
