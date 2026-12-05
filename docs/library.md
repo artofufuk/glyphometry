@@ -292,6 +292,17 @@ the result unchanged; scaling or slanting it may not. ties keep the stored
 order and start, so compatible masters come back unchanged. `order`,
 `rotated` and `reversed` report what was changed.
 
+`interpolation_hazards(a, b)` checks the whole path between two compatible
+masters, not a sample of it. along `(1 - t) a + t b` the signed area of a
+contour, the difference of two consecutive controls and the cross and dot
+products of the tangents at a node are polynomials of degree at most two in
+`t`, so their roots are found exactly or enclosed within the tolerance. it
+reports where a contour's area vanishes (`area_zero`), where a handle or a
+line shrinks to a point and reverses (`control_collapse`), smooth nodes that
+become corners between the masters (`smoothness_lost`) and where their
+tangents oppose each other (`cusp`). a collapse at `t = 1/4` is reported
+even though sampling at thirds would step over it.
+
 fill certificate
 
 `fill_moments` proves that the contours are simple and pairwise disjoint

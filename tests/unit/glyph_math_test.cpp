@@ -453,6 +453,50 @@ void masters() {
             "start restored");
 }
 
+void hazards() {
+    using H = HazardKind;
+    const auto light = shape({rect(0, 0, 2, 4)}), bold = shape({rect(0, 0, 4, 4)});
+    require(interpolation_hazards(light, bold)->empty(), "clean path");
+    require(!interpolation_hazards(light, Outline{}), "incompatible masters");
+    // A square whose right side moves past its left: area zero at t = 1/2.
+    const auto mirrored = shape({polygon({{0, 0}, {-4, 0}, {-4, 4}, {0, 4}})});
+    auto h = *interpolation_hazards(shape({rect(0, 0, 4, 4)}), mirrored);
+    const auto has = [&](H kind, const Rational &t) {
+        return std::any_of(h.begin(), h.end(), [&](const Hazard &z) {
+            return z.kind == kind && std::find(z.at.exact.begin(), z.at.exact.end(), t) != z.at.exact.end();
+        });
+    };
+    require(has(H::area_zero, Rational(1, 2)), "area vanishes exactly at one half");
+    require(has(H::control_collapse, Rational(1, 2)), "bottom edge collapses at one half");
+    // The sampled check at t = 1/3, 2/3 sees nothing wrong with one quarter.
+    const auto bow = shape({polygon({{0, 0}, {4, 0}, {4, 4}, {0, 4}})});
+    const auto late = shape({polygon({{0, 0}, {-12, 0}, {-12, 4}, {0, 4}})});
+    h = *interpolation_hazards(bow, late);
+    require(has(H::area_zero, Rational(1, 4)), "collapse between samples found");
+    // A smooth top node whose handles rotate by different amounts.
+    const Contour arch_a{{{0, 0}, {0, 2}, {1, 3}, {2, 3}}, {{2, 3}, {3, 3}, {4, 2}, {4, 0}}, {{4, 0}, {0, 0}}};
+    const Contour arch_b{{{0, 0}, {0, 2}, {1, 4}, {2, 4}}, {{2, 4}, {3, 4}, {4, 2}, {4, 0}}, {{4, 0}, {0, 0}}};
+    require(interpolation_hazards(shape({arch_a}), shape({arch_b}))->empty(), "parallel handles stay smooth");
+    const Contour tilt_b{{{0, 0}, {0, 2}, {1, 3}, {2, 3}}, {{2, 3}, {4, 3}, {4, 2}, {4, 0}}, {{4, 0}, {0, 0}}};
+    const Contour tilt_c{{{0, 0}, {0, 2}, {1, 2}, {2, 3}}, {{2, 3}, {3, 4}, {4, 2}, {4, 0}}, {{4, 0}, {0, 0}}};
+    h = *interpolation_hazards(shape({arch_a}), shape({tilt_b}));
+    require(h.empty(), "longer handle on the same tangent is fine");
+    h = *interpolation_hazards(shape({tilt_c}), shape({arch_a}));
+    require(h.empty(), "both tangents turning together stay smooth");
+    const Contour turn_b{{{0, 0}, {0, 2}, {2, 2}, {2, 3}}, {{2, 3}, {2, 4}, {4, 2}, {4, 0}}, {{4, 0}, {0, 0}}};
+    require(interpolation_hazards(shape({arch_a}), shape({turn_b}))->empty(), "equal handles turn together");
+    // Unequal handles turning by a quarter turn no longer stay parallel.
+    h = *interpolation_hazards(shape({tilt_b}), shape({turn_b}));
+    require(std::any_of(h.begin(), h.end(), [](const Hazard &z) { return z.kind == H::smoothness_lost && z.segment == 1; }),
+            "smooth node broken between masters");
+    // Handles on a straight tangent that swap lengths and direction.
+    const Contour cusp_a{{{0, -5}, {0, -4}, {1, 0}, {2, 0}}, {{2, 0}, {5, 0}, {4, -4}, {4, -5}}, {{4, -5}, {0, -5}}};
+    const Contour cusp_b{{{0, -5}, {0, -4}, {5, 0}, {2, 0}}, {{2, 0}, {1, 0}, {4, -4}, {4, -5}}, {{4, -5}, {0, -5}}};
+    h = *interpolation_hazards(shape({cusp_a}), shape({cusp_b}));
+    require(has(H::cusp, Rational(1, 4)) && has(H::cusp, Rational(3, 4)), "tangents opposed on (1/4, 3/4)");
+    require(has(H::control_collapse, Rational(1, 4)), "incoming handle retracts at one quarter");
+}
+
 void glyph(const char *path) {
     const Font font{std::filesystem::path(path)};
     const auto o = font.outline(152);
@@ -566,6 +610,7 @@ int main(int argc, char **argv) {
         booleans();
         smooth_quadratics();
         masters();
+        hazards();
         if (argc > 1)
             glyph(argv[1]);
     } catch (const std::exception &e) {

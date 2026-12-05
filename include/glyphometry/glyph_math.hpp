@@ -254,6 +254,29 @@ std::optional<Outline> interpolate(const Outline &a, const Outline &b, const Rat
 // simple and disjoint: kinks and crossings that appear between masters.
 std::vector<Rational> unsafe_instances(const Outline &a, const Outline &b, unsigned steps = 16);
 
+// Exact hazards along the whole interpolation path (1 - t) a + t b, t in
+// [0,1]. unsafe_instances samples a few instances; these checks cover every
+// t, because each quantity is a polynomial of degree at most two in t.
+//   area_zero: the signed area of a contour vanishes at the listed t, so the
+//     contour collapses or turns inside out; no t means zero area throughout.
+//   control_collapse: two consecutive controls of a segment coincide at t,
+//     their difference reversing direction, which makes a loop or a kink.
+//     segment is the segment index.
+//   smoothness_lost: a node smooth (G1) in both masters is a corner for every
+//     t strictly between them, since the tangents turn by different amounts.
+//     segment is the node index (the start of that segment).
+//   cusp: at such a node the tangents point against each other at the listed t.
+// Times are exact or enclosed within tolerance, and lie strictly inside (0,1).
+// Nothing when the masters are not compatible.
+enum class HazardKind { area_zero, control_collapse, smoothness_lost, cusp };
+struct Hazard {
+    HazardKind kind{};
+    std::size_t contour = 0, segment = 0;
+    Roots at;
+};
+std::optional<std::vector<Hazard>> interpolation_hazards(const Outline &a, const Outline &b,
+                                                         const Rational &tolerance = Rational(1, 1 << 20));
+
 // Truetype point lists. The first point is always the on-curve start of the
 // first segment. An on-curve point between two quadratics is left implied
 // when it is the midpoint of their controls. from_truetype_points reads such

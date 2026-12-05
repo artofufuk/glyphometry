@@ -8,6 +8,11 @@ each is rotated, and reversed on an orientation mismatch, to the start that
 best fits its partner by exact least squares over all controls. masters
 exported from different editors now interpolate without manual fixes.
 
+`interpolation_hazards` certifies the whole interpolation path instead of
+sampled instances. area collapse, retracting and reversing handles, smooth
+nodes that break and tangents that oppose are located at exact or enclosed
+values of `t`, using that each of these quantities is at most quadratic in `t`.
+
 0.10.0
 
 outline math for font tools grew into a full library. new are exact curve
