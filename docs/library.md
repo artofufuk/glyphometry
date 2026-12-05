@@ -280,6 +280,18 @@ on each instance `t = k/steps` and returns those where a contour is not
 proved simple or contours meet, which finds kinks and crossings that appear
 only between the masters.
 
+`match_masters(a, b)` brings master `b` into point correspondence with `a`.
+it repairs contours stored in another order, starting at another node or
+running the other way. every contour of `b` is fitted to every contour of
+`a`: all rotations are tried, reversed when the orientation differs, those
+with matching segment degrees are scored by the exact squared distance of
+corresponding controls after centring, and contours are then paired by an
+exact minimum cost assignment (hungarian method) that also weighs how far
+the contour centres lie from the outline centre. translating a master leaves
+the result unchanged; scaling or slanting it may not. ties keep the stored
+order and start, so compatible masters come back unchanged. `order`,
+`rotated` and `reversed` report what was changed.
+
 fill certificate
 
 `fill_moments` proves that the contours are simple and pairwise disjoint

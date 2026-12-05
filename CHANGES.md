@@ -1,5 +1,13 @@
 changes
 
+0.10.1
+
+`match_masters` brings a variable glyph master into point correspondence
+with another: contours are paired by an exact minimum cost assignment and
+each is rotated, and reversed on an orientation mismatch, to the start that
+best fits its partner by exact least squares over all controls. masters
+exported from different editors now interpolate without manual fixes.
+
 0.10.0
 
 outline math for font tools grew into a full library. new are exact curve

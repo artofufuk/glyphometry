@@ -223,6 +223,30 @@ struct Compatibility {
 };
 Compatibility compatibility(const Outline &a, const Outline &b);
 
+// Brings master b into point correspondence with master a, repairing the
+// usual reasons masters fail to interpolate cleanly: contours stored in a
+// different order, starting at a different node or running the other way.
+//
+// Each contour of b is first fitted to each contour of a. A fit tries every
+// cyclic rotation of the b contour, reversed when its orientation differs
+// from the a contour, keeps those whose segment degrees match, and scores
+// them by the exact sum of squared distances between corresponding controls
+// after both contours are centred on the mean of their nodes. Contours are
+// then paired by an exact minimum cost assignment whose cost adds, to each
+// fit, the squared distance between the contour centres measured from the
+// centre of each whole outline, weighted by the control count. Translating
+// a master therefore changes nothing; scaling or slanting it can.
+//
+// Ties keep the original order and start, so already compatible masters come
+// back unchanged. Nothing when the contour counts differ or some contour of
+// a has no structurally matching contour left in b.
+struct MasterMatch {
+    Outline outline;                // b, reordered and with repaired starts
+    std::vector<std::size_t> order; // order[i] is the contour of b now at i
+    std::vector<std::size_t> rotated, reversed; // positions in outline
+};
+std::optional<MasterMatch> match_masters(const Outline &a, const Outline &b);
+
 // (1 - t) a + t b control by control. Nothing when the structure differs.
 std::optional<Outline> interpolate(const Outline &a, const Outline &b, const Rational &t);
 

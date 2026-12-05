@@ -417,6 +417,40 @@ void masters() {
     const auto bad = unsafe_instances(shape({rect(0, 0, 4, 4)}), twisted, 8);
     require(!bad.empty() && bad.back() == 1 && bad.front() > 0, "kink between masters");
     require(unsafe_instances(light, bold, 8).empty(), "safe interpolation");
+    // A bold master that starts two corners later and runs the other way.
+    auto scrambled = reversed(bold.contours[0]);
+    std::rotate(scrambled.begin(), scrambled.begin() + 2, scrambled.end());
+    const auto fixed = match_masters(light, shape({scrambled}));
+    require(fixed && fixed->outline.contours[0] == bold.contours[0], "start point and direction repaired");
+    require(fixed->reversed == std::vector<std::size_t>{0}, "reversal reported");
+    require(unsafe_instances(light, fixed->outline, 8).empty(), "repaired masters interpolate");
+    const auto same = match_masters(light, bold);
+    require(same && same->rotated.empty() && same->reversed.empty(), "matching masters untouched");
+    // A moved master keeps its start once both are centred.
+    const auto moved = match_masters(light, transformed(bold, Affine{1, 0, 0, 1, 100, 50}));
+    require(moved && moved->rotated.empty(), "translation does not rotate");
+    require(!match_masters(light, Outline{}), "no match without structure");
+    // Contours stored in the other order are paired by position.
+    const auto two_light = shape({rect(0, 0, 2, 4), rect(10, 0, 12, 4)});
+    const auto two_bold = shape({rect(10, 0, 14, 4), rect(0, 0, 4, 4)});
+    require(compatibility(two_light, two_bold).compatible, "swapped contours look compatible");
+    const auto paired = match_masters(two_light, two_bold);
+    require(paired && paired->order == std::vector<std::size_t>{1, 0}, "contours reordered");
+    require(paired->outline.contours[0] == two_bold.contours[1], "contour moved to its partner");
+    require(match_masters(two_light, two_light)->order == std::vector<std::size_t>{0, 1}, "identity kept");
+    // Structure decides first: a triangle never pairs with a square.
+    const auto mixed_a = shape({rect(0, 0, 4, 4), polygon({{10, 0}, {14, 0}, {12, 4}})});
+    const auto mixed_b = shape({polygon({{0, 0}, {4, 0}, {2, 4}}), rect(10, 0, 14, 4)});
+    const auto forced = match_masters(mixed_a, mixed_b);
+    require(forced && forced->order == std::vector<std::size_t>{1, 0}, "pairing by structure");
+    require(!match_masters(shape({rect(0, 0, 4, 4)}), shape({polygon({{0, 0}, {4, 0}, {2, 4}})})),
+            "no structural partner");
+    // A start one segment later is rotated back.
+    const Contour lens{{{0, 0}, {2, 2}, {4, 0}}, {{4, 0}, {2, -1}, {0, 0}}};
+    const Contour flipped_lens{{{4, 0}, {2, -1}, {0, 0}}, {{0, 0}, {2, 2}, {4, 0}}};
+    const auto lensed = match_masters(shape({lens}), shape({flipped_lens}));
+    require(lensed && lensed->outline.contours[0] == lens && lensed->rotated == std::vector<std::size_t>{0},
+            "start restored");
 }
 
 void glyph(const char *path) {
