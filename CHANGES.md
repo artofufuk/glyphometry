@@ -18,6 +18,14 @@ exact parameters where they are rational and enclosures otherwise. the
 outline fuzz target now also drives `self_intersection`, `match_masters` and
 `interpolation_hazards`, and traps when an exact loop does not close.
 
+fixed: `nearest` could run for minutes. its lower bound treated a triangle
+of collinear controls as containing every point on their line, so a query on
+that line but outside the controls, as next to a retracted handle, kept the
+bound at zero and subdivision went on to the step budget with ever longer
+rationals. such triangles are now skipped and the chords bound them. a new
+test, `outline_math_smoke`, replays the outline fuzz target on the finding
+and on 200 fixed inputs in every ctest run, without libFuzzer.
+
 0.10.0
 
 outline math for font tools grew into a full library. new are exact curve

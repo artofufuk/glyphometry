@@ -453,6 +453,22 @@ void masters() {
             "start restored");
 }
 
+void nearest_on_collinear_hull() {
+    // The query lies on the line of the first three controls, which are
+    // collinear, but outside them. The hull bound used to stay at zero and
+    // nearest subdivided without end.
+    Outline o;
+    o.contours = {{{{0, 11}, {0, 0}, {0, 0}, {-10, -14}}, {{-10, -14}, {0, 11}}}};
+    const auto n = nearest(o, Point{0, 0});
+    require(n && n->distance2_lower <= n->distance2_upper, "nearest finishes on a collinear hull");
+    require(n->distance2_upper - n->distance2_lower <= Rational(1, 1 << 20), "nearest reaches the tolerance");
+    // The floating point path agrees with the exact enclosure.
+    const auto fast = FastOutline(o).nearest(0, 0);
+    const double lo = std::sqrt(static_cast<double>(n->distance2_lower));
+    const double hi = std::sqrt(static_cast<double>(n->distance2_upper));
+    require(fast && fast->distance > lo - 1e-6 && fast->distance < hi + 1e-6, "exact and fast nearest agree");
+}
+
 void double_points() {
     using K = SelfIntersection::Kind;
     require(self_intersection(cubic).kind == K::none, "s curve has no double point");
@@ -641,6 +657,7 @@ int main(int argc, char **argv) {
         masters();
         hazards();
         double_points();
+        nearest_on_collinear_hull();
         if (argc > 1)
             glyph(argv[1]);
     } catch (const std::exception &e) {

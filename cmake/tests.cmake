@@ -137,3 +137,10 @@ if(TARGET glyphometry_verify)
         "-DFIXTURES=${fixtures}" "-DSCRATCH=${CMAKE_CURRENT_BINARY_DIR}/measure-cli"
         -P "${integration}/measure_cli.cmake")
 endif()
+
+# The outline fuzz target replayed on fixed inputs, so that hangs and crashes
+# it once found stay caught without a libFuzzer toolchain.
+add_executable(outline_math_smoke tests/fuzz/outline_math_smoke.cpp experiments/fuzz/outline_math.cpp)
+target_link_libraries(outline_math_smoke PRIVATE glyphometry)
+add_test(NAME outline_math_smoke COMMAND outline_math_smoke 200)
+set_tests_properties(outline_math_smoke PROPERTIES TIMEOUT 300)

@@ -287,6 +287,12 @@ std::optional<Nearest> nearest(const Outline &o, const Point &q, const Rational 
         for (std::size_t i = 0; i < s.size(); ++i)
             for (std::size_t j = i + 1; j < s.size(); ++j)
                 for (std::size_t k = j + 1; k < s.size(); ++k) {
+                    // A triangle of collinear controls has no interior. The
+                    // sign test below would accept any q on their line, even
+                    // far outside the controls, and pin the bound at zero;
+                    // the chords cover such a triangle instead.
+                    if (cross(minus(s[j], s[i]), minus(s[k], s[i])) == 0)
+                        continue;
                     const Rational a = cross(minus(s[j], s[i]), minus(q, s[i]));
                     const Rational b = cross(minus(s[k], s[j]), minus(q, s[j]));
                     const Rational c = cross(minus(s[i], s[k]), minus(q, s[k]));
