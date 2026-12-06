@@ -134,6 +134,18 @@ FastOutline::FastOutline(Outline outline) : exact_(std::move(outline)) {
                 p.ymin = std::min(p.ymin, p.p[i].y);
                 p.ymax = std::max(p.ymax, p.p[i].y);
             }
+            if (!has_box_) {
+                xmin_ = p.xmin;
+                ymin_ = p.ymin;
+                xmax_ = p.xmax;
+                ymax_ = p.ymax;
+                has_box_ = true;
+            } else {
+                xmin_ = std::min(xmin_, p.xmin);
+                ymin_ = std::min(ymin_, p.ymin);
+                xmax_ = std::max(xmax_, p.xmax);
+                ymax_ = std::max(ymax_, p.ymax);
+            }
             pieces.push_back(p);
         }
         contours_.push_back(std::move(pieces));
@@ -168,6 +180,8 @@ std::optional<std::array<double, 4>> FastOutline::bounds() const {
 
 std::vector<double> FastOutline::crossings(double y) const {
     std::vector<double> xs;
+    if (!has_box_ || !std::isfinite(y) || y < ymin_ || y > ymax_)
+        return xs;
     for (const auto &c : contours_)
         for (const auto &s : c) {
             if (y < s.ymin || y > s.ymax)
@@ -186,9 +200,13 @@ std::vector<double> FastOutline::crossings(double y) const {
 }
 
 bool FastOutline::contains(double x, double y) const {
+    if (!has_box_ || !std::isfinite(x) || !std::isfinite(y))
+        return false;
     // Winding from crossings of the ray to the right of (x, y). Anything
     // close to a node, a tangency or the point itself goes to exact arithmetic.
     const double margin = 1e-9 * scale_;
+    if (x < xmin_ - margin || x > xmax_ + margin || y < ymin_ - margin || y > ymax_ + margin)
+        return false;
     int winding = 0;
     for (const auto &c : contours_)
         for (const auto &s : c) {
@@ -218,6 +236,8 @@ exact:
 }
 
 std::optional<FastNearest> FastOutline::nearest(double x, double y) const {
+    if (!has_box_ || !std::isfinite(x) || !std::isfinite(y))
+        return std::nullopt;
     std::optional<FastNearest> best;
     const auto offer = [&](std::size_t ci, std::size_t si, double t, double px, double py) {
         const double d = std::hypot(px - x, py - y);
@@ -249,6 +269,13 @@ std::optional<FastNearest> FastOutline::nearest(double x, double y) const {
             }
         }
     return best;
+}
+
+std::optional<double> FastOutline::signed_distance(double x, double y) const {
+    const auto n = nearest(x, y);
+    if (!n)
+        return std::nullopt;
+    return contains(x, y) ? -n->distance : n->distance;
 }
 
 } // namespace glyphometry

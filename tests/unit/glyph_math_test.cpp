@@ -8,6 +8,7 @@
 #include <cmath>
 #include <filesystem>
 #include <iostream>
+#include <limits>
 #include <numbers>
 #include <string>
 
@@ -468,6 +469,20 @@ void nearest_on_collinear_hull() {
     const double lo = std::sqrt(static_cast<double>(n->distance2_lower));
     const double hi = std::sqrt(static_cast<double>(n->distance2_upper));
     require(fast && fast->distance > lo - 1e-6 && fast->distance < hi + 1e-6, "exact and fast nearest agree");
+    // FastOutline signed_distance and non-finite guards.
+    const FastOutline fsq(shape({rect(0, 0, 10, 10)}));
+    const auto sd_in = fsq.signed_distance(3, 5);
+    const auto sd_out = fsq.signed_distance(14, 5);
+    const auto sd_on = fsq.signed_distance(0, 5);
+    require(sd_in && std::abs(*sd_in + 3.0) < 1e-9, "signed distance inside is negative");
+    require(sd_out && std::abs(*sd_out - 4.0) < 1e-9, "signed distance outside is positive");
+    require(sd_on && std::abs(*sd_on) < 1e-9, "signed distance on edge is zero");
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    require(!fsq.contains(nan, 0) && !fsq.contains(inf, 0) && !fsq.nearest(nan, 0) && !fsq.signed_distance(0, inf) &&
+                fsq.crossings(nan).empty(),
+            "fast outline rejects non-finite queries");
+    require(!FastOutline(Outline{}).signed_distance(0, 0), "empty fast outline has no signed distance");
 }
 
 void double_points() {
