@@ -141,6 +141,16 @@ Curvature curvature(const Segment &s, const Rational &t) {
     return {vx * detail::evaluate(ddy, t) - vy * detail::evaluate(ddx, t), vx * vx + vy * vy};
 }
 
+const char *name(Join kind) {
+    switch (kind) {
+    case Join::curvature_continuous: return "curvature_continuous";
+    case Join::smooth: return "smooth";
+    case Join::corner: return "corner";
+    case Join::cusp: return "cusp";
+    }
+    return "unknown";
+}
+
 std::vector<Join> joins(const Contour &c) {
     std::vector<Join> result;
     for (std::size_t i = 0; i < c.size(); ++i) {

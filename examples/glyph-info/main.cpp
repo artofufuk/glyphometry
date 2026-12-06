@@ -81,7 +81,7 @@ int main(int argc, char **argv) try {
     for (std::size_t i = 0; i < outline.contours.size(); ++i) {
         const int o = orientation(outline.contours[i]);
         const auto &c = outline.contours[i];
-        std::size_t g2 = 0, smooth = 0, cusp = 0, missing = 0, bends = 0, cubic = 0;
+        std::size_t g2 = 0, smooth = 0, cusp = 0, missing = 0, bends = 0, cubic = 0, self_loops = 0;
         for (const auto j : joins(c)) {
             g2 += j == Join::curvature_continuous;
             smooth += j == Join::smooth;
@@ -92,12 +92,19 @@ int main(int argc, char **argv) try {
             const auto f = inflections(s);
             missing += e.exact.size() + e.enclosed.size();
             bends += f.exact.size() + f.enclosed.size();
-            cubic += s.size() == 4;
+            if (s.size() == 4) {
+                ++cubic;
+                if (self_intersection(s).kind != SelfIntersection::Kind::none)
+                    ++self_loops;
+            }
         }
         std::cout << "contour " << i << ": " << c.size() << " segments, "
                   << (o > 0 ? "counterclockwise" : o < 0 ? "clockwise" : "no area") << "\n  nodes: " << g2
                   << " curvature continuous, " << smooth << " smooth, " << cusp << " cusps\n  "
-                  << missing << " extremes off nodes, " << bends << " inflections\n";
+                  << missing << " extremes off nodes, " << bends << " inflections";
+        if (self_loops)
+            std::cout << ", " << self_loops << " cubic self-intersections";
+        std::cout << '\n';
         if (cubic) {
             if (const auto q = to_quadratics(c, Rational(1, 2))) {
                 std::cout << "  truetype: " << q->size() << " quadratic segments within 1/2 unit";

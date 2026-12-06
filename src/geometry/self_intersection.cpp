@@ -30,6 +30,16 @@ std::optional<Rational> exact_sqrt(const Rational &v) {
 
 } // namespace
 
+const char *name(SelfIntersection::Kind kind) {
+    switch (kind) {
+    case SelfIntersection::Kind::none: return "none";
+    case SelfIntersection::Kind::loop: return "loop";
+    case SelfIntersection::Kind::cusp: return "cusp";
+    case SelfIntersection::Kind::collinear: return "collinear";
+    }
+    return "unknown";
+}
+
 SelfIntersection self_intersection(const Segment &segment, const Rational &tolerance) {
     if (segment.size() < 2 || segment.size() > 4)
         throw std::invalid_argument("Expected a line, quadratic or cubic segment");

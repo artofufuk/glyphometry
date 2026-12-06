@@ -94,6 +94,7 @@ Curvature curvature(const Segment &segment, const Rational &t);
 // has parallel tangents in the same direction (G1). A zero end derivative uses
 // the nearest distinct control, and such a node is at most smooth.
 enum class Join { curvature_continuous, smooth, corner, cusp };
+const char *name(Join kind);
 std::vector<Join> joins(const Contour &contour);
 
 // Parameters in (0,1) where x or y has a local extreme, sorted.
@@ -345,6 +346,7 @@ struct SelfIntersection {
     Point lower, upper;
     bool exact = false;
 };
+const char *name(SelfIntersection::Kind kind);
 SelfIntersection self_intersection(const Segment &segment, const Rational &tolerance = Rational(1, 1 << 20));
 
 // Exact hazards along the whole interpolation path (1 - t) a + t b, t in

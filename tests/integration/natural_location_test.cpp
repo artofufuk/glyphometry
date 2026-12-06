@@ -111,7 +111,7 @@ int main(int argc, char **argv) try {
     right.contours = {original.contours.at(2)};
     check_dot(body, left, 510, 713, 1667, 7, true);
     check_dot(body, right, 901, 1104, 1667, 0, false);
-    for (const auto offset : {Point{64, 0}, Point{0, 16}}) {
+    for (const auto &offset : {Point{64, 0}, Point{0, 16}}) {
         auto moved = left;
         for (auto &s : moved.contours.front())
             for (auto &p : s) {

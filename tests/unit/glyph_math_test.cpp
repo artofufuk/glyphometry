@@ -472,6 +472,13 @@ void nearest_on_collinear_hull() {
 
 void double_points() {
     using K = SelfIntersection::Kind;
+    require(std::string(name(K::none)) == "none" && std::string(name(K::loop)) == "loop" &&
+                std::string(name(K::cusp)) == "cusp" && std::string(name(K::collinear)) == "collinear",
+            "self intersection names");
+    require(std::string(name(Join::curvature_continuous)) == "curvature_continuous" &&
+                std::string(name(Join::smooth)) == "smooth" && std::string(name(Join::corner)) == "corner" &&
+                std::string(name(Join::cusp)) == "cusp",
+            "join names");
     require(self_intersection(cubic).kind == K::none, "s curve has no double point");
     require(self_intersection(quad).kind == K::none, "quadratic has no double point");
     // Symmetric loop: s + u = 1 and the point is exact.

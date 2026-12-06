@@ -97,7 +97,7 @@ void gaps(const v::Inputs &pair, const j::value &record, bool controlled,
     // Every one of the eight body edges and four mark edges gets a root.
     cert = {bounds(raw),           1, 0,
             Rational(dot_x) / 400, 0, std::vector<std::string>(32, ".")};
-    replay(pair, v::encode_vertical_gap(pair, {bounds(vertical).lower}));
+    replay(pair, v::encode_vertical_gap(pair, {bounds(vertical).lower, std::nullopt}));
   } else {
     check(raw.at("status") == "depth_limit" &&
               bounds(raw).lower < bounds(raw).upper,

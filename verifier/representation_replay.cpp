@@ -19,7 +19,7 @@ Span span(const json::value& v, std::size_t count, bool backwards, Budget& budge
 struct Circuit {
     std::size_t count;
     bool reverse;
-    std::optional<Span> first, last;
+    std::optional<Span> first{}, last{};
     std::size_t edges{};
     void join(const Span& a, const Span& b) {
         if (a.end == (reverse ? 0 : 1)) {

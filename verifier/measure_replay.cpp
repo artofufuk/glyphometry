@@ -166,7 +166,7 @@ struct Replay {
     std::array<RegionMeasures, 7> results{};
     std::size_t pos = 0, work = 0;
     using Pair = std::array<unsigned, 2>;
-    std::vector<Pair> common;
+    std::vector<Pair> common{};
 
     // If every leaf in a subtree makes the same claim for one operand, try
     // proving that claim once for its parent before checking descendants.

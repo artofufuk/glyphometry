@@ -105,14 +105,14 @@ public:
   }
 };
 struct Value {
-  std::optional<Interval> interval;
+  std::optional<Interval> interval{};
   std::string status = "ok";
-  std::optional<std::size_t> proof;
+  std::optional<std::size_t> proof{};
 };
-Value missing(std::string why) { return {{}, std::move(why)}; }
+Value missing(std::string why) { return {{}, std::move(why), {}}; }
 Value ratio(const Interval &a, const Interval &b) {
   auto v = positive_ratio(a, b);
-  return v ? Value{v} : missing("denominator_includes_zero");
+  return v ? Value{v, "ok", {}} : missing("denominator_includes_zero");
 }
 class Evaluator {
   MeasureLimits limits_;
@@ -133,7 +133,7 @@ class Evaluator {
     const auto &r =
         result.certificate->regions[static_cast<std::size_t>(RegionOp::added)]
             .area;
-    Value measured{Interval{r.lower, r.upper}};
+    Value measured{Interval{r.lower, r.upper}, "ok", {}};
 #ifdef GLYPHOMETRY_PROFILE_REPLAY
     verification::Inputs bound;
     bound.left.raw = reference ? *reference->outline : empty;

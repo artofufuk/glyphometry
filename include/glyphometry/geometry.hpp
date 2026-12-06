@@ -55,8 +55,8 @@ struct Result {
     Decision outcome = Decision::inconclusive;
     ProofKind proof_kind = ProofKind::none;
     StopReason stop_reason = StopReason::none;
-    std::optional<std::array<Rational, 4>> witness_cell; // xmin, ymin, xmax, ymax; open interior
-    std::optional<WorkStats> spatial_stats; // Present when the spatial fallback ran
+    std::optional<std::array<Rational, 4>> witness_cell{}; // xmin, ymin, xmax, ymax; open interior
+    std::optional<WorkStats> spatial_stats{}; // Present when the spatial fallback ran
 };
 
 Result compare(const Outline& left, const Outline& right,

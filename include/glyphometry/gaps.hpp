@@ -69,7 +69,7 @@ struct CurveEnvelopeCertificate {
 };
 struct VerticalGapCertificate {
   Rational signed_gap; // Exact polygon method only, when curve is disengaged.
-  std::optional<CurveEnvelopeCertificate> curve;
+  std::optional<CurveEnvelopeCertificate> curve{};
 };
 struct VerticalGapResult {
   GapStatus status = GapStatus::invalid_input;
