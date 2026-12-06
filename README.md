@@ -96,7 +96,7 @@ floating point and falls back to exact arithmetic when the answer is close.
 see [outline math for font tools](docs/library.md).
 
 - [outline math for font tools](docs/library.md)
-- [changes](CHANGES.md)
+- [changes](docs/changes.md)
 - [geometry and support limits](docs/geometry.md)
 - [examples and reproduction commands](docs/experiments.md)
 - [validation](VALIDATION.md)
