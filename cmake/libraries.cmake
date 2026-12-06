@@ -24,7 +24,6 @@ add_library(glyphometry STATIC
     src/geometry/outline_distance.cpp
     src/geometry/hausdorff.cpp
     src/geometry/offset.cpp
-    src/geometry/svg.cpp
     src/geometry/polynomial.cpp
     src/geometry/intersections.cpp
     src/geometry/boolean.cpp

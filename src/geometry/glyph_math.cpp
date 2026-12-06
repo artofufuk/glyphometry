@@ -296,10 +296,18 @@ Outline simplified(const Outline &o) {
     return r;
 }
 
-int orientation(const Contour &c) {
+Rational signed_area(const Contour &c) {
     Outline o;
     o.contours = {c};
-    const auto a = winding_moments(o).area;
+    return winding_moments(o).area;
+}
+
+Rational signed_area(const Outline &o) {
+    return winding_moments(o).area;
+}
+
+int orientation(const Contour &c) {
+    const auto a = signed_area(c);
     return a > 0 ? 1 : a < 0 ? -1 : 0;
 }
 

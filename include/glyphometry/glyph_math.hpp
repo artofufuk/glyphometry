@@ -409,10 +409,97 @@ struct OutlinePoint {
 std::vector<OutlinePoint> truetype_points(const Contour &contour);
 Contour from_truetype_points(const std::vector<OutlinePoint> &points);
 
-// Renders one or more outlines as a pure visual SVG on a white background:
-// solid black nonzero fills with green dots on smooth / curvature-continuous
-// nodes and red dots on corners, cusps and off-node extrema. Contains no text.
-std::string to_svg(const std::vector<Outline> &outlines, double padding = 100.0, double gap = 180.0);
-std::string to_svg(const Outline &outline, double padding = 100.0);
+// Per-node exact geometry telemetry for a contour. Node i sits at the start of
+// segment i, joining the preceding segment to segment i.
+struct NodeMetric {
+    std::size_t contour = 0, segment = 0;
+    Point position;
+    Join join = Join::corner;
+    double turn_angle_deg = 0.0; // Signed exterior turn in [-180, 180] degrees.
+    double curvature_in = 0.0;
+    double curvature_out = 0.0;
+    double handle_in = 0.0;
+    double handle_out = 0.0;
+};
+std::vector<NodeMetric> contour_metrics(const Contour &contour, std::size_t contour_index = 0);
+
+// Filled horizontal intervals [x0, x1] along the scanline y under the nonzero
+// fill rule, derived from exact crossings(). Useful for measuring stem widths
+// and counter openings at any height.
+struct HorizontalSpan {
+    double x0 = 0.0, x1 = 0.0;
+};
+std::vector<HorizontalSpan> horizontal_spans(const Outline &outline, const Rational &y,
+                                             const Rational &tolerance = Rational(1, 1 << 16));
+
+// Aggregated geometric diagnostics for an outline: per-node metrics, off-node
+// extrema, inflections, cubic self-intersections, bounds, mass properties, and
+// certified perimeter.
+struct OutlineDiagnostics {
+    std::vector<NodeMetric> nodes;
+    std::vector<Point> off_node_extrema;
+    std::vector<Point> inflections;
+    std::vector<Point> self_intersections;
+    std::size_t g2_count = 0, smooth_count = 0, corner_count = 0, cusp_count = 0;
+    std::optional<Bounds> bbox;
+    std::optional<MassProperties> mass;
+    LengthInterval perimeter{};
+};
+OutlineDiagnostics diagnose(const Outline &outline, const Rational &tolerance = Rational(1, 1 << 16));
+
+// Exact rational signed area of a closed contour or outline via Green's
+// theorem (positive for counterclockwise, negative for clockwise).
+Rational signed_area(const Contour &contour);
+Rational signed_area(const Outline &outline);
+
+// Exact intersections of an outline with the oriented line origin + s * dir,
+// sorted by s. Computed by exact rational similarity transform to y = 0 and
+// polynomial root isolation. direction is +1 where the outline crosses from the
+// right of dir to the left, -1 from left to right, and 0 on a tangent touch.
+struct RayCrossing {
+    std::size_t contour = 0, segment = 0;
+    Rational t_lower{}, t_upper{}, s_lower{}, s_upper{};
+    int direction = 0;
+};
+std::vector<RayCrossing> ray_crossings(const Outline &outline, const Point &origin, const Point &direction,
+                                       const Rational &tolerance = Rational(1, 1 << 20));
+
+// Exact intersections of an outline with the vertical line at coordinate x,
+// sorted by y (equivalent to ray_crossings(outline, {x, 0}, {0, 1})).
+std::vector<RayCrossing> vertical_crossings(const Outline &outline, const Rational &x,
+                                            const Rational &tolerance = Rational(1, 1 << 20));
+
+// Filled vertical intervals [y0, y1] along the vertical line x under the
+// nonzero fill rule, derived from exact vertical_crossings().
+struct VerticalSpan {
+    double y0 = 0.0, y1 = 0.0;
+};
+std::vector<VerticalSpan> vertical_spans(const Outline &outline, const Rational &x,
+                                         const Rational &tolerance = Rational(1, 1 << 16));
+
+// Certified inverse arc-length: encloses the parameter t in [0,1] where the
+// arc length of subsegment(segment, 0, t) equals target_length, within an
+// interval of width at most tolerance. Returns nothing when target_length < 0
+// or target_length exceeds the segment's upper arc-length bound.
+std::optional<std::array<Rational, 2>> parameter_at_arc_length(const Segment &segment,
+                                                               const Rational &target_length,
+                                                               const Rational &tolerance = Rational(1, 1024));
+
+// Samples count points uniformly spaced by true arc length along a closed
+// contour, starting at contour.front().front().
+std::vector<Point> sample_by_arc_length(const Contour &contour, std::size_t count,
+                                        const Rational &tolerance = Rational(1, 1024));
+
+// Exact fill-overlap metrics between two outlines via boolean intersection and
+// exact nonzero-fill area: individual areas, intersection, union, symmetric
+// difference, Jaccard IoU, and Sorensen-Dice coefficient.
+struct OverlapMetrics {
+    Rational area_a{}, area_b{};
+    Rational intersection_area{}, union_area{}, symmetric_difference_area{};
+    double iou = 0.0;
+    double dice = 0.0;
+};
+std::optional<OverlapMetrics> overlap_metrics(const Outline &a, const Outline &b,
+                                              const Rational &tolerance = Rational(1, 1024));
 
 } // namespace glyphometry

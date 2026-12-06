@@ -5,6 +5,7 @@
 #include <array>
 #include <string>
 #include <cmath>
+#include <numbers>
 #include <tuple>
 #include <stdexcept>
 
@@ -853,6 +854,325 @@ Contour from_truetype_points(const std::vector<OutlinePoint> &points) {
         step(points[i]);
     step(points.front());
     return c;
+}
+
+std::vector<NodeMetric> contour_metrics(const Contour &c, std::size_t contour_index) {
+    std::vector<NodeMetric> result;
+    if (c.empty())
+        return result;
+    const auto js = joins(c);
+    const std::size_t n = c.size();
+    result.reserve(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        const std::size_t prev_idx = (i + n - 1) % n;
+        const auto &a = c[prev_idx];
+        const auto &b = c[i];
+        NodeMetric m;
+        m.contour = contour_index;
+        m.segment = i;
+        m.position = b.front();
+        m.join = js[prev_idx];
+
+        Point in{}, out{};
+        for (std::size_t k = a.size() - 1; k-- > 0 && zero(in);)
+            in = minus(a.back(), a[k]);
+        for (std::size_t k = 1; k < b.size() && zero(out); ++k)
+            out = minus(b[k], b.front());
+
+        if (!zero(in) && !zero(out)) {
+            const double ix = in.x.convert_to<double>(), iy = in.y.convert_to<double>();
+            const double ox = out.x.convert_to<double>(), oy = out.y.convert_to<double>();
+            const double cr = ix * oy - iy * ox;
+            const double dt = ix * ox + iy * oy;
+            m.turn_angle_deg = std::atan2(cr, dt) * (180.0 / std::numbers::pi);
+        }
+
+        const auto ka = curvature(a, 1);
+        const auto kb = curvature(b, 0);
+        m.curvature_in = ka.speed2 != 0 ? ka.value() : 0.0;
+        m.curvature_out = kb.speed2 != 0 ? kb.value() : 0.0;
+
+        if (a.size() > 2) {
+            const double dx = (a.back().x - a[a.size() - 2].x).convert_to<double>();
+            const double dy = (a.back().y - a[a.size() - 2].y).convert_to<double>();
+            m.handle_in = std::hypot(dx, dy);
+        }
+        if (b.size() > 2) {
+            const double dx = (b[1].x - b.front().x).convert_to<double>();
+            const double dy = (b[1].y - b.front().y).convert_to<double>();
+            m.handle_out = std::hypot(dx, dy);
+        }
+
+        result.push_back(m);
+    }
+    return result;
+}
+
+std::vector<HorizontalSpan> horizontal_spans(const Outline &outline, const Rational &y,
+                                             const Rational &tolerance) {
+    const auto xs = crossings(outline, y, tolerance);
+    std::vector<HorizontalSpan> spans;
+    int winding = 0;
+    bool inside = false;
+    double start_x = 0.0;
+    for (const auto &cr : xs) {
+        if (cr.direction == 0)
+            continue;
+        const double x_mid = 0.5 * (cr.x_lower.convert_to<double>() + cr.x_upper.convert_to<double>());
+        const int next_w = winding + cr.direction;
+        const bool next_in = (next_w != 0);
+        if (!inside && next_in) {
+            start_x = x_mid;
+        } else if (inside && !next_in) {
+            if (x_mid > start_x)
+                spans.push_back({start_x, x_mid});
+        }
+        winding = next_w;
+        inside = next_in;
+    }
+    return spans;
+}
+
+OutlineDiagnostics diagnose(const Outline &outline, const Rational &tolerance) {
+    OutlineDiagnostics d;
+    d.bbox = bounds(outline, tolerance);
+    d.mass = mass_properties(outline);
+    d.perimeter = arc_length(outline, Rational(1, 16));
+
+    for (std::size_t ci = 0; ci < outline.contours.size(); ++ci) {
+        const auto &c = outline.contours[ci];
+        if (c.empty())
+            continue;
+        const auto metrics = contour_metrics(c, ci);
+        for (const auto &m : metrics) {
+            switch (m.join) {
+            case Join::curvature_continuous: ++d.g2_count; break;
+            case Join::smooth: ++d.smooth_count; break;
+            case Join::corner: ++d.corner_count; break;
+            case Join::cusp: ++d.cusp_count; break;
+            }
+            d.nodes.push_back(m);
+        }
+        for (const auto &s : c) {
+            const auto ex = extrema(s, tolerance);
+            for (const auto &t : ex.exact)
+                d.off_node_extrema.push_back(evaluate(s, t));
+            for (const auto &iv : ex.enclosed)
+                d.off_node_extrema.push_back(evaluate(s, (iv[0] + iv[1]) / 2));
+
+            const auto inf = inflections(s, tolerance);
+            for (const auto &t : inf.exact)
+                d.inflections.push_back(evaluate(s, t));
+            for (const auto &iv : inf.enclosed)
+                d.inflections.push_back(evaluate(s, (iv[0] + iv[1]) / 2));
+
+            if (s.size() == 4) {
+                const auto si = self_intersection(s, tolerance);
+                if (si.kind == SelfIntersection::Kind::loop || si.kind == SelfIntersection::Kind::cusp) {
+                    d.self_intersections.push_back(
+                        {(si.lower.x + si.upper.x) / 2, (si.lower.y + si.upper.y) / 2});
+                }
+            }
+        }
+    }
+    return d;
+}
+
+std::vector<RayCrossing> ray_crossings(const Outline &outline, const Point &origin, const Point &direction,
+                                       const Rational &tolerance) {
+    if (direction.x == 0 && direction.y == 0)
+        throw std::invalid_argument("Ray direction must be nonzero");
+    if (tolerance <= 0)
+        throw std::invalid_argument("Tolerance must be positive");
+
+    const Rational d2 = direction.x * direction.x + direction.y * direction.y;
+    // OpenType affine order: (xx*x + yx*y + dx, xy*x + yy*y + dy).
+    const Affine map{
+        direction.x,
+        -direction.y,
+        direction.y,
+        direction.x,
+        -(direction.x * origin.x + direction.y * origin.y),
+        direction.y * origin.x - direction.x * origin.y
+    };
+    const Outline mapped = transformed(outline, map);
+    const auto xs = crossings(mapped, Rational(0), tolerance);
+
+    std::vector<RayCrossing> result;
+    result.reserve(xs.size());
+    for (const auto &cr : xs) {
+        result.push_back({
+            cr.contour,
+            cr.segment,
+            cr.t_lower,
+            cr.t_upper,
+            cr.x_lower / d2,
+            cr.x_upper / d2,
+            cr.direction
+        });
+    }
+    return result;
+}
+
+std::vector<RayCrossing> vertical_crossings(const Outline &outline, const Rational &x,
+                                            const Rational &tolerance) {
+    return ray_crossings(outline, Point{x, 0}, Point{0, 1}, tolerance);
+}
+
+std::vector<VerticalSpan> vertical_spans(const Outline &outline, const Rational &x,
+                                         const Rational &tolerance) {
+    const auto ys = vertical_crossings(outline, x, tolerance);
+    std::vector<VerticalSpan> spans;
+    int winding = 0;
+    bool inside = false;
+    double start_y = 0.0;
+    for (const auto &cr : ys) {
+        if (cr.direction == 0)
+            continue;
+        const double y_mid = 0.5 * (cr.s_lower.convert_to<double>() + cr.s_upper.convert_to<double>());
+        const int next_w = winding + cr.direction;
+        const bool next_in = (next_w != 0);
+        if (!inside && next_in) {
+            start_y = y_mid;
+        } else if (inside && !next_in) {
+            if (y_mid > start_y)
+                spans.push_back({start_y, y_mid});
+        }
+        winding = next_w;
+        inside = next_in;
+    }
+    return spans;
+}
+
+std::optional<std::array<Rational, 2>> parameter_at_arc_length(const Segment &segment,
+                                                               const Rational &target_length,
+                                                               const Rational &tolerance) {
+    require_segment(segment);
+    if (tolerance <= 0)
+        throw std::invalid_argument("Tolerance must be positive");
+    if (target_length < 0)
+        return std::nullopt;
+    if (target_length == 0)
+        return std::array<Rational, 2>{Rational(0), Rational(0)};
+
+    const Rational len_tol = std::min(tolerance, Rational(1, 1024));
+    const auto total = arc_length(segment, len_tol);
+    if (target_length > total.upper)
+        return std::nullopt;
+    if (target_length >= total.lower && total.upper == total.lower)
+        return std::array<Rational, 2>{Rational(1), Rational(1)};
+
+    if (segment.size() == 2) {
+        // Constant-speed line segment: s(t) = t * L.
+        if (total.upper == 0)
+            return std::array<Rational, 2>{Rational(0), Rational(0)};
+        const Rational t_lo = std::min<Rational>(1, target_length / total.upper);
+        const Rational t_hi = total.lower > 0 ? std::min<Rational>(1, target_length / total.lower) : Rational(1);
+        if (t_hi - t_lo <= tolerance)
+            return std::array<Rational, 2>{t_lo, t_hi};
+    }
+
+    Rational lo = 0, hi = 1;
+    for (unsigned iter = 0; iter < 64 && hi - lo > tolerance; ++iter) {
+        const Rational mid = (lo + hi) / 2;
+        const auto prefix = split(segment, mid).first;
+        const auto sub_len = arc_length(prefix, len_tol / 4);
+        if (sub_len.upper < target_length) {
+            lo = mid;
+        } else if (sub_len.lower > target_length) {
+            hi = mid;
+        } else {
+            // Refine bounds on both sides of the interval enclosing target_length.
+            const Rational mid_len = (sub_len.lower + sub_len.upper) / 2;
+            if (mid_len < target_length)
+                lo = mid;
+            else
+                hi = mid;
+        }
+    }
+    return std::array<Rational, 2>{lo, hi};
+}
+
+std::vector<Point> sample_by_arc_length(const Contour &contour, std::size_t count,
+                                        const Rational &tolerance) {
+    if (tolerance <= 0)
+        throw std::invalid_argument("Tolerance must be positive");
+    std::vector<Point> pts;
+    if (contour.empty() || count == 0)
+        return pts;
+
+    std::vector<Rational> seg_lengths;
+    seg_lengths.reserve(contour.size());
+    Rational total = 0;
+    const Rational len_tol = std::min(tolerance, Rational(1, 256));
+    for (const auto &s : contour) {
+        require_segment(s);
+        const auto li = arc_length(s, len_tol);
+        const Rational l = (li.lower + li.upper) / 2;
+        seg_lengths.push_back(l);
+        total += l;
+    }
+
+    pts.reserve(count);
+    pts.push_back(contour.front().front());
+    if (count == 1 || total == 0)
+        return pts;
+
+    std::size_t seg_idx = 0;
+    Rational accum = 0;
+    for (std::size_t k = 1; k < count; ++k) {
+        const Rational target = total * Rational(k, count);
+        while (seg_idx + 1 < contour.size() && accum + seg_lengths[seg_idx] < target) {
+            accum += seg_lengths[seg_idx];
+            ++seg_idx;
+        }
+        const Rational local_s = std::max<Rational>(0, target - accum);
+        if (const auto t_iv = parameter_at_arc_length(contour[seg_idx], local_s, tolerance)) {
+            pts.push_back(evaluate(contour[seg_idx], ((*t_iv)[0] + (*t_iv)[1]) / 2));
+        } else {
+            pts.push_back(contour[seg_idx].back());
+        }
+    }
+    return pts;
+}
+
+std::optional<OverlapMetrics> overlap_metrics(const Outline &a, const Outline &b,
+                                              const Rational &tolerance) {
+    if (tolerance <= 0)
+        throw std::invalid_argument("Tolerance must be positive");
+
+    const auto ma = mass_properties(a);
+    const auto mb = mass_properties(b);
+    const Rational area_a = ma ? ma->area : Rational(0);
+    const Rational area_b = mb ? mb->area : Rational(0);
+
+    Rational inter_area = 0;
+    if (area_a > 0 && area_b > 0) {
+        const auto inter = combine(a, b, BooleanOp::intersect, Direction::truetype, tolerance);
+        if (!inter)
+            return std::nullopt;
+        if (const auto mi = mass_properties(*inter))
+            inter_area = mi->area;
+    }
+
+    OverlapMetrics m;
+    m.area_a = area_a;
+    m.area_b = area_b;
+    m.intersection_area = inter_area;
+    m.union_area = area_a + area_b - inter_area;
+    if (m.union_area < 0)
+        m.union_area = 0;
+    m.symmetric_difference_area = area_a + area_b - 2 * inter_area;
+    if (m.symmetric_difference_area < 0)
+        m.symmetric_difference_area = 0;
+
+    const double da = area_a.convert_to<double>();
+    const double db = area_b.convert_to<double>();
+    const double di = inter_area.convert_to<double>();
+    const double du = m.union_area.convert_to<double>();
+    m.iou = du > 0.0 ? std::clamp(di / du, 0.0, 1.0) : (da == 0.0 && db == 0.0 ? 1.0 : 0.0);
+    m.dice = (da + db) > 0.0 ? std::clamp(2.0 * di / (da + db), 0.0, 1.0) : 1.0;
+    return m;
 }
 
 } // namespace glyphometry

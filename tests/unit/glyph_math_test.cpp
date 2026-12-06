@@ -520,15 +520,6 @@ void nearest_on_collinear_hull() {
     const auto split_o = with_extrema(shape({Contour{quad, {{4, 0}, {0, 0}}}}));
     require(split_o.added == 1 && split_o.unresolved == 0 && split_o.outline.contours[0].size() == 3,
             "with_extrema outline overload");
-    // Pure visual SVG: solid black fill, white background, green/red dots, zero text.
-    const std::string svg_one = to_svg(sq_o);
-    const std::string svg_two = to_svg(std::vector<Outline>{sq_o, shape({Contour{quad, {{4, 0}, {0, 0}}}})});
-    require(svg_one.find("<svg ") == 0 && svg_one.find("fill=\"#FFFFFF\"") != std::string::npos &&
-                svg_one.find("fill=\"#000000\"") != std::string::npos &&
-                svg_one.find("#DC2626") != std::string::npos && svg_one.find("<text") == std::string::npos,
-            "to_svg pure visual output");
-    require(svg_two.find("#16A34A") != std::string::npos || svg_two.find("#DC2626") != std::string::npos,
-            "to_svg multi-glyph output");
 }
 
 void double_points() {
@@ -850,6 +841,83 @@ void glyph(const char *path) {
     require(dot_body && !dot_body->overlapping && dot_body->lower > 151 && dot_body->upper < 152,
             "Ö left dot to body distance ~151.23");
 }
+
+void extended_geometry() {
+    const Outline sq = shape({rect(0, 0, 100, 100)});
+    require(signed_area(sq.contours[0]) == 10000, "exact signed_area ccw square");
+    require(signed_area(reversed(sq.contours[0])) == -10000, "exact signed_area cw square");
+    require(signed_area(sq) == 10000, "exact signed_area outline");
+
+    const auto cm = contour_metrics(sq.contours[0]);
+    require(cm.size() == 4, "rectangle has 4 node metrics");
+    for (const auto &m : cm) {
+        require(m.join == Join::corner, "rectangle corners");
+        require(std::abs(std::abs(m.turn_angle_deg) - 90.0) < 1e-6, "rectangle 90 degree turn");
+        require(m.handle_in == 0.0 && m.handle_out == 0.0, "lines have zero handles");
+    }
+
+    const Outline frame = shape({rect(0, 0, 100, 100), reversed(rect(25, 25, 75, 75))});
+    require(signed_area(frame) == 7500, "exact signed_area with hole");
+
+    const auto hspans = horizontal_spans(frame, 50);
+    require(hspans.size() == 2, "frame has two horizontal spans at y=50");
+    require(std::abs(hspans[0].x0 - 0.0) < 1e-6 && std::abs(hspans[0].x1 - 25.0) < 1e-6, "left stem span");
+    require(std::abs(hspans[1].x0 - 75.0) < 1e-6 && std::abs(hspans[1].x1 - 100.0) < 1e-6, "right stem span");
+
+    const auto vspans = vertical_spans(frame, 50);
+    require(vspans.size() == 2, "frame has two vertical spans at x=50");
+    require(std::abs(vspans[0].y0 - 0.0) < 1e-6 && std::abs(vspans[0].y1 - 25.0) < 1e-6, "bottom bar span");
+    require(std::abs(vspans[1].y0 - 75.0) < 1e-6 && std::abs(vspans[1].y1 - 100.0) < 1e-6, "top bar span");
+
+    // Exact diagonal ray through (0, 0) in direction (1, 1) intersects [0,100]^2 at s = 0 and s = 100.
+    // Use an interior diagonal ray from (0, 20) in direction (1, 1): enters at s=0 (0,20), exits at s=80 (80,100).
+    const auto rcs = ray_crossings(sq, Point{0, 20}, Point{1, 1});
+    require(rcs.size() == 2, "diagonal ray hits square twice");
+    require(rcs[0].s_lower == 0 && rcs[0].s_upper == 0, "diagonal ray entry s=0");
+    require(rcs[1].s_lower == 80 && rcs[1].s_upper == 80, "diagonal ray exit s=80");
+    require(rcs[0].direction + rcs[1].direction == 0, "closed outline ray crossing directions sum to 0");
+    require(rejects([&] { (void)ray_crossings(sq, Point{0, 0}, Point{0, 0}); }), "zero ray direction rejected");
+
+    // Inverse arc length and uniform arc-length sampling.
+    const Segment line{{0, 0}, {30, 40}}; // length 50
+    const auto t_mid = parameter_at_arc_length(line, 25, Rational(1, 1024));
+    require(t_mid && (*t_mid)[0] <= Rational(1, 2) && Rational(1, 2) <= (*t_mid)[1], "line midpoint inverse arc length");
+    require(!parameter_at_arc_length(line, -1) && !parameter_at_arc_length(line, 60), "out-of-range arc length");
+
+    // Symmetric quadratic: half its total arc length lies at t = 1/2.
+    const auto q_len = arc_length(quad, Rational(1, 4096));
+    const auto q_half = parameter_at_arc_length(quad, (q_len.lower + q_len.upper) / 4, Rational(1, 256));
+    require(q_half && std::abs((((*q_half)[0] + (*q_half)[1]) / 2).convert_to<double>() - 0.5) < 0.01,
+            "symmetric quadratic half arc length at t=0.5");
+
+    const auto samples = sample_by_arc_length(sq.contours[0], 4, Rational(1, 512));
+    require(samples.size() == 4, "4 uniform samples on square");
+    require(samples[0] == Point{0, 0} && samples[1] == Point{100, 0} &&
+                samples[2] == Point{100, 100} && samples[3] == Point{0, 100},
+            "square corners sampled uniformly");
+
+    // Exact overlap metrics: two 100x100 squares shifted by 50 -> inter=5000, union=15000, symdiff=10000, iou=1/3, dice=1/2.
+    const Outline sq_half = transformed(sq, Affine{1, 0, 0, 1, 50, 0});
+    const auto ov = overlap_metrics(sq, sq_half);
+    require(ov && ov->area_a == 10000 && ov->area_b == 10000 && ov->intersection_area == 5000 &&
+                ov->union_area == 15000 && ov->symmetric_difference_area == 10000,
+            "exact overlap areas");
+    require(std::abs(ov->iou - (1.0 / 3.0)) < 1e-9 && std::abs(ov->dice - 0.5) < 1e-9, "exact iou and dice");
+
+    const auto ov_same = overlap_metrics(sq, sq);
+    require(ov_same && ov_same->symmetric_difference_area == 0 && std::abs(ov_same->iou - 1.0) < 1e-9,
+            "identical overlap iou 1");
+
+    const Outline sq_far = transformed(sq, Affine{1, 0, 0, 1, 200, 0});
+    const auto ov_far = overlap_metrics(sq, sq_far);
+    require(ov_far && ov_far->intersection_area == 0 && ov_far->symmetric_difference_area == 20000 &&
+                ov_far->iou == 0.0 && ov_far->dice == 0.0,
+            "disjoint overlap iou 0");
+
+    const auto d = diagnose(frame);
+    require(d.nodes.size() == 8 && d.corner_count == 8 && d.smooth_count == 0, "diagnose counts");
+    require(d.mass && d.mass->area == 7500, "diagnose area");
+}
 } // namespace
 
 int main(int argc, char **argv) {
@@ -877,6 +945,7 @@ int main(int argc, char **argv) {
         offsets();
         double_points();
         nearest_on_collinear_hull();
+        extended_geometry();
         if (argc > 1)
             glyph(argv[1]);
     } catch (const std::exception &e) {
