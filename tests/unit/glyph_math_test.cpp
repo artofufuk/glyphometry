@@ -520,6 +520,15 @@ void nearest_on_collinear_hull() {
     const auto split_o = with_extrema(shape({Contour{quad, {{4, 0}, {0, 0}}}}));
     require(split_o.added == 1 && split_o.unresolved == 0 && split_o.outline.contours[0].size() == 3,
             "with_extrema outline overload");
+    // Pure visual SVG: solid black fill, white background, green/red dots, zero text.
+    const std::string svg_one = to_svg(sq_o);
+    const std::string svg_two = to_svg(std::vector<Outline>{sq_o, shape({Contour{quad, {{4, 0}, {0, 0}}}})});
+    require(svg_one.find("<svg ") == 0 && svg_one.find("fill=\"#FFFFFF\"") != std::string::npos &&
+                svg_one.find("fill=\"#000000\"") != std::string::npos &&
+                svg_one.find("#DC2626") != std::string::npos && svg_one.find("<text") == std::string::npos,
+            "to_svg pure visual output");
+    require(svg_two.find("#16A34A") != std::string::npos || svg_two.find("#DC2626") != std::string::npos,
+            "to_svg multi-glyph output");
 }
 
 void double_points() {

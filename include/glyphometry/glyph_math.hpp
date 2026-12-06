@@ -409,4 +409,10 @@ struct OutlinePoint {
 std::vector<OutlinePoint> truetype_points(const Contour &contour);
 Contour from_truetype_points(const std::vector<OutlinePoint> &points);
 
+// Renders one or more outlines as a pure visual SVG on a white background:
+// solid black nonzero fills with green dots on smooth / curvature-continuous
+// nodes and red dots on corners, cusps and off-node extrema. Contains no text.
+std::string to_svg(const std::vector<Outline> &outlines, double padding = 100.0, double gap = 180.0);
+std::string to_svg(const Outline &outline, double padding = 100.0);
+
 } // namespace glyphometry

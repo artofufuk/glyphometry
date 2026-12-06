@@ -8,10 +8,12 @@
 
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <numbers>
 #include <sstream>
 #include <string>
+#include <vector>
 
 using namespace glyphometry;
 
@@ -37,8 +39,21 @@ const char *stop_name(FillStop stop) {
 } // namespace
 
 int main(int argc, char **argv) try {
+    if (argc >= 5 && std::string(argv[1]) == "--svg") {
+        const std::filesystem::path out_path(argv[2]);
+        const Font font{std::filesystem::path(argv[3])};
+        std::vector<Outline> outlines;
+        for (int i = 4; i < argc; ++i)
+            outlines.push_back(font.outline(static_cast<GlyphId>(std::stoul(argv[i]))));
+        std::ofstream out(out_path);
+        if (!out)
+            throw std::runtime_error("Cannot open output SVG path");
+        out << to_svg(outlines);
+        return 0;
+    }
     if (argc != 3 && argc != 5) {
-        std::cerr << "usage: glyphometry-glyph-info font gid [font2 gid2]\n";
+        std::cerr << "usage: glyphometry-glyph-info font gid [font2 gid2]\n"
+                  << "       glyphometry-glyph-info --svg out.svg font gid [gid2 ...]\n";
         return 2;
     }
     const Font font{std::filesystem::path(argv[1])};
