@@ -402,3 +402,19 @@ install/bin/glyphometry-glyph-info fixtures/historical/DejaVuSans-2.35.ttf 152
 
 for `Ö` it reports truetype directions, the exact box 115 .. 1497 by
 -29 .. 1870 and the area 10417531/12.
+
+c api and font engine bindings
+
+`glyphometry/c_api.h` exposes a C11 ABI with opaque handles (`gm_font_t`,
+`gm_outline_t`, `gm_fast_outline_t`) and thread-local error strings
+(`gm_last_error`), without letting C++ exceptions cross the boundary. it
+supports opening fonts from a file or memory buffer, looking up unicode code
+points (`gm_font_lookup`), building custom outlines (`gm_outline_move_to`,
+`line_to`, `quad_to`, `cubic_to`, `close`), emitting outlines to a renderer via
+`gm_outline_visit` (`gm_path_sink_t`), running booleans, offsets, distances and
+quadratic conversion, and rendering exact-sign signed distance fields with
+`gm_fast_render_sdf`.
+
+passing `-DGLYPHOMETRY_BUILD_SHARED_C_API=ON` to cmake builds `libglyphometry_c`
+as a shared library exporting only the `gm_*` symbols, ready for `ctypes`,
+`cffi`, `bindgen`, `cgo` or Swift bindings.

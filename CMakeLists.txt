@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 include(cmake/version.cmake)
-project(glyphometry VERSION ${GLYPHOMETRY_VERSION} LANGUAGES CXX)
+project(glyphometry VERSION ${GLYPHOMETRY_VERSION} LANGUAGES C CXX)
 
 include(GNUInstallDirs)
 find_package(Boost 1.75 CONFIG REQUIRED)
@@ -17,6 +17,7 @@ option(GLYPHOMETRY_BUILD_TESTS "Build and register glyphometry's tests" ${glypho
 option(GLYPHOMETRY_BUILD_BENCHMARK "Build the corpus comparison runners" ${glyphometry_standalone})
 option(GLYPHOMETRY_BUILD_EXPERIMENTS "Build optional reference experiments" OFF)
 option(GLYPHOMETRY_BUILD_FUZZ "Build native libFuzzer targets with Clang" OFF)
+option(GLYPHOMETRY_BUILD_SHARED_C_API "Build shared C ABI library (glyphometry_c) for FFI bindings" OFF)
 
 set(glyphometry_tests_enabled OFF)
 if(GLYPHOMETRY_BUILD_TESTS AND (NOT DEFINED BUILD_TESTING OR BUILD_TESTING))

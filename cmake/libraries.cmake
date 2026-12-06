@@ -33,6 +33,7 @@ add_library(glyphometry STATIC
     src/components/components.cpp
     src/motion/motion.cpp
     src/profile/extents.cpp
+    src/c_api/c_api.cpp
 )
 add_library(glyphometry::glyphometry ALIAS glyphometry)
 target_compile_features(glyphometry PUBLIC cxx_std_20)
@@ -42,6 +43,17 @@ target_include_directories(glyphometry
     PRIVATE src/support)
 target_link_libraries(glyphometry PUBLIC Boost::headers PRIVATE glyphometry_support)
 set_target_properties(glyphometry PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_EXTENSIONS OFF)
+
+if(GLYPHOMETRY_BUILD_SHARED_C_API)
+    add_library(glyphometry_c SHARED src/c_api/c_api.cpp)
+    target_compile_features(glyphometry_c PRIVATE cxx_std_20)
+    target_compile_definitions(glyphometry_c PRIVATE GLYPHOMETRY_C_API_EXPORTS)
+    target_link_libraries(glyphometry_c PRIVATE glyphometry)
+    set_target_properties(glyphometry_c PROPERTIES
+        CXX_EXTENSIONS OFF
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON)
+endif()
 
 if(GLYPHOMETRY_BUILD_VERIFIER OR GLYPHOMETRY_BUILD_CLI OR GLYPHOMETRY_BUILD_FUZZ)
     add_library(glyphometry_json STATIC src/support/json.cpp)

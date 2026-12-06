@@ -91,9 +91,12 @@ length, curve intersections, overlap removal and boolean operations, cubic to
 quadratic conversion with a proved error bound, with or without kept tangents,
 closed-form cubic double points, and compatibility, contour-matching and
 whole-path hazard checks for variable glyph masters.
-`glyphometry/fast_math.hpp` answers hit tests and nearest point queries in
-floating point and falls back to exact arithmetic when the answer is close.
-see [outline math for font tools](docs/library.md).
+`glyphometry/fast_math.hpp` answers hit tests, nearest point and signed
+distance queries in floating point and falls back to exact arithmetic when the
+answer is close. `glyphometry/c_api.h` exposes a C11 ABI (and an optional
+`glyphometry_c` shared library via `-DGLYPHOMETRY_BUILD_SHARED_C_API=ON`) with
+path visitor callbacks and SDF rasterization for embedding as a font engine or
+binding from Python, Rust, Go or Swift. see [outline math for font tools](docs/library.md).
 
 - [outline math for font tools](docs/library.md)
 - [changes](docs/changes.md)

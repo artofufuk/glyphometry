@@ -1,0 +1,137 @@
+#pragma once
+
+/*
+ * Stable C11 ABI for embedding glyphometry as a font geometry engine or
+ * binding it from other languages (Python ctypes/cffi, Rust, Go, Swift, etc.).
+ *
+ * All handles are opaque pointers freed with their matching *_free() function.
+ * Functions never throw C++ exceptions across the ABI boundary; on failure
+ * they return NULL or 0 and record a thread-local diagnostic in gm_last_error().
+ */
+
+#include <stddef.h>
+#include <stdint.h>
+
+#if defined(_WIN32)
+#  if defined(GLYPHOMETRY_C_API_EXPORTS)
+#    define GM_API __declspec(dllexport)
+#  elif defined(GLYPHOMETRY_C_API_SHARED)
+#    define GM_API __declspec(dllimport)
+#  else
+#    define GM_API
+#  endif
+#elif defined(__GNUC__) || defined(__clang__)
+#  define GM_API __attribute__((visibility("default")))
+#else
+#  define GM_API
+#endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct gm_font gm_font_t;
+typedef struct gm_outline gm_outline_t;
+typedef struct gm_fast_outline gm_fast_outline_t;
+
+typedef enum gm_direction {
+    GM_DIRECTION_TRUETYPE = 0,
+    GM_DIRECTION_POSTSCRIPT = 1
+} gm_direction_t;
+
+typedef enum gm_boolean_op {
+    GM_BOOL_UNITE = 0,
+    GM_BOOL_INTERSECT = 1,
+    GM_BOOL_SUBTRACT = 2,
+    GM_BOOL_EXCLUSIVE = 3
+} gm_boolean_op_t;
+
+typedef enum gm_offset_join {
+    GM_JOIN_ROUND = 0,
+    GM_JOIN_MITER = 1,
+    GM_JOIN_BEVEL = 2
+} gm_offset_join_t;
+
+/* Callback sink for emitting an outline to a renderer or path builder. */
+typedef struct gm_path_sink {
+    void (*move_to)(double x, double y, void *user_data);
+    void (*line_to)(double x, double y, void *user_data);
+    void (*quad_to)(double cx, double cy, double x, double y, void *user_data);
+    void (*cubic_to)(double c1x, double c1y, double c2x, double c2y, double x, double y, void *user_data);
+    void (*close_path)(void *user_data);
+} gm_path_sink_t;
+
+/* Thread-local error message from the last failed call, or "" if none. */
+GM_API const char *gm_last_error(void);
+
+/* Font loading and glyph lookup. */
+GM_API gm_font_t *gm_font_open(const char *path);
+GM_API gm_font_t *gm_font_open_bytes(const uint8_t *data, size_t size);
+GM_API void gm_font_free(gm_font_t *font);
+GM_API unsigned gm_font_units_per_em(const gm_font_t *font);
+GM_API size_t gm_font_glyph_count(const gm_font_t *font);
+/* Returns 1 if codepoint is mapped and writes *out_gid, 0 otherwise. */
+GM_API int gm_font_lookup(const gm_font_t *font, uint32_t codepoint, uint32_t *out_gid);
+GM_API gm_outline_t *gm_font_outline(const gm_font_t *font, uint32_t gid);
+
+/* Outline lifecycle, builder and path emission. */
+GM_API gm_outline_t *gm_outline_new(unsigned units_per_em);
+GM_API gm_outline_t *gm_outline_clone(const gm_outline_t *outline);
+GM_API void gm_outline_free(gm_outline_t *outline);
+GM_API size_t gm_outline_contour_count(const gm_outline_t *outline);
+GM_API unsigned gm_outline_units_per_em(const gm_outline_t *outline);
+
+GM_API int gm_outline_move_to(gm_outline_t *outline, double x, double y);
+GM_API int gm_outline_line_to(gm_outline_t *outline, double x, double y);
+GM_API int gm_outline_quad_to(gm_outline_t *outline, double cx, double cy, double x, double y);
+GM_API int gm_outline_cubic_to(gm_outline_t *outline, double c1x, double c1y, double c2x, double c2y, double x, double y);
+GM_API int gm_outline_close(gm_outline_t *outline);
+
+/* Emits every contour of outline to sink. Returns 1 on success, 0 on error. */
+GM_API int gm_outline_visit(const gm_outline_t *outline, const gm_path_sink_t *sink, void *user_data);
+
+/* Geometry measurements and outline transformations. */
+GM_API int gm_outline_bounds(const gm_outline_t *outline, double *xmin, double *ymin, double *xmax, double *ymax);
+GM_API int gm_outline_area(const gm_outline_t *outline, double *out_area);
+GM_API int gm_outline_perimeter(const gm_outline_t *outline, double tolerance, double *out_lower, double *out_upper);
+
+GM_API gm_outline_t *gm_outline_transform(const gm_outline_t *outline, double xx, double xy, double yx, double yy,
+                                          double dx, double dy);
+GM_API gm_outline_t *gm_outline_with_direction(const gm_outline_t *outline, gm_direction_t direction);
+GM_API gm_outline_t *gm_outline_remove_overlaps(const gm_outline_t *outline, gm_direction_t direction, double tolerance);
+GM_API gm_outline_t *gm_outline_combine(const gm_outline_t *a, const gm_outline_t *b, gm_boolean_op_t op,
+                                        gm_direction_t direction, double tolerance);
+GM_API gm_outline_t *gm_outline_offset(const gm_outline_t *outline, double distance, gm_offset_join_t join,
+                                       gm_direction_t direction, double tolerance, double miter_limit);
+GM_API gm_outline_t *gm_outline_to_quadratics(const gm_outline_t *outline, double tolerance, int preserve_tangents);
+
+/* Certified inter-outline distance queries. Return 1 on success, 0 on empty/disjoint/error. */
+GM_API int gm_curve_distance(const gm_outline_t *a, const gm_outline_t *b, double tolerance,
+                             double *out_lower, double *out_upper);
+GM_API int gm_fill_distance(const gm_outline_t *a, const gm_outline_t *b, double tolerance,
+                            double *out_lower, double *out_upper, int *out_overlapping);
+GM_API int gm_horizontal_distance(const gm_outline_t *left, const gm_outline_t *right, double tolerance,
+                                  double *out_lower, double *out_upper, double *out_y);
+GM_API int gm_hausdorff_distance(const gm_outline_t *a, const gm_outline_t *b, double tolerance,
+                                 double *out_lower, double *out_upper);
+
+/* Interactive floating-point queries (exact containment) and SDF rasterization. */
+GM_API gm_fast_outline_t *gm_fast_outline_new(const gm_outline_t *outline);
+GM_API void gm_fast_outline_free(gm_fast_outline_t *fast);
+GM_API int gm_fast_contains(const gm_fast_outline_t *fast, double x, double y);
+GM_API int gm_fast_nearest(const gm_fast_outline_t *fast, double x, double y,
+                           double *out_dist, double *out_x, double *out_y);
+GM_API int gm_fast_signed_distance(const gm_fast_outline_t *fast, double x, double y, double *out_sd);
+
+/*
+ * Renders an exact-sign signed distance field into out_pixels[width * height].
+ * Row 0 corresponds to the top edge (ymax) and row (height - 1) to ymin,
+ * sampled at pixel centers. Negative values lie inside the nonzero fill.
+ * Returns 1 on success, 0 on invalid arguments or empty outline.
+ */
+GM_API int gm_fast_render_sdf(const gm_fast_outline_t *fast, double xmin, double ymin, double xmax, double ymax,
+                              int width, int height, float *out_pixels);
+
+#ifdef __cplusplus
+}
+#endif

@@ -1,0 +1,111 @@
+/* Pure C11 test of the glyphometry C ABI and font-engine workflow. */
+#include <glyphometry/c_api.h>
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static void require(int ok, const char *label) {
+    if (!ok) {
+        fprintf(stderr, "c_api_test failed: %s (last_error: %s)\n", label, gm_last_error());
+        exit(1);
+    }
+}
+
+typedef struct {
+    int moves, lines, quads, cubics, closes;
+} visit_counts_t;
+
+static void on_move(double x, double y, void *ud) {
+    (void)x; (void)y;
+    ((visit_counts_t *)ud)->moves++;
+}
+static void on_line(double x, double y, void *ud) {
+    (void)x; (void)y;
+    ((visit_counts_t *)ud)->lines++;
+}
+static void on_quad(double cx, double cy, double x, double y, void *ud) {
+    (void)cx; (void)cy; (void)x; (void)y;
+    ((visit_counts_t *)ud)->quads++;
+}
+static void on_cubic(double c1x, double c1y, double c2x, double c2y, double x, double y, void *ud) {
+    (void)c1x; (void)c1y; (void)c2x; (void)c2y; (void)x; (void)y;
+    ((visit_counts_t *)ud)->cubics++;
+}
+static void on_close(void *ud) {
+    ((visit_counts_t *)ud)->closes++;
+}
+
+int main(int argc, char **argv) {
+    /* 1. Custom outline builder + geometry + boolean + offset + SDF. */
+    gm_outline_t *sq1 = gm_outline_new(1000);
+    require(sq1 != NULL, "create outline");
+    require(gm_outline_move_to(sq1, 0, 0), "move_to");
+    require(gm_outline_line_to(sq1, 10, 0), "line_to 1");
+    require(gm_outline_line_to(sq1, 10, 10), "line_to 2");
+    require(gm_outline_line_to(sq1, 0, 10), "line_to 3");
+    require(gm_outline_close(sq1), "close");
+    require(gm_outline_contour_count(sq1) == 1 && gm_outline_units_per_em(sq1) == 1000, "outline stats");
+
+    double xmin, ymin, xmax, ymax, area;
+    require(gm_outline_bounds(sq1, &xmin, &ymin, &xmax, &ymax), "bounds");
+    require(xmin == 0 && ymin == 0 && xmax == 10 && ymax == 10, "square bounds");
+    require(gm_outline_area(sq1, &area) && fabs(area - 100.0) < 1e-9, "square area");
+
+    gm_outline_t *sq2 = gm_outline_transform(sq1, 1, 0, 0, 1, 13, 0);
+    require(sq2 != NULL, "transform");
+    double lo, hi, y;
+    int overlapping = 1;
+    require(gm_curve_distance(sq1, sq2, 1e-3, &lo, &hi) && fabs(lo - 3.0) < 1e-6 && fabs(hi - 3.0) < 1e-6,
+            "curve distance");
+    require(gm_fill_distance(sq1, sq2, 1e-3, &lo, &hi, &overlapping) && !overlapping && fabs(lo - 3.0) < 1e-6,
+            "fill distance");
+    require(gm_horizontal_distance(sq1, sq2, 1e-3, &lo, &hi, &y) && fabs(lo - 3.0) < 1e-6, "horizontal distance");
+    require(gm_hausdorff_distance(sq1, sq2, 1e-3, &lo, &hi) && fabs(lo - 13.0) < 1e-3, "hausdorff distance");
+
+    gm_outline_t *off = gm_outline_offset(sq1, 2.0, GM_JOIN_MITER, GM_DIRECTION_TRUETYPE, 1.0 / 32.0, 4.0);
+    require(off != NULL && gm_outline_area(off, &area) && fabs(area - 196.0) < 1e-6, "offset miter area 196");
+
+    gm_outline_t *uni = gm_outline_combine(sq1, off, GM_BOOL_UNITE, GM_DIRECTION_TRUETYPE, 1.0 / 64.0);
+    require(uni != NULL && gm_outline_area(uni, &area) && fabs(area - 196.0) < 1e-6, "boolean union");
+
+    /* 2. FastOutline interactive queries + SDF rendering. */
+    gm_fast_outline_t *fast = gm_fast_outline_new(sq1);
+    require(fast != NULL, "fast outline");
+    require(gm_fast_contains(fast, 5.0, 5.0) == 1 && gm_fast_contains(fast, 15.0, 5.0) == 0, "fast contains");
+    double sd = 0;
+    require(gm_fast_signed_distance(fast, 3.0, 5.0, &sd) && fabs(sd + 3.0) < 1e-9, "signed distance inside");
+    float pixels[16 * 16];
+    require(gm_fast_render_sdf(fast, -2.0, -2.0, 12.0, 12.0, 16, 16, pixels), "render sdf");
+    /* Center pixel is well inside the square (< 0); corner pixel is outside (> 0). */
+    require(pixels[8 * 16 + 8] < -2.0f && pixels[0] > 1.0f, "sdf pixel signs");
+
+    /* 3. Error reporting on invalid font path. */
+    require(gm_font_open("/nonexistent/path/font.ttf") == NULL && strlen(gm_last_error()) > 0, "error reported");
+
+    gm_fast_outline_free(fast);
+    gm_outline_free(uni);
+    gm_outline_free(off);
+    gm_outline_free(sq2);
+    gm_outline_free(sq1);
+
+    /* 4. Real font test if font path is passed. */
+    if (argc > 1) {
+        gm_font_t *font = gm_font_open(argv[1]);
+        require(font != NULL, "open font");
+        require(gm_font_units_per_em(font) == 2048 && gm_font_glyph_count(font) > 1000, "font header");
+        uint32_t gid = 0;
+        require(gm_font_lookup(font, 0x00D6u, &gid) && gid == 152, "lookup Ö");
+        gm_outline_t *o = gm_font_outline(font, gid);
+        require(o != NULL && gm_outline_contour_count(o) == 4, "outline contours");
+        visit_counts_t vc = {0, 0, 0, 0, 0};
+        gm_path_sink_t sink = {on_move, on_line, on_quad, on_cubic, on_close};
+        require(gm_outline_visit(o, &sink, &vc) && vc.moves == 4 && vc.closes == 4 && (vc.lines + vc.quads) == 24,
+                "visit Ö");
+        require(gm_outline_area(o, &area) && fabs(area - (10417531.0 / 12.0)) < 1e-3, "Ö area");
+        gm_outline_free(o);
+        gm_font_free(font);
+    }
+    return 0;
+}
