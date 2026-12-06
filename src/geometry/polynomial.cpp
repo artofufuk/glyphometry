@@ -35,15 +35,7 @@ std::pair<Polynomial, Polynomial> divide(Polynomial a, const Polynomial &b) {
     return {q, a};
 }
 
-// Bernstein coefficients on [0,1]: b_i = sum_k C(i,k) / C(n,k) a_k.
-std::vector<Rational> bernstein(const Polynomial &p) {
-    const unsigned n = static_cast<unsigned>(p.size() - 1);
-    std::vector<Rational> b(n + 1);
-    for (unsigned i = 0; i <= n; ++i)
-        for (unsigned k = 0; k <= i; ++k)
-            b[i] += binomial(i, k) / binomial(n, k) * p[k];
-    return b;
-}
+// Bernstein coefficients on [0,1] are exposed via detail::bernstein.
 
 unsigned variations(const std::vector<Rational> &b) {
     unsigned v = 0;
@@ -250,6 +242,53 @@ RootSet roots01(Polynomial p, const Rational &tolerance) {
     }
     std::sort(r.exact.begin(), r.exact.end());
     return r;
+}
+
+std::vector<Rational> bernstein(const Polynomial &p) {
+    Polynomial q = p;
+    trim(q);
+    const unsigned n = static_cast<unsigned>(q.size() - 1);
+    std::vector<Rational> b(n + 1);
+    for (unsigned i = 0; i <= n; ++i)
+        for (unsigned k = 0; k <= i; ++k)
+            b[i] += binomial(i, k) / binomial(n, k) * q[k];
+    return b;
+}
+
+namespace {
+bool bernstein_pos(const std::vector<Rational> &b, unsigned depth) {
+    if (b.front() <= 0 || b.back() <= 0)
+        return false;
+    if (std::all_of(b.begin(), b.end(), [](const Rational &c) { return c >= 0; }))
+        return true;
+    if (depth >= 7)
+        return false;
+    const std::size_t n = b.size() - 1;
+    std::vector<Rational> row = b;
+    std::vector<Rational> left(n + 1), right(n + 1);
+    left[0] = row.front();
+    right[n] = row.back();
+    for (std::size_t k = 1; k <= n; ++k) {
+        for (std::size_t j = 0; j <= n - k; ++j)
+            row[j] = (row[j] + row[j + 1]) / 2;
+        left[k] = row[0];
+        right[n - k] = row[n - k];
+    }
+    if (left.back() <= 0)
+        return false;
+    return bernstein_pos(left, depth + 1) && bernstein_pos(right, depth + 1);
+}
+} // namespace
+
+bool positive_on_01(Polynomial p) {
+    trim(p);
+    if (is_zero(p))
+        return false;
+    if (evaluate(p, 0) <= 0 || evaluate(p, 1) <= 0 || evaluate(p, Rational(1, 2)) <= 0)
+        return false;
+    if (p.size() == 1)
+        return true;
+    return bernstein_pos(bernstein(p), 0);
 }
 
 } // namespace glyphometry::detail

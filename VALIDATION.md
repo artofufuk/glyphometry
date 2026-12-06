@@ -132,3 +132,32 @@ comma that touches the stem at one point, so refusing it is correct.
 all tests passed in a release build and under undefined behaviour sanitizer
 on macOS with apple clang. the address sanitizer and the fuzz targets were
 not run for this release, and the hosted continuous integration did not run.
+
+outline math in 0.11.0
+
+`glyph_math_test` and `outline_math_smoke` extend coverage to inter-outline
+euclidean and horizontal distances, directed and symmetric hausdorff distances,
+algebraically certified parallel curve and outline offsets (`round`, `miter`
+and `bevel` joins, thin-stem collapse and ring offsets), closed-form cubic
+double points, master contour/start repair, and degree-4 cubic cusp and loop
+path hazards across master interpolations.
+
+on real font outlines:
+- in dejavu sans 2.35 `Ö` (gid 152), `horizontal_distance` between the left
+  and right dots is exact `[188, 188]`, and `fill_distance` between the left
+  dot and the body lies in `[151.229, 151.229]` (`non-overlapping`).
+  `offset_outline` with `round` joins expands the baseline area `868128` to
+  `966796` at `+10` and erodes it to `770888` at `-10`, preserving all 4 contours.
+- in source code pro (`fixtures/production/source-code`), comparing the cff
+  cubic outlines against their truetype counterparts gives a certified
+  `hausdorff_distance` of `[0, 0]` on `H` (U+0048) and `[0.321196, 0.321625]`
+  on `o` (U+006F); converting the cubic `o` with `to_quadratics(..., 1/2)`
+  achieves a certified hausdorff error in `[0.205762, 0.206192]`, well below
+  the `0.5` unit target.
+
+all 37 ctest targets, `check_reader`, `check_benchmark`, the packaging
+consumer matrix (`tests/packaging/check.cmake`), and `glyph_math_test` plus
+`outline_math_smoke 200` under `-fsanitize=undefined` passed on macOS apple
+clang with zero warnings in `src/geometry/`. (address sanitizer was omitted
+locally because `libclang_rt.asan_osx_dynamic.dylib` stalls in `dyld` on
+macOS 26.5.2.)

@@ -505,7 +505,9 @@ void hazards() {
     require(interpolation_hazards(light, bold)->empty(), "clean path");
     require(std::string(name(H::area_zero)) == "area_zero" && std::string(name(H::cusp)) == "cusp" &&
                 std::string(name(H::control_collapse)) == "control_collapse" &&
-                std::string(name(H::smoothness_lost)) == "smoothness_lost",
+                std::string(name(H::smoothness_lost)) == "smoothness_lost" &&
+                std::string(name(H::cubic_cusp)) == "cubic_cusp" &&
+                std::string(name(H::cubic_loop)) == "cubic_loop",
             "hazard names");
     require(!interpolation_hazards(light, Outline{}), "incompatible masters");
     // A square whose right side moves past its left: area zero at t = 1/2.
@@ -545,6 +547,132 @@ void hazards() {
     h = *interpolation_hazards(shape({cusp_a}), shape({cusp_b}));
     require(has(H::cusp, Rational(1, 4)) && has(H::cusp, Rational(3, 4)), "tangents opposed on (1/4, 3/4)");
     require(has(H::control_collapse, Rational(1, 4)), "incoming handle retracts at one quarter");
+    // Transient swallowtail cusp and self-loop on a cubic between two simple masters.
+    // At t = 0 and t = 1, D < 0 (no loop); around t = 1/2, D > 0 with s, u in (0, 1).
+    const Contour sw_a{{{0, 0}, {2, -2}, {-1, 4}, {1, 0}},
+                       {{1, 0}, {1, -5}}, {{1, -5}, {0, -5}}, {{0, -5}, {0, 0}}};
+    const Contour sw_b{{{0, 0}, {2, 4}, {-1, -2}, {1, 0}},
+                       {{1, 0}, {1, -5}}, {{1, -5}, {0, -5}}, {{0, -5}, {0, 0}}};
+    const auto sw_o_a = shape({sw_a}), sw_o_b = shape({sw_b});
+    require(self_intersection(sw_a[0]).kind == SelfIntersection::Kind::none, "master A cubic is simple");
+    require(self_intersection(sw_b[0]).kind == SelfIntersection::Kind::none, "master B cubic is simple");
+    h = *interpolation_hazards(sw_o_a, sw_o_b);
+    const auto has_cubic = [&](H kind) {
+        return std::any_of(h.begin(), h.end(), [&](const Hazard &z) { return z.kind == kind && z.segment == 0; });
+    };
+    require(has_cubic(H::cubic_cusp), "transient cubic cusp detected");
+    require(has_cubic(H::cubic_loop), "transient cubic loop detected");
+    // Exact rational cusp + loop example: P_A = {(0,0),(3,1),(1,-1),(2,0)}? Check (0,0),(1,1),(0,1),(1,0) midpoint:
+    // If B_t interpolates between {(0,0),(2,2),(-1,2),(1,0)} (loop) and {(0,0),(0,0),(1,2),(1,0)} (no loop),
+    // verify transition times bound where self_intersection(mix) turns into loop.
+    const Contour lp_a{{{0, 0}, {2, 2}, {-1, 2}, {1, 0}}, {{1, 0}, {0, 0}}};
+    const Contour lp_b{{{0, 0}, {0, 0}, {1, 2}, {1, 0}}, {{1, 0}, {0, 0}}};
+    const auto lp_h = *interpolation_hazards(shape({lp_a}), shape({lp_b}));
+    require(std::any_of(lp_h.begin(), lp_h.end(), [](const Hazard &z) {
+        return z.kind == H::cubic_loop && z.segment == 0 && (!z.at.exact.empty() || !z.at.enclosed.empty());
+    }), "loop boundary transition recorded");
+}
+
+void distances() {
+    const auto sq1 = shape({rect(0, 0, 4, 4)});
+    const auto sq2 = shape({rect(7, 0, 11, 4)});
+    const auto cd = curve_distance(sq1, sq2);
+    require(cd && cd->lower == 3 && cd->upper == 3 && !cd->overlapping, "disjoint squares curve distance");
+    const auto fd = fill_distance(sq1, sq2);
+    require(fd && fd->lower == 3 && fd->upper == 3 && !fd->overlapping, "disjoint squares fill distance");
+    const auto hd = horizontal_distance(sq1, sq2);
+    require(hd && hd->lower == 3 && hd->upper == 3, "disjoint squares horizontal distance");
+    // Diagonal 45-degree rotated diamonds: (4,0)->(6,2) and (7,1)->(9,3) -> Euclidean gap = sqrt(2), horizontal gap = 2.
+    const auto d1 = shape({polygon({{0, 2}, {2, 0}, {4, 2}, {2, 4}})});
+    const auto d2 = shape({polygon({{5, 2}, {7, 0}, {9, 2}, {7, 4}})});
+    const auto dcd = curve_distance(d1, d2, Rational(1, 1024));
+    require(dcd && dcd->lower == 1 && dcd->upper == 1, "diamonds closest corners");
+    // Concentric rings: outer [0,10]^2 with hole [2,8]^2 vs inner [3,7]^2.
+    const auto outer_ring = shape({rect(0, 0, 10, 10), reversed(rect(2, 2, 8, 8))});
+    const auto inner_box = shape({rect(3, 3, 7, 7)});
+    const auto ring_cd = curve_distance(outer_ring, inner_box);
+    require(ring_cd && ring_cd->lower == 1 && ring_cd->upper == 1, "ring boundary distance 1");
+    const auto ring_fd = fill_distance(outer_ring, inner_box);
+    require(ring_fd && ring_fd->lower == 1 && ring_fd->upper == 1 && !ring_fd->overlapping, "inner box inside hole");
+    const auto inside_solid = fill_distance(shape({rect(0, 0, 10, 10)}), inner_box);
+    require(inside_solid && inside_solid->overlapping && inside_solid->upper == 0, "inner box inside solid fill");
+    // Horizontal distance: negative overlap on slanted shapes and disjoint heights.
+    const auto slant_l = shape({polygon({{0, 0}, {4, 4}, {2, 4}, {-2, 0}})});
+    const auto slant_r = shape({polygon({{-2, 0}, {2, 4}, {4, 4}, {0, 0}})});
+    const auto shd = horizontal_distance(slant_l, slant_r, Rational(1, 1024));
+    require(shd && shd->lower <= -2 && shd->upper >= -2, "slanted horizontal overlap");
+    require(!horizontal_distance(sq1, shape({rect(0, 10, 4, 14)})), "disjoint y has no horizontal distance");
+}
+
+void hausdorff() {
+    const auto a = shape({rect(0, 0, 10, 10)});
+    const auto b = shape({rect(5, 0, 15, 10)});
+    const auto h_aa = directed_hausdorff(a, a, Rational(1, 1024));
+    require(h_aa && h_aa->lower == 0 && h_aa->upper <= Rational(1, 1024), "identical directed hausdorff");
+    const auto d_ab = directed_hausdorff(a, b, Rational(1, 1024));
+    const auto d_ba = directed_hausdorff(b, a, Rational(1, 1024));
+    const auto h_sym = hausdorff_distance(a, b, Rational(1, 1024));
+    require(d_ab && d_ba && h_sym && d_ab->lower == 5 && d_ba->lower == 5 && h_sym->lower == 5 &&
+                h_sym->upper - h_sym->lower <= Rational(1, 1024),
+            "shifted squares hausdorff");
+    // Asymmetric subset: small inside large -> directed(small, large) == 0, directed(large, small) == 5*sqrt(2).
+    const auto small_sq = shape({rect(2, 2, 8, 8)});
+    const auto large_sq = shape({rect(0, 0, 10, 10)});
+    const auto asym_sl = directed_hausdorff(small_sq, large_sq, Rational(1, 1024));
+    const auto asym_ls = directed_hausdorff(large_sq, small_sq, Rational(1, 1024));
+    require(asym_sl && asym_sl->lower == 2 && asym_sl->upper <= Rational(2001, 1000), "inner boundary to outer boundary");
+    require(asym_ls && asym_ls->distance2_lower == 8 && asym_ls->upper - asym_ls->lower <= Rational(1, 1024),
+            "outer corner to inner square");
+    // Certify to_quadratics & to_smooth_quadratics against true Hausdorff deviation.
+    const Contour c_orig{cubic, {{4, 2}, {4, -2}}, {{4, -2}, {0, 0}}};
+    const Rational tol(1, 16);
+    const auto q_plain = to_quadratics(c_orig, tol);
+    const auto q_smooth = to_smooth_quadratics(c_orig, tol);
+    require(q_plain && q_smooth, "quadratic conversions succeed");
+    const auto hd_plain = hausdorff_distance(shape({c_orig}), shape({*q_plain}), Rational(1, 512));
+    const auto hd_smooth = hausdorff_distance(shape({c_orig}), shape({*q_smooth}), Rational(1, 512));
+    require(hd_plain && hd_plain->upper <= tol + Rational(1, 512), "to_quadratics within Hausdorff bound");
+    require(hd_smooth && hd_smooth->upper <= tol + Rational(1, 512), "to_smooth_quadratics within Hausdorff bound");
+}
+
+void offsets() {
+    // Curve offset of a line, quadratic, and S-cubic, verified via nearest distance.
+    const Segment line{{0, 0}, {10, 0}};
+    const auto off_line = offset_curve(line, 2, Rational(1, 64));
+    require(off_line && off_line->size() == 1 && (*off_line)[0] == Segment{{0, 2}, {10, 2}}, "line offset exact");
+    const Segment qseg{{0, 0}, {5, 6}, {10, 0}};
+    const auto off_q = offset_curve(qseg, 1, Rational(1, 32));
+    require(off_q && !off_q->empty(), "quadratic offset certified");
+    const Outline q_outline = shape({Contour{qseg, {{10, 0}, {0, 0}}}});
+    for (const auto &seg : *off_q) {
+        const Point mid = evaluate(seg, Rational(1, 2));
+        const auto nr = nearest(shape({Contour{qseg, {{10, 0}, {10, -10}}, {{10, -10}, {0, 0}}}}), mid, Rational(1, 256));
+        require(nr && nr->distance2_lower >= Rational(31, 32) * Rational(31, 32) &&
+                    nr->distance2_upper <= Rational(33, 32) * Rational(33, 32),
+                "offset quadratic stays within certified band");
+    }
+    const auto off_c = offset_curve(cubic, Rational(1, 2), Rational(1, 32));
+    require(off_c && !off_c->empty(), "cubic offset certified");
+    // Outline offset on square: miter, bevel, round outward and inward.
+    const auto sq = shape({rect(0, 0, 10, 10)});
+    const auto m_out = offset_outline(sq, 2, OffsetJoin::miter, Direction::truetype, Rational(1, 32));
+    const auto b_out = offset_outline(sq, 2, OffsetJoin::bevel, Direction::truetype, Rational(1, 32));
+    const auto r_out = offset_outline(sq, 2, OffsetJoin::round, Direction::truetype, Rational(1, 32));
+    require(m_out && fill_area(*m_out) == 196, "miter outward square area 196");
+    require(b_out && fill_area(*b_out) == 188, "bevel outward square area 188");
+    require(r_out && fill_area(*r_out) > 192 && fill_area(*r_out) < 193, "round outward square area ~192.57");
+    const auto m_in = offset_outline(sq, -2, OffsetJoin::miter, Direction::truetype, Rational(1, 32));
+    require(m_in && fill_area(*m_in) == 36, "inward square area 36");
+    // Thin stem completely collapses under inward erosion beyond half-width.
+    const auto thin = shape({rect(0, 0, 4, 20)});
+    const auto gone = offset_outline(thin, -3, OffsetJoin::miter, Direction::truetype, Rational(1, 32));
+    require(gone && gone->contours.empty(), "thin stem collapses completely");
+    // Ring with hole: outward expands solid (shrinks hole), inward shrinks solid (widens hole).
+    const auto ring = shape({rect(0, 0, 20, 20), reversed(rect(6, 6, 14, 14))});
+    const auto ring_out = offset_outline(ring, 1, OffsetJoin::miter, Direction::truetype, Rational(1, 32));
+    const auto ring_in = offset_outline(ring, -1, OffsetJoin::miter, Direction::truetype, Rational(1, 32));
+    require(ring_out && fill_area(*ring_out) == 22 * 22 - 6 * 6, "ring outward area");
+    require(ring_in && fill_area(*ring_in) == 18 * 18 - 10 * 10, "ring inward area");
 }
 
 void glyph(const char *path) {
@@ -638,6 +766,16 @@ void glyph(const char *path) {
     require(len.upper - len.lower <= Rational(1, 1024) && len.lower > 0, "glyph perimeter");
     require(b->xmin < m->centroid.x && m->centroid.x < b->xmax && b->ymin < m->centroid.y && m->centroid.y < b->ymax,
             "centroid inside the box");
+    // DejaVuSans Ö (gid 152): left and right dots vs body.
+    Outline body_o = o, ldot = o, rdot = o;
+    body_o.contours = {o.contours[0], o.contours[1]};
+    ldot.contours = {o.contours[3]};
+    rdot.contours = {o.contours[2]};
+    const auto dot_gap = horizontal_distance(ldot, rdot, Rational(1, 100));
+    require(dot_gap && dot_gap->lower == 188 && dot_gap->upper == 188, "Ö dots horizontal gap 188");
+    const auto dot_body = fill_distance(ldot, body_o, Rational(1, 64));
+    require(dot_body && !dot_body->overlapping && dot_body->lower > 151 && dot_body->upper < 152,
+            "Ö left dot to body distance ~151.23");
 }
 } // namespace
 
@@ -661,6 +799,9 @@ int main(int argc, char **argv) {
         smooth_quadratics();
         masters();
         hazards();
+        distances();
+        hausdorff();
+        offsets();
         double_points();
         nearest_on_collinear_hull();
         if (argc > 1)

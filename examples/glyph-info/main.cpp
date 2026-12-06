@@ -37,13 +37,42 @@ const char *stop_name(FillStop stop) {
 } // namespace
 
 int main(int argc, char **argv) try {
-    if (argc != 3) {
-        std::cerr << "usage: glyphometry-glyph-info font gid\n";
+    if (argc != 3 && argc != 5) {
+        std::cerr << "usage: glyphometry-glyph-info font gid [font2 gid2]\n";
         return 2;
     }
     const Font font{std::filesystem::path(argv[1])};
     const auto gid = static_cast<GlyphId>(std::stoul(argv[2]));
     const auto outline = font.outline(gid);
+    if (argc == 5) {
+        const Font font2{std::filesystem::path(argv[3])};
+        const auto gid2 = static_cast<GlyphId>(std::stoul(argv[4]));
+        const auto outline2 = font2.outline(gid2);
+        std::cout << "comparing glyph " << gid << " (" << outline.contours.size() << " contours, upm "
+                  << outline.units_per_em << ") with glyph " << gid2 << " (" << outline2.contours.size()
+                  << " contours, upm " << outline2.units_per_em << ")\n";
+        if (outline.units_per_em != outline2.units_per_em) {
+            std::cout << "different units_per_em; scale one outline before comparing\n";
+            return 0;
+        }
+        const Rational tol(1, 1000);
+        if (const auto cd = curve_distance(outline, outline2, tol)) {
+            std::cout << "curve distance " << decimal(cd->lower) << " .. " << decimal(cd->upper) << '\n';
+        }
+        if (const auto fd = fill_distance(outline, outline2, tol)) {
+            std::cout << "fill distance " << decimal(fd->lower) << " .. " << decimal(fd->upper)
+                      << (fd->overlapping ? " (overlapping)" : "") << '\n';
+        }
+        if (const auto hd = horizontal_distance(outline, outline2, tol)) {
+            std::cout << "horizontal distance " << decimal(hd->lower) << " .. " << decimal(hd->upper) << " at y "
+                      << decimal(hd->y) << '\n';
+        }
+        if (const auto h = hausdorff_distance(outline, outline2, tol)) {
+            std::cout << "hausdorff distance " << decimal(h->lower) << " .. " << decimal(h->upper) << " (witness on "
+                      << (h->from_b ? "second" : "first") << " outline)\n";
+        }
+        return 0;
+    }
     std::cout << "glyph " << gid;
     if (font.has_stored_names())
         std::cout << " (" << font.names().at(gid) << ")";
@@ -70,8 +99,16 @@ int main(int argc, char **argv) try {
                   << " curvature continuous, " << smooth << " smooth, " << cusp << " cusps\n  "
                   << missing << " extremes off nodes, " << bends << " inflections\n";
         if (cubic) {
-            if (const auto q = to_quadratics(c, Rational(1, 2)))
-                std::cout << "  truetype: " << q->size() << " quadratic segments within 1/2 unit\n";
+            if (const auto q = to_quadratics(c, Rational(1, 2))) {
+                std::cout << "  truetype: " << q->size() << " quadratic segments within 1/2 unit";
+                Outline oc, oq;
+                oc.units_per_em = oq.units_per_em = outline.units_per_em;
+                oc.contours = {c};
+                oq.contours = {*q};
+                if (const auto h = hausdorff_distance(oc, oq, Rational(1, 1000)))
+                    std::cout << " (hausdorff " << decimal(h->lower) << " .. " << decimal(h->upper) << ")";
+                std::cout << '\n';
+            }
         }
     }
 

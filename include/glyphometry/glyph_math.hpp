@@ -141,6 +141,82 @@ struct Nearest {
 std::optional<Nearest> nearest(const Outline &outline, const Point &query,
                                const Rational &tolerance = Rational(1, 1024));
 
+// Minimum Euclidean distance between two outlines as curves, or between
+// their nonzero fills. point_a and point_b are attained at ta and tb on
+// the named segments, distance2 encloses the squared minimum distance and
+// lower..upper encloses the distance within tolerance (or wider if the
+// step budget is reached). For fill_distance, overlapping is true and all
+// bounds are zero when the fills share an interior or boundary point.
+// Nothing when either outline has no segments.
+struct OutlineDistance {
+    std::size_t contour_a = 0, segment_a = 0;
+    Rational ta{};
+    Point point_a;
+    std::size_t contour_b = 0, segment_b = 0;
+    Rational tb{};
+    Point point_b;
+    Rational distance2_lower{}, distance2_upper{};
+    Rational lower{}, upper{};
+    bool overlapping = false;
+};
+std::optional<OutlineDistance> curve_distance(const Outline &a, const Outline &b,
+                                              const Rational &tolerance = Rational(1, 1024));
+std::optional<OutlineDistance> fill_distance(const Outline &a, const Outline &b,
+                                             const Rational &tolerance = Rational(1, 1024));
+
+// Minimum signed horizontal separation inf_y (x_right(y) - x_left(y)) over
+// all heights y attained by both outlines, the exact quantity behind
+// optical kerning and collision-free spacing. Negative values mean right
+// reaches left of left at some shared height. Nothing when either outline
+// has no segments or no shared height is certified.
+struct HorizontalDistance {
+    Rational lower{}, upper{};
+    Rational y{};
+};
+std::optional<HorizontalDistance> horizontal_distance(const Outline &left, const Outline &right,
+                                                      const Rational &tolerance = Rational(1, 1024));
+
+// Directed Hausdorff distance sup_{p in a} inf_{q in b} |p - q|, and the
+// symmetric Hausdorff distance max(directed(a, b), directed(b, a)).
+// point (on the further outline; from_b is true in hausdorff_distance
+// when b was further from a) is attained at t and realizes distance2_lower
+// against the other outline. lower..upper encloses the distance within
+// tolerance unless the step budget is reached. Nothing on an empty outline.
+struct HausdorffResult {
+    std::size_t contour = 0, segment = 0;
+    Rational t{};
+    Point point;
+    bool from_b = false;
+    Rational distance2_lower{}, distance2_upper{};
+    Rational lower{}, upper{};
+};
+std::optional<HausdorffResult> directed_hausdorff(const Outline &a, const Outline &b,
+                                                  const Rational &tolerance = Rational(1, 1024));
+std::optional<HausdorffResult> hausdorff_distance(const Outline &a, const Outline &b,
+                                                  const Rational &tolerance = Rational(1, 1024));
+
+// Parallel offset of a segment by signed distance d to the left of its
+// travel direction: B(t) + d N(t) / |B'(t)| with N(t) = (-y'(t), x'(t)).
+// Each returned segment Q is algebraically certified over all t in [0,1]
+// to stay within tolerance of the true offset of its subsegment of B.
+// Interior cusps of a cubic are split first; retracted handles use the
+// reduced hodograph. Returns nothing when max_depth is exceeded.
+std::optional<std::vector<Segment>> offset_curve(const Segment &segment, const Rational &distance,
+                                                 const Rational &tolerance = Rational(1, 64),
+                                                 unsigned max_depth = 14);
+
+enum class OffsetJoin { round, miter, bevel };
+
+// Offsets the nonzero fill of a simple, disjoint outline outward by
+// distance > 0 or inward by distance < 0, joining convex corners by a
+// certified arc, a miter (bevelled beyond miter_limit * |distance|) or a
+// bevel, and removing self-intersections and contour overlaps.
+std::optional<Outline> offset_outline(const Outline &outline, const Rational &distance,
+                                      OffsetJoin join = OffsetJoin::round,
+                                      Direction direction = Direction::truetype,
+                                      const Rational &tolerance = Rational(1, 64),
+                                      const Rational &miter_limit = 4);
+
 // A common point of two segments. The parameters on a and b and the point are
 // exact when exact is true, and otherwise enclosed: the parameters within
 // tolerance and the point by the control hulls of both pieces.
@@ -283,9 +359,14 @@ SelfIntersection self_intersection(const Segment &segment, const Rational &toler
 //     t strictly between them, since the tangents turn by different amounts.
 //     segment is the node index (the start of that segment).
 //   cusp: at such a node the tangents point against each other at the listed t.
+//   cubic_cusp: an interior cusp (B_t'(s) = 0 for s in [0,1]) forms on cubic
+//     segment at the listed t (empty when present throughout (0,1)).
+//   cubic_loop: cubic segment has an interior self-intersection loop on part
+//     of (0,1); at lists the transition times in (0,1) where the loop enters
+//     or leaves [0,1] (empty when present throughout (0,1)).
 // Times are exact or enclosed within tolerance, and lie strictly inside (0,1).
 // Nothing when the masters are not compatible.
-enum class HazardKind { area_zero, control_collapse, smoothness_lost, cusp };
+enum class HazardKind { area_zero, control_collapse, smoothness_lost, cusp, cubic_cusp, cubic_loop };
 struct Hazard {
     HazardKind kind{};
     std::size_t contour = 0, segment = 0;

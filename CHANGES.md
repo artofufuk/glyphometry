@@ -1,32 +1,32 @@
 changes
 
-0.10.1
+0.11.0
 
-`match_masters` brings a variable glyph master into point correspondence
-with another: contours are paired by an exact minimum cost assignment and
-each is rotated, and reversed on an orientation mismatch, to the start that
-best fits its partner by exact least squares over all controls. masters
-exported from different editors now interpolate without manual fixes.
+certified distances, hausdorff metric, parallel curve and outline offsetting,
+and complete cubic path singularity checks for variable glyphs:
 
-`interpolation_hazards` certifies the whole interpolation path instead of
-sampled instances. area collapse, retracting and reversing handles, smooth
-nodes that break and tangents that oppose are located at exact or enclosed
-values of `t`, using that each of these quantities is at most quadratic in `t`.
-
-`self_intersection` locates the loop or cusp of a cubic in closed form, with
-exact parameters where they are rational and enclosures otherwise. the
-outline fuzz target now also drives `self_intersection`, `match_masters` and
-`interpolation_hazards`, and traps when an exact loop does not close.
-
-fixed: `nearest` could run for minutes. its lower bound treated a triangle
-of collinear controls as containing every point on their line, so a query on
-that line but outside the controls, as next to a retracted handle, kept the
-bound at zero and subdivision went on to the step budget with ever longer
-rationals. such triangles are now skipped and the chords bound them. a new
-test, `outline_math_smoke`, replays the outline fuzz target on the finding
-and on 200 fixed inputs in every ctest run, without libFuzzer.
-
-`name(HazardKind)` gives the stable lowercase name of a hazard for reports.
+- `curve_distance`, `fill_distance` and `horizontal_distance` measure minimum
+  euclidean curve distance, nonzero fill distance (with overlap detection) and
+  horizontal kerning separation across shared heights with rational enclosures.
+- `directed_hausdorff` and `hausdorff_distance` compute certified one-sided
+  and symmetric hausdorff distances using convex witness and chord-tube upper
+  bounds alongside exact `nearest` lower bounds.
+- `offset_curve` and `offset_outline` produce parallel curves proved within
+  tolerance over `[0,1]` by exact bernstein positivity certificates, supporting
+  `round`, `miter` and `bevel` joins and minkowski band subtraction on inward
+  erosion so thin stems collapse cleanly.
+- `self_intersection` locates the loop or cusp of a cubic in closed form;
+  `match_masters` pairs contours by an exact minimum cost assignment and
+  aligns start points and directions; `interpolation_hazards` checks the full
+  master path including `cubic_cusp`, `cubic_loop` and `name(HazardKind)`.
+- `glyphometry-glyph-info` now prints the certified hausdorff deviation of
+  quadratic conversions and accepts a second `font gid` pair to report all
+  four inter-glyph distances.
+- fixed `nearest` hanging when three collinear controls made the hull test
+  accept any query along their line; fixed a null dereference in `boolean`
+  when two already merged collinear line runs were joined again.
+- added `outline_math_smoke` so every ctest run replays the outline fuzz
+  target on stored findings and 200 generated inputs without libFuzzer.
 
 0.10.0
 

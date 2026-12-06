@@ -262,7 +262,7 @@ std::optional<Outline> run(const Outline &a, const Outline *b, BooleanOp op, Dir
         };
         std::vector<Run> runs;
         const auto joinable = [](const Run &x, const Run &y) {
-            if (x.edge == y.edge && x.reversed == y.reversed && (x.reversed ? y.t1 == x.t0 : x.t1 == y.t0))
+            if (x.edge && x.edge == y.edge && x.reversed == y.reversed && (x.reversed ? y.t1 == x.t0 : x.t1 == y.t0))
                 return true;
             if (x.controls.size() == 2 && y.controls.size() == 2) {
                 const Point u = minus(x.controls[1], x.controls[0]), v = minus(y.controls[1], y.controls[0]);
@@ -272,7 +272,7 @@ std::optional<Outline> run(const Outline &a, const Outline *b, BooleanOp op, Dir
         };
         const auto join = [](const Run &x, const Run &y) {
             Run r{{}, x.edge, 0, 0, x.reversed};
-            if (x.edge == y.edge && x.reversed == y.reversed && (x.reversed ? y.t1 == x.t0 : x.t1 == y.t0)) {
+            if (x.edge && x.edge == y.edge && x.reversed == y.reversed && (x.reversed ? y.t1 == x.t0 : x.t1 == y.t0)) {
                 r.t0 = x.reversed ? y.t0 : x.t0;
                 r.t1 = x.reversed ? x.t1 : y.t1;
                 r.controls = subsegment(x.edge->controls, r.t0, r.t1);

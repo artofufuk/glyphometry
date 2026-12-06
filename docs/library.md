@@ -166,6 +166,47 @@ interval that is still valid. on the 761 glyphs of the atkinson hyperlegible
 and dejavu sans fixtures every query met the tolerance.
 this is the hit test of an editor with a guarantee.
 
+outline and horizontal distances
+
+`curve_distance(a, b, tolerance)` returns the minimum euclidean distance between
+two outlines as curves, using branch and bound over segment pairs bounded by
+the exact squared distance between the convex hulls of their controls (skipping
+collinear control triples) and settling line pairs in closed form.
+`fill_distance(a, b, tolerance)` extends this to nonzero fills: when the curve
+distance reaches zero, or when a contour of one lies inside or on the boundary
+of the other, `overlapping` is set and all bounds are zero.
+`horizontal_distance(left, right, tolerance)` computes the infimum over all
+shared heights `y` of `x_right(y) - x_left(y)` (negative when `right` reaches
+left of `left`), bounding each pair by its minkowski difference slice at `y = 0`
+and certifying upper bounds at shared endpoint heights by the intermediate
+value theorem.
+
+hausdorff distance
+
+`directed_hausdorff(a, b, tolerance)` encloses `sup_{p in a} inf_{q in b} |p - q|`,
+and `hausdorff_distance(a, b, tolerance)` takes the maximum over both
+directions. `FastOutline` suggests candidate points on `b` which are evaluated
+exactly on `b` as untrusted witnesses: the maximum distance from a subcurve's
+controls to any point on `b`, or the chord-tube bound from a matching subsegment
+of `b`, gives a proved upper bound on the piece while `nearest` certifies the
+lower bound at the worst sample point. matching segments are skipped at once.
+
+parallel offsets
+
+`offset_curve(segment, distance, tolerance)` shifts a segment to the left by
+signed `distance` along its unit normal, pre-splitting cubics and quadratics at
+cusps, inflections and extremes and quantizing endpoints on a dyadic grid so
+joined pieces meet identically. each candidate quadratic or cubic piece `Q` is
+proved over all `t` in `[0,1]` by checking positivity of the exact polynomials
+`s = Tx^2 + Ty^2`, `A = 2 d (D · N)` and `A^2 - (|D|^2 + d^2 - eps'^2)^2 s`
+on `[0,1]` via bernstein subdivision (using the reduced hodograph for retracted
+handles), bisecting until every piece passes. `offset_outline(outline, distance,
+join, direction, tolerance, miter_limit)` normalizes simple disjoint outlines
+and applies `round` (certified circular arcs), `miter` (with bevel fallback past
+`miter_limit`) or `bevel` joins. outward offsets resolve overlaps directly,
+while inward offsets subtract per-contour boundary bands so thin stems narrower
+than `2 |distance|` vanish cleanly instead of inverting their winding.
+
 point inside
 
 `contains(o, p)` answers the nonzero fill test exactly and returns nothing
@@ -296,12 +337,16 @@ order and start, so compatible masters come back unchanged. `order`,
 masters, not a sample of it. along `(1 - t) a + t b` the signed area of a
 contour, the difference of two consecutive controls and the cross and dot
 products of the tangents at a node are polynomials of degree at most two in
-`t`, so their roots are found exactly or enclosed within the tolerance. it
-reports where a contour's area vanishes (`area_zero`), where a handle or a
-line shrinks to a point and reverses (`control_collapse`), smooth nodes that
-become corners between the masters (`smoothness_lost`) and where their
-tangents oppose each other (`cusp`). a collapse at `t = 1/4` is reported
-even though sampling at thirds would step over it.
+`t`, and the cubic double-point discriminant `D = 4 p r - 3 q^2` along with
+the boundary-entry polynomials `E0`, `E1` have degree at most four in `t`.
+all roots are found exactly or enclosed within the tolerance. it reports
+where a contour's area vanishes (`area_zero`), where a handle or a line shrinks
+to a point and reverses (`control_collapse`), smooth nodes that become corners
+between the masters (`smoothness_lost`), where node tangents oppose each other
+(`cusp`), where an interior cusp forms on a cubic (`cubic_cusp`), and the birth
+and death times in `(0,1)` of interior cubic self-intersection loops
+(`cubic_loop`). a collapse at `t = 1/4` or a transient swallowtail loop between
+two simple masters is reported even when sampled checks step over it.
 
 `self_intersection(segment)` finds the double point of a cubic in closed
 form. with `B(s) = a s^3 + b s^2 + c s + d`, a point where `B(s) = B(u)` and
@@ -344,9 +389,12 @@ example program
 
 `glyphometry-glyph-info font gid` prints, for one glyph, the contour
 directions, the curvature continuous, smooth and cusp nodes, the extremes off
-nodes, the inflections and the quadratic count for truetype output, then the
-bounds, the horizontal extent at half height, the perimeter, the fill
-certificate, the area, the centroid and the principal axis.
+nodes, the inflections and the quadratic count for truetype output (together with
+its certified hausdorff distance), then the bounds, the horizontal extent at
+half height, the perimeter, the fill certificate, the area, the centroid and
+the principal axis. passing a second font and gid (`glyphometry-glyph-info
+font1 gid1 font2 gid2`) compares the two glyphs and prints their curve, fill,
+horizontal and hausdorff distances.
 
 ```sh
 install/bin/glyphometry-glyph-info fixtures/historical/DejaVuSans-2.35.ttf 152

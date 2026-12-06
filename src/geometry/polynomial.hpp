@@ -26,6 +26,12 @@ Polynomial gcd(Polynomial a, Polynomial b);
 // Power coefficients of a Bezier coordinate from its controls.
 Polynomial from_bezier(const std::vector<Rational> &controls);
 
+// Bernstein coefficients of p on [0,1].
+std::vector<Rational> bernstein(const Polynomial &p);
+
+// True iff p(t) > 0 for every real t in [0,1].
+bool positive_on_01(Polynomial p);
+
 struct RootSet {
     std::vector<Rational> exact;                     // roots found exactly
     std::vector<std::array<Rational, 2>> enclosed;   // open intervals, one root each

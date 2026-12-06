@@ -64,6 +64,29 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size
             (void)match_masters(a, b);
             (void)interpolation_hazards(a, b);
         }
+        const Rational dtol(1, 16);
+        const auto fd_ab = fill_distance(a, b, dtol);
+        const auto cd_ba = curve_distance(b, a, dtol);
+        if (fd_ab) {
+            if (fd_ab->lower > fd_ab->upper || fd_ab->distance2_lower > fd_ab->distance2_upper)
+                __builtin_trap();
+            if (!fd_ab->overlapping && cd_ba && (fd_ab->lower > cd_ba->upper || cd_ba->lower > fd_ab->upper))
+                __builtin_trap();
+        }
+        if (const auto hd = horizontal_distance(a, b, dtol)) {
+            if (hd->lower > hd->upper)
+                __builtin_trap();
+        }
+        if (const auto dh = directed_hausdorff(a, a, dtol)) {
+            if (dh->lower != 0 || dh->lower > dh->upper || dh->distance2_lower > dh->distance2_upper)
+                __builtin_trap();
+        }
+        if (const auto h = hausdorff_distance(a, b, dtol)) {
+            if (h->lower > h->upper || h->distance2_lower > h->distance2_upper)
+                __builtin_trap();
+        }
+        if (!a.contours[0].empty())
+            (void)offset_curve(a.contours[0][0], Rational(1, 4), Rational(1, 4), 6);
         (void)combine(a, b, static_cast<BooleanOp>(data[2] % 4));
     } catch (const std::invalid_argument &) {
         // degenerate segments are rejected by design
