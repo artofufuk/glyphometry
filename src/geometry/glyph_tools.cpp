@@ -180,6 +180,19 @@ std::vector<Join> joins(const Contour &c) {
     return result;
 }
 
+OutlineExtremaSplit with_extrema(const Outline &outline) {
+    OutlineExtremaSplit result;
+    result.outline.units_per_em = outline.units_per_em;
+    result.outline.frame = outline.frame;
+    for (const auto &c : outline.contours) {
+        auto s = with_extrema(c);
+        result.outline.contours.push_back(std::move(s.contour));
+        result.added += s.added;
+        result.unresolved += s.unresolved;
+    }
+    return result;
+}
+
 Roots extrema(const Segment &s, const Rational &tolerance) {
     require_segment(s);
     Roots r;

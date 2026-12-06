@@ -3,6 +3,7 @@
 #include <glyphometry/font.hpp>
 #include <glyphometry/glyph_math.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <exception>
 #include <filesystem>
@@ -499,22 +500,12 @@ int gm_fast_signed_distance(const gm_fast_outline_t *fast, double x, double y, d
 int gm_fast_render_sdf(const gm_fast_outline_t *fast, double xmin, double ymin, double xmax, double ymax,
                        int width, int height, float *out_pixels) {
     clear_error();
-    if (!fast || !out_pixels || width <= 0 || height <= 0 ||
-        !finite_point(xmin, ymin) || !finite_point(xmax, ymax) || xmax <= xmin || ymax <= ymin)
+    if (!fast || !out_pixels)
         return set_error("invalid SDF render arguments", 0);
-    const double dx = (xmax - xmin) / static_cast<double>(width);
-    const double dy = (ymax - ymin) / static_cast<double>(height);
-    for (int row = 0; row < height; ++row) {
-        const double y = ymax - (static_cast<double>(row) + 0.5) * dy;
-        for (int col = 0; col < width; ++col) {
-            const double x = xmin + (static_cast<double>(col) + 0.5) * dx;
-            const auto sd = fast->fast.signed_distance(x, y);
-            if (!sd)
-                return set_error("empty outline in gm_fast_render_sdf", 0);
-            out_pixels[static_cast<std::size_t>(row) * static_cast<std::size_t>(width) +
-                       static_cast<std::size_t>(col)] = static_cast<float>(*sd);
-        }
-    }
+    const auto pixels = fast->fast.render_sdf(xmin, ymin, xmax, ymax, width, height);
+    if (pixels.empty())
+        return set_error("invalid SDF render arguments or empty outline", 0);
+    std::copy(pixels.begin(), pixels.end(), out_pixels);
     return 1;
 }
 

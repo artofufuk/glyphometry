@@ -30,10 +30,19 @@ Segment elevate(const Segment &segment);
 
 Segment reversed(const Segment &segment);
 Contour reversed(const Contour &contour);
+Outline reversed(const Outline &outline);
 
 // Applies the affine map to every control. Bezier curves commute with affine
-// maps, so the result is exactly the mapped outline.
+// maps, so the result is exactly the mapped curve, contour or outline.
+Segment transformed(const Segment &segment, const Affine &map);
+Contour transformed(const Contour &contour, const Affine &map);
 Outline transformed(const Outline &outline, const Affine &map);
+
+// Lossless exact cleanup: drops zero-length segments, reduces monotone
+// collinear curves to lines, merges consecutive same-direction collinear lines
+// (including cyclically), and drops empty contours in an outline.
+Contour simplified(const Contour &contour);
+Outline simplified(const Outline &outline);
 
 // +1 for counterclockwise, -1 for clockwise, 0 for zero signed area.
 int orientation(const Contour &contour);
@@ -111,6 +120,12 @@ struct ExtremaSplit {
     std::size_t added = 0, unresolved = 0;
 };
 ExtremaSplit with_extrema(const Contour &contour);
+
+struct OutlineExtremaSplit {
+    Outline outline;
+    std::size_t added = 0, unresolved = 0;
+};
+OutlineExtremaSplit with_extrema(const Outline &outline);
 
 // Where the outline meets the horizontal line at height y, sorted by x. The
 // parameter and x are exact when the root is rational, otherwise enclosed

@@ -483,6 +483,43 @@ void nearest_on_collinear_hull() {
                 fsq.crossings(nan).empty(),
             "fast outline rejects non-finite queries");
     require(!FastOutline(Outline{}).signed_distance(0, 0), "empty fast outline has no signed distance");
+    const auto sdf = fsq.render_sdf(-2.0, -2.0, 12.0, 12.0, 16, 16);
+    require(sdf.size() == 256 && sdf[8 * 16 + 8] < -2.0f && sdf[0] > 1.0f, "C++ FastOutline::render_sdf");
+    // Pure C++20 Segment/Contour/Outline overloads, simplified(), and with_extrema(Outline).
+    const Affine shift{1, 0, 0, 1, 5, -3};
+    require(transformed(Segment{{0, 0}, {2, 4}}, shift) == Segment{{5, -3}, {7, 1}}, "transformed segment");
+    require(transformed(rect(0, 0, 2, 4), shift) == rect(5, -3, 7, 1), "transformed contour");
+    const auto sq_o = shape({rect(0, 0, 4, 4)});
+    require(reversed(reversed(sq_o)).contours == sq_o.contours &&
+                orientation(reversed(sq_o).contours[0]) == -orientation(sq_o.contours[0]),
+            "reversed outline");
+    // simplified(): drops zero-length segments, collapses monotone collinear curves,
+    // merges collinear runs (including wrap-around), preserves folded collinear cubics.
+    const Contour messy{
+        {{0, 0}, {2, 0}},
+        {{2, 0}, {2, 0}},                 // zero-length
+        {{2, 0}, {3, 0}, {4, 0}},         // monotone collinear quadratic
+        {{4, 0}, {4, 4}},
+        {{4, 4}, {0, 4}},
+        {{0, 4}, {0, 2}},
+        {{0, 2}, {0, 0}},
+    };
+    const auto clean = simplified(messy);
+    require(clean.size() == 4 && clean[0] == Segment{{0, 0}, {4, 0}} && clean[3] == Segment{{0, 4}, {0, 0}},
+            "simplified merges collinear runs and drops degenerate segment");
+    // Cyclic merge across last->first segment.
+    const Contour cyclic{{{2, 0}, {4, 0}}, {{4, 0}, {4, 4}}, {{4, 4}, {0, 4}}, {{0, 4}, {0, 0}}, {{0, 0}, {2, 0}}};
+    require(simplified(cyclic).size() == 4 && simplified(cyclic)[0] == Segment{{0, 0}, {4, 0}},
+            "simplified merges cyclically");
+    // Folded collinear cubic must NOT be shortened to a line.
+    const Segment folded{{0, 0}, {5, 0}, {-1, 0}, {2, 0}};
+    require(simplified(Contour{folded, {{2, 0}, {0, 0}}})[0] == folded, "folded collinear cubic kept");
+    Outline with_empty;
+    with_empty.contours = {{}, messy};
+    require(simplified(with_empty).contours.size() == 1, "simplified drops empty contours");
+    const auto split_o = with_extrema(shape({Contour{quad, {{4, 0}, {0, 0}}}}));
+    require(split_o.added == 1 && split_o.unresolved == 0 && split_o.outline.contours[0].size() == 3,
+            "with_extrema outline overload");
 }
 
 void double_points() {

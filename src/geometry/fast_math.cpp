@@ -278,4 +278,26 @@ std::optional<double> FastOutline::signed_distance(double x, double y) const {
     return contains(x, y) ? -n->distance : n->distance;
 }
 
+std::vector<float> FastOutline::render_sdf(double xmin, double ymin, double xmax, double ymax,
+                                           int width, int height) const {
+    if (!has_box_ || width <= 0 || height <= 0 || !std::isfinite(xmin) || !std::isfinite(ymin) ||
+        !std::isfinite(xmax) || !std::isfinite(ymax) || xmax <= xmin || ymax <= ymin)
+        return {};
+    std::vector<float> out(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
+    const double dx = (xmax - xmin) / static_cast<double>(width);
+    const double dy = (ymax - ymin) / static_cast<double>(height);
+    for (int row = 0; row < height; ++row) {
+        const double y = ymax - (static_cast<double>(row) + 0.5) * dy;
+        for (int col = 0; col < width; ++col) {
+            const double x = xmin + (static_cast<double>(col) + 0.5) * dx;
+            const auto sd = signed_distance(x, y);
+            if (!sd)
+                return {};
+            out[static_cast<std::size_t>(row) * static_cast<std::size_t>(width) +
+                static_cast<std::size_t>(col)] = static_cast<float>(*sd);
+        }
+    }
+    return out;
+}
+
 } // namespace glyphometry

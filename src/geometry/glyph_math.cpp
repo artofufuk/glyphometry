@@ -205,12 +205,94 @@ Contour reversed(const Contour &c) {
     return r;
 }
 
+Outline reversed(const Outline &o) {
+    Outline r = o;
+    for (auto &c : r.contours)
+        c = reversed(c);
+    return r;
+}
+
+Segment transformed(const Segment &s, const Affine &map) {
+    Segment r = s;
+    for (auto &p : r)
+        p = map.apply(p);
+    return r;
+}
+
+Contour transformed(const Contour &c, const Affine &map) {
+    Contour r = c;
+    for (auto &s : r)
+        s = transformed(s, map);
+    return r;
+}
+
 Outline transformed(const Outline &o, const Affine &map) {
     Outline r = o;
     for (auto &c : r.contours)
-        for (auto &s : c)
-            for (auto &p : s)
-                p = map.apply(p);
+        c = transformed(c, map);
+    return r;
+}
+
+Contour simplified(const Contour &c) {
+    Contour out;
+    const auto all_same = [](const Segment &s) {
+        for (std::size_t i = 1; i < s.size(); ++i)
+            if (s[i] != s.front())
+                return false;
+        return true;
+    };
+    const auto monotone_collinear = [](const Segment &s) {
+        if (s.size() <= 2)
+            return false;
+        const Point d{s.back().x - s.front().x, s.back().y - s.front().y};
+        const Rational len2 = d.x * d.x + d.y * d.y;
+        if (len2 == 0)
+            return false;
+        Rational prev = 0;
+        for (std::size_t i = 1; i + 1 < s.size(); ++i) {
+            const Point v{s[i].x - s.front().x, s[i].y - s.front().y};
+            if (d.x * v.y - d.y * v.x != 0)
+                return false;
+            const Rational proj = d.x * v.x + d.y * v.y;
+            if (proj < prev || proj > len2)
+                return false;
+            prev = proj;
+        }
+        return true;
+    };
+    const auto same_dir_lines = [](const Segment &a, const Segment &b) {
+        if (a.size() != 2 || b.size() != 2)
+            return false;
+        const Point u{a[1].x - a[0].x, a[1].y - a[0].y};
+        const Point v{b[1].x - b[0].x, b[1].y - b[0].y};
+        return u.x * v.y - u.y * v.x == 0 && u.x * v.x + u.y * v.y > 0;
+    };
+    for (const auto &seg : c) {
+        if (seg.size() < 2 || seg.size() > 4)
+            throw std::invalid_argument("Expected a line, quadratic or cubic segment");
+        if (all_same(seg))
+            continue;
+        Segment s = monotone_collinear(seg) ? Segment{seg.front(), seg.back()} : seg;
+        if (!out.empty() && same_dir_lines(out.back(), s))
+            out.back()[1] = s[1];
+        else
+            out.push_back(std::move(s));
+    }
+    while (out.size() > 2 && same_dir_lines(out.back(), out.front())) {
+        out.front()[0] = out.back()[0];
+        out.pop_back();
+    }
+    return out;
+}
+
+Outline simplified(const Outline &o) {
+    Outline r = o;
+    r.contours.clear();
+    for (const auto &c : o.contours) {
+        Contour s = simplified(c);
+        if (!s.empty())
+            r.contours.push_back(std::move(s));
+    }
     return r;
 }
 

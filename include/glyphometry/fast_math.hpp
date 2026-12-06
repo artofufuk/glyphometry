@@ -47,6 +47,12 @@ public:
     // Nothing on an empty outline or non-finite coordinates.
     std::optional<double> signed_distance(double x, double y) const;
 
+    // Renders an exact-sign signed distance field into a row-major float
+    // buffer of size width * height (row 0 at ymax, row height - 1 at ymin,
+    // sampled at pixel centers). Empty on invalid arguments or empty outline.
+    std::vector<float> render_sdf(double xmin, double ymin, double xmax, double ymax,
+                                  int width, int height) const;
+
     // x positions where the outline meets the horizontal line at y, sorted.
     std::vector<double> crossings(double y) const;
 
