@@ -287,6 +287,8 @@ std::optional<Outline> to_quadratics(const Outline &outline, const Rational &tol
 // exactly at the inflection. Returns nothing when an arc between inflections needs more than max_pieces.
 std::optional<Contour> to_smooth_quadratics(const Contour &contour, const Rational &tolerance,
                                             unsigned max_pieces = 64);
+std::optional<Outline> to_smooth_quadratics(const Outline &outline, const Rational &tolerance,
+                                            unsigned max_pieces = 64);
 
 // Masters of a variable glyph must match in structure to interpolate.
 // compatible is false with a description of the first mismatch in contour or

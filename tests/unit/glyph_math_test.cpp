@@ -635,7 +635,12 @@ void hausdorff() {
     const Rational tol(1, 16);
     const auto q_plain = to_quadratics(c_orig, tol);
     const auto q_smooth = to_smooth_quadratics(c_orig, tol);
-    require(q_plain && q_smooth, "quadratic conversions succeed");
+    const auto o_smooth = to_smooth_quadratics(shape({c_orig}), tol);
+    require(q_plain && q_smooth && o_smooth && o_smooth->contours.size() == 1 && o_smooth->contours[0] == *q_smooth,
+            "quadratic conversions succeed");
+    require(rejects([&] { (void)to_quadratics(Outline{}, 0); }) &&
+                rejects([&] { (void)to_smooth_quadratics(Outline{}, 0); }),
+            "outline quadratic conversion rejects non-positive tolerance");
     const auto hd_plain = hausdorff_distance(shape({c_orig}), shape({*q_plain}), Rational(1, 512));
     const auto hd_smooth = hausdorff_distance(shape({c_orig}), shape({*q_smooth}), Rational(1, 512));
     require(hd_plain && hd_plain->upper <= tol + Rational(1, 512), "to_quadratics within Hausdorff bound");

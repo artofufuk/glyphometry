@@ -769,9 +769,24 @@ std::vector<Rational> unsafe_instances(const Outline &a, const Outline &b, unsig
 }
 
 std::optional<Outline> to_quadratics(const Outline &o, const Rational &tolerance, unsigned max_pieces) {
+    if (tolerance <= 0)
+        throw std::invalid_argument("Approximation tolerance must be positive");
     Outline r = o;
     for (auto &c : r.contours) {
         auto q = to_quadratics(c, tolerance, max_pieces);
+        if (!q)
+            return std::nullopt;
+        c = std::move(*q);
+    }
+    return r;
+}
+
+std::optional<Outline> to_smooth_quadratics(const Outline &o, const Rational &tolerance, unsigned max_pieces) {
+    if (tolerance <= 0)
+        throw std::invalid_argument("Approximation tolerance must be positive");
+    Outline r = o;
+    for (auto &c : r.contours) {
+        auto q = to_smooth_quadratics(c, tolerance, max_pieces);
         if (!q)
             return std::nullopt;
         c = std::move(*q);
