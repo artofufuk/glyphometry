@@ -4,6 +4,7 @@
 #include <glyphometry/glyph_math.hpp>
 #include <glyphometry/ink.hpp>
 #include <glyphometry/shape.hpp>
+#include <glyphometry/sweep.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -480,6 +481,32 @@ int gm_match_shapes(const gm_outline_t *left, const gm_outline_t *right, gm_shap
                      bounds(m.yy), bounds(m.dx), bounds(m.dy)};
         }
         *out = match;
+        return 1;
+    });
+}
+
+int gm_sweep_clearance(const gm_outline_t *left_start, const gm_outline_t *left_end,
+                       const gm_outline_t *right_start, const gm_outline_t *right_end,
+                       double tolerance, gm_sweep_result_t *out) {
+    return invoke<int>([&]() {
+        using namespace glyphometry;
+        if (!out || !std::isfinite(tolerance) || tolerance < 0)
+            return set_error("expected an output and a nonnegative finite tolerance", 0);
+        for (const auto *outline : {left_start, left_end, right_start, right_end})
+            if (!outline || outline->open_contour)
+                return set_error("expected four closed outlines", 0);
+
+        const auto result = sweep_clearance({left_start->outline, left_end->outline},
+                                            {right_start->outline, right_end->outline},
+                                            {Rational(tolerance)});
+        if (!result.certificate)
+            return set_error("invalid masters or sweep limit reached", 0);
+        const auto &proof = *result.certificate;
+        const auto distance = proof.distance(64);
+        const auto &axis = proof.witness.axis;
+        *out = {{outward(distance.lower, false), outward(distance.upper, true)},
+                {outward(proof.distance2.lower, false), outward(proof.distance2.upper, true)},
+                {outward(axis, false), outward(axis, true)}, result.target_met};
         return 1;
     });
 }

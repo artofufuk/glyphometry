@@ -38,7 +38,7 @@ file(ARCHIVE_EXTRACT INPUT "${root}/evidence/natural-corpus/difference-replay.zi
     DESTINATION "${data}/examples"
     PATTERNS "bangers/494-505.inputs.json" "bangers/494-505.proof.json")
 file(COPY "${root}/LICENSE" "${root}/VALIDATION.md" DESTINATION "${stage}/${name}")
-file(COPY "${root}/docs/ink.md" "${root}/docs/shapes.md" DESTINATION "${stage}/${name}/docs")
+file(COPY "${root}/docs/ink.md" "${root}/docs/shapes.md" "${root}/docs/sweep.md" DESTINATION "${stage}/${name}/docs")
 file(WRITE "${stage}/${name}/START.txt" "glyphometry ${GLYPHOMETRY_VERSION} for macos arm64\n" [=[
 
 run from the package directory

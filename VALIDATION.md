@@ -1,4 +1,49 @@
-# glyphometry 0.14.0 validation
+# glyphometry 0.15.0 validation
+
+## continuous clearance
+
+- Two unit squares have a single corner contact at axis value 1/3.
+  All 17 static instances at k/16 have positive boundary distance.
+  The continuous proof gives zero at 1/3 and at 2/3 after axis reversal.
+- A rotating edge has squared distance
+  `((1-u)^2 + u^2) ((1-t)^2 + t^2)` from the origin. The exact minimum
+  is 1/4. The test requires a Bernstein leaf, a matching witness and
+  replay at zero tolerance. With subdivision disabled the wider bounds
+  leave contact undecided.
+- For 128 pairs of translating rectangles, clipping relative displacement
+  against the two coordinate intervals reduces the problem to separate
+  quadratic minima. Each exact squared result matched that calculation.
+- For 24 pairs of moving cubics, the lower and upper curves have fixed
+  horizontal supports separated by h. Their extrema align at a prescribed
+  non-dyadic axis value. Every verified enclosure contained h²,
+  with distance width at most 1/4096 design unit.
+- A controlled translation of the left dot of DejaVu Sans 2.35 U+00D6
+  by 391 design units gave minimum boundary distance 147. The midpoint
+  attained that distance. Replay checked a forest of 112 nodes.
+- Altered witnesses, changed masters, wrong bounds, invalid corner indices,
+  trailing, truncated and overdeep partitions were rejected.
+
+## toolchains
+
+All 51 tests passed on macOS arm64 with Apple Clang 17 in Release
+with warnings as errors and with Clang 22.1.8 under AddressSanitizer
+and UndefinedBehaviorSanitizer. The shared library exported the 43
+functions in the C11 header. The installed C11 and C++ packages, a
+core-only consumer and both documentation examples were exercised.
+The reader, production cases and affine inventory passed. The separate
+archive replay reproduced all 646 recorded verdicts.
+
+```sh
+cmake --preset release
+cmake --build --preset release --parallel 4
+ctest --preset release --parallel 3 --timeout 300
+ctest --test-dir out/build/release -R continuous_clearance -V
+cmake --build --preset release --target check_reader shape_study check_production_cases
+```
+
+See [continuous clearance](docs/sweep.md) for the proof and API.
+
+## glyphometry 0.14.0 validation
 
 ## affine families
 

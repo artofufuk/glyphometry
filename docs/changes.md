@@ -1,5 +1,15 @@
 changes
 
+0.15.0
+
+- bound the minimum distance between moving outline boundaries along
+  a shared interpolation axis with `sweep_clearance`.
+- combine convex hull supports with quadratic minimization of the
+  squared-distance Bernstein coefficients. report an attained witness.
+- verify the complete parameter partition and witness with `verify_sweep`.
+  expose outward distance bounds and the witness axis to C11 callers
+  with `gm_sweep_clearance`.
+
 0.14.0
 
 - search one font or a second font for affine copies of an outline with

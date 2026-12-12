@@ -118,6 +118,19 @@ typedef struct gm_shape_match {
 GM_API int gm_outline_shape_key(const gm_outline_t *outline, gm_shape_key_t *out);
 GM_API int gm_match_shapes(const gm_outline_t *left, const gm_outline_t *right, gm_shape_match_t *out);
 
+typedef struct gm_sweep_result {
+    gm_interval_t distance, distance_squared, witness_axis;
+    int target_met;
+} gm_sweep_result_t;
+
+/* Minimum boundary distance over a shared linear interpolation axis.
+ * The four closed outlines use one grid. Each start/end pair must have
+ * corresponding controls. target_met refers to the exact enclosure before
+ * display rounding. Returns 0 without changing *out on failure. */
+GM_API int gm_sweep_clearance(const gm_outline_t *left_start, const gm_outline_t *left_end,
+                             const gm_outline_t *right_start, const gm_outline_t *right_end,
+                             double tolerance, gm_sweep_result_t *out);
+
 typedef struct gm_ink_window {
     double xmin, ymin, xmax, ymax;
 } gm_ink_window_t;

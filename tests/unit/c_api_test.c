@@ -65,6 +65,19 @@ int main(int argc, char **argv) {
                 match.dx.lower == 13 && match.dx.upper == 13, "square translation");
     require(!gm_match_shapes(sq1, NULL, &match) && match.count == 8 &&
                 !gm_outline_shape_key(sq1, NULL), "preserve output on error");
+    gm_sweep_result_t sweep;
+    require(gm_sweep_clearance(sq1, sq1, sq2, sq2, 0, &sweep) && sweep.target_met &&
+                sweep.distance.lower == 3 && sweep.distance_squared.upper == 9, "stationary sweep");
+    require(!gm_sweep_clearance(sq1, sq1, sq2, sq2, NAN, &sweep) &&
+                !gm_sweep_clearance(NULL, sq1, sq2, sq2, 1, &sweep) && sweep.distance.lower == 3,
+            "failed sweep preserves output");
+    gm_outline_t *start = gm_outline_transform(sq1, 1, 0, 0, 1, 0, 20);
+    gm_outline_t *end = gm_outline_transform(sq1, 1, 0, 0, 1, 30, -10);
+    require(start && end && gm_sweep_clearance(sq1, sq1, start, end, 0, &sweep) && sweep.target_met &&
+                sweep.distance.upper == 0 && sweep.witness_axis.lower == 1.0 / 3.0 &&
+                sweep.witness_axis.upper == nextafter(1.0 / 3.0, INFINITY), "isolated contact");
+    gm_outline_free(start);
+    gm_outline_free(end);
     gm_ink_result_t ink;
     gm_ink_window_t clip = {5, 0, 15, 10};
     require(gm_compare_ink(sq1, sq2, &clip, 0, &ink) && ink.target_met, "ink window");
