@@ -1,5 +1,18 @@
 changes
 
+0.14.0
+
+- search one font or a second font for affine copies of an outline with
+  `glyphometry find`. enumerate repeated families with `glyphometry shapes`.
+- recover all invertible maps with `match_shapes`. preserve exact degree
+  elevation, rational subdivision and simultaneous contour reversal.
+- replay the restrictions on the original curves with `verify_shape`
+  or save a certificate with `glyphometry match --proof`.
+- expose keys and outward bounded coefficients to c11 callers with
+  `gm_outline_shape_key` and `gm_match_shapes`.
+- build a working example with the `demo` target and rerun the complete
+  dejavu sans 2.35 inventory with `check_shapes`.
+
 0.13.0
 
 - measure shared, added and removed ink on a whole glyph or inside a

@@ -1,4 +1,7 @@
 #include "report.hpp"
+#ifdef GLYPHOMETRY_CLI_SHAPES
+#include "shapes.hpp"
+#endif
 
 #include <algorithm>
 #include <charconv>
@@ -16,13 +19,20 @@ using namespace glyphometry::cli;
 constexpr std::string_view help = "glyphometry " GLYPHOMETRY_VERSION_STRING R"(
 
 Usage:
-  glyphometry scan OLD NEW [-o REPORT.json] [--ci]
+)"
+#ifdef GLYPHOMETRY_CLI_SHAPES
+    R"(  glyphometry find FONT GLYPH [SEARCH_FONT] [--json]
+  glyphometry match FONT GLYPH FONT GLYPH [--proof DIRECTORY] [--json]
+  glyphometry shapes FONT [--json]
+)"
+#endif
+    R"(  glyphometry scan OLD NEW [-o REPORT.json] [--ci]
   glyphometry --glyph NAME OLD NEW [--witness X Y]
   glyphometry --paths OLD.json NEW.json [--witness X Y]
   glyphometry --version
 
 A glyph can be selected by stored name or Unicode value such as U+20BA.
-Coordinates may be integers, decimals or fractions. JSON defaults to stdout.
+Coordinates may be integers, decimals or fractions. Scan writes JSON to stdout by default.
 )";
 
 constexpr std::string_view scan_help =
@@ -213,6 +223,10 @@ int single(const Options &opts) {
 int main(int argc, char **argv) {
     try {
         std::vector<std::string> args(argv + 1, argv + argc);
+#ifdef GLYPHOMETRY_CLI_SHAPES
+        if (!args.empty() && (args.front()=="match" || args.front()=="find" || args.front()=="shapes"))
+            return shapes(args);
+#endif
         if (args.size() == 1 && args[0] == "--version") {
             std::cout << GLYPHOMETRY_VERSION_STRING << '\n';
             return 0;

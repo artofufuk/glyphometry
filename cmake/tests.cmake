@@ -192,3 +192,18 @@ add_test(NAME svg_coverage COMMAND svg_coverage_test
 if(TARGET glyphometry_verifier)
     glyphometry_cpp_test(ink_properties ink_properties tests/unit/ink_properties.cpp glyphometry glyphometry::verifier)
 endif()
+
+add_executable(shape_test tests/unit/shape_test.cpp)
+target_link_libraries(shape_test PRIVATE glyphometry Threads::Threads)
+if(TARGET glyphometry_verifier)
+    target_compile_definitions(shape_test PRIVATE GLYPHOMETRY_TEST_VERIFY)
+    target_link_libraries(shape_test PRIVATE glyphometry::verifier)
+endif()
+add_test(NAME affine_shapes COMMAND shape_test ${historical_fonts})
+
+if(TARGET glyphometry_verify)
+    add_test(NAME shape_cli COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:glyphometry_cli>"
+        "-DVERIFY=$<TARGET_FILE:glyphometry_verify>" "-DFIXTURES=${fixtures}"
+        "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/shape-cli" -P "${integration}/shapes.cmake")
+    set_tests_properties(shape_cli PROPERTIES TIMEOUT 240)
+endif()

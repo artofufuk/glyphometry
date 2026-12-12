@@ -18,6 +18,7 @@ add_library(glyphometry STATIC
     src/geometry/ink.cpp
     src/geometry/ink_sweep.cpp
     src/geometry/section.cpp
+    src/geometry/shape.cpp
     src/geometry/winding.cpp
     src/geometry/winding_moments.cpp
     src/geometry/fill_moments.cpp
@@ -101,6 +102,7 @@ if(GLYPHOMETRY_BUILD_VERIFIER)
         verifier/motion_wire.cpp
         verifier/polygon_replay.cpp
         verifier/representation_replay.cpp
+        verifier/shape.cpp
         verifier/winding_replay.cpp
         verifier/wire.cpp
     )

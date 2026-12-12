@@ -3,6 +3,7 @@
 #include <glyphometry/font.hpp>
 #include <glyphometry/glyph_math.hpp>
 #include <glyphometry/ink.hpp>
+#include <glyphometry/shape.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -443,6 +444,43 @@ gm_outline_t *gm_outline_to_quadratics(const gm_outline_t *outline, double toler
         if (!r)
             return set_error<gm_outline_t *>("outline operation could not be completed", nullptr);
         return new gm_outline(std::move(*r));
+    });
+}
+
+int gm_outline_shape_key(const gm_outline_t *outline, gm_shape_key_t *out) {
+    return invoke<int>([&]() {
+        if (!outline || outline->open_contour || !out)
+            return set_error("expected a closed outline and an output", 0);
+        const auto result = glyphometry::shape_key(outline->outline);
+        if (!result.key || result.key->sha256.size() != 64)
+            return set_error("shape key unavailable", 0);
+        gm_shape_key_t value{};
+        std::copy(result.key->sha256.begin(), result.key->sha256.end(), value.sha256);
+        value.primitives = result.key->primitives;
+        value.symmetries = result.key->symmetries;
+        *out = value;
+        return 1;
+    });
+}
+
+int gm_match_shapes(const gm_outline_t *left, const gm_outline_t *right, gm_shape_match_t *out) {
+    return invoke<int>([&]() {
+        if (!left || !right || left->open_contour || right->open_contour || !out)
+            return set_error("expected two closed outlines and an output", 0);
+        const auto result = glyphometry::match_shapes(left->outline, right->outline);
+        if (result.status != glyphometry::ShapeStatus::complete)
+            return set_error("shape comparison unresolved", 0);
+        gm_shape_match_t match{};
+        if (!result.matches.empty()) {
+            const auto &m = result.matches.front().transform;
+            auto bounds = [](const glyphometry::Rational &v) {
+                return gm_interval_t{outward(v, false), outward(v, true)};
+            };
+            match = {result.matches.size(), bounds(m.xx), bounds(m.xy), bounds(m.yx),
+                     bounds(m.yy), bounds(m.dx), bounds(m.dy)};
+        }
+        *out = match;
+        return 1;
     });
 }
 

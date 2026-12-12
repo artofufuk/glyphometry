@@ -19,6 +19,9 @@ target_link_libraries(glyphometry_profile PRIVATE glyphometry glyphometry_json)
 install(DIRECTORY profiles/ DESTINATION "${CMAKE_INSTALL_DATADIR}/glyphometry/profiles")
 
 if(TARGET glyphometry_verifier)
+    target_sources(glyphometry_cli PRIVATE apps/scan/shapes.cpp)
+    target_link_libraries(glyphometry_cli PRIVATE glyphometry::verifier)
+    target_compile_definitions(glyphometry_cli PRIVATE GLYPHOMETRY_CLI_SHAPES)
     target_link_libraries(glyphometry_profile PRIVATE glyphometry::verifier)
     target_compile_definitions(glyphometry_profile PRIVATE GLYPHOMETRY_PROFILE_REPLAY)
 
@@ -58,3 +61,22 @@ endif()
 
 glyphometry_program(glyphometry_section glyphometry-section apps/section/main.cpp)
 target_link_libraries(glyphometry_section PRIVATE glyphometry)
+
+if(TARGET glyphometry_verify AND glyphometry_standalone)
+    set(demo_font "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/historical/DejaVuSans-2.35.ttf")
+    add_custom_target(demo
+        COMMAND glyphometry_cli find "${demo_font}" U+0041
+        COMMAND glyphometry_cli match "${demo_font}" U+2200 "${demo_font}" U+2C6F
+        DEPENDS glyphometry_cli glyphometry_verify VERBATIM)
+    add_custom_target(check_shapes
+        COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:glyphometry_cli>" "-DFONT=${demo_font}"
+            "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/shape-catalog.json"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/shape_catalog.cmake"
+        DEPENDS glyphometry_cli VERBATIM)
+    add_custom_target(shape_study
+        COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:glyphometry_cli>" "-DFONT=${demo_font}"
+            "-DINK=$<TARGET_FILE:glyphometry_ink>" "-DVERIFY=$<TARGET_FILE:glyphometry_verify>"
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}" "-DCATALOG=${CMAKE_CURRENT_BINARY_DIR}/shape-catalog.json"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/experiments/shapes/study.cmake"
+        DEPENDS check_shapes glyphometry_ink glyphometry_verify VERBATIM)
+endif()

@@ -222,6 +222,25 @@ std::optional<RepresentationProof> match(const Outline& a, const Outline& b, boo
 
 } // namespace
 
+std::optional<Segment> detail::join_polynomial(const Segment& a, const Segment& b, ComparisonBudget& cost) {
+    // A(1+s) = B(r*s) identifies a common polynomial across the knot.
+    // Comparing all Taylor coefficients also handles a stationary joint.
+    auto p = polynomial(a, true, 0, cost);
+    p[1] = {-p[1].x, -p[1].y};
+    p[3] = {-p[3].x, -p[3].y};
+    const auto ratio = parameter_ratio(p, polynomial(b, false, 0, cost), cost);
+    if (!ratio) return std::nullopt;
+    const Rational end = cost.bounded(1 + 1 / *ratio);
+    Segment row = a, result{row.front()};
+    while (row.size() > 1) {
+        for (std::size_t i = 1; i < row.size(); ++i)
+            row[i-1] = interpolate(row[i-1], row[i], end, cost);
+        row.pop_back();
+        result.push_back(row.front());
+    }
+    return result;
+}
+
 std::optional<RepresentationProof> detail::find_representation(const Outline& a, const Outline& b,
                                                                ComparisonBudget& cost) {
     if (a.contours.size() != b.contours.size()) return std::nullopt;

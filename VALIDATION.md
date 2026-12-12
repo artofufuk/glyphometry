@@ -1,4 +1,69 @@
-glyphometry 0.13.0 validation
+# glyphometry 0.14.0 validation
+
+## affine families
+
+A fresh scan of the supplied DejaVu Sans 2.35 indexed 6,178 outlines
+from 6,241 glyphs. The 63 exclusions were empty. The 4,748 distinct
+keys included 745 repeated groups containing 2,175 glyphs. Comparing
+each member to the first glyph of its group gave 1,430 pairs. All
+3,109 returned maps passed independent replay on the source curves.
+There were no unresolved comparisons in this run.
+
+The study archive contains the inventory and separate certificates
+for the reflection of A, its half-turn, the reflection from U+2200
+to U+2C6F and the first of two maps from U+27A1 to U+2B06. A fresh
+measurement gave 676,093 shared square units, 2,267 added and 2,267
+removed for U+2200 and U+2C6F. Rerunning the four comparisons, the
+family search and the complete inventory matched the archived JSON.
+
+## independent controls
+
+- Fix the first three vertices of a quadrilateral at (0,0), (1,0)
+  and (0,1). Choose the fourth from the integer square [-3,3]²
+  excluding the three lines through pairs of fixed vertices. This
+  gives 32 paths, including crossings. For each of the 1,024 ordered
+  pairs enumerate the eight possible cyclic correspondences. Check
+  the last vertex by barycentric coordinates. The search returned
+  exactly this set of maps in every case.
+- Apply 96 seeded invertible rational transforms to a cubic contour.
+  Change its units per em, subdivide twice, elevate a straight edge,
+  move the contour start and alternate traversal direction. Each case
+  recovered the generating map and passed independent replay.
+- Check a stationary split at 2/7, a knot across the contour start,
+  a smooth join of different polynomials, opposite hole directions
+  and a coordinate perturbation of 2^-85. Altering a matrix or a
+  certified parameter interval caused verification to fail.
+- The cross-font query located U+20BA in 2.36 at gid 2960 from
+  gid 2959 in 2.35. The only recovered map was (x, y - 5).
+
+## build and replay
+
+On macOS arm64 all 50 tests passed in Release with Apple Clang 17
+and warnings as errors. The same 50 passed with Clang 22.1.8 under
+AddressSanitizer and UndefinedBehaviorSanitizer. The installed C11
+library exported all 42 declared functions. Separate consumer builds
+covered the core package, verifier and relocated shared C library.
+The C++ example in the shape guide compiled against the install.
+
+The reader matched all 20 FreeType controls. Fresh ink measurements
+on 7,200 pairs passed replay, including 14,096 additional area checks
+by the moments calculation. The production fixtures passed. A separate
+run reproduced all 646 archived verifier verdicts. These counts concern
+the bundled fixtures and the stated toolchains.
+
+```sh
+cmake --preset release
+cmake --build --preset release --parallel 4
+ctest --preset release --parallel 3 --timeout 300
+cmake --build --preset release --target check_reader shape_study check_ink check_production_cases
+build=out/build/release
+cmake -DVERIFY="$PWD/$build/glyphometry-verify" -DWORK="$PWD/out/replay-014" -P tests/packaging/replay-certificates.cmake
+cmake -DSOURCE="$PWD" -DWORK="$PWD/out/package-014" -P tests/packaging/check.cmake
+```
+
+[Shape definitions, limits and replay](docs/shapes.md)
+
+## glyphometry 0.13.0 validation
 
 ink measurements
 

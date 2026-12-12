@@ -56,6 +56,15 @@ int main(int argc, char **argv) {
 
     gm_outline_t *sq2 = gm_outline_transform(sq1, 1, 0, 0, 1, 13, 0);
     require(sq2 != NULL, "transform");
+    gm_shape_key_t key_a, key_b;
+    require(gm_outline_shape_key(sq1, &key_a) && gm_outline_shape_key(sq2, &key_b) &&
+                strlen(key_a.sha256) == 64 && strcmp(key_a.sha256, key_b.sha256) == 0 &&
+                key_a.symmetries == 8 && key_a.primitives == 4, "affine shape key");
+    gm_shape_match_t match;
+    require(gm_match_shapes(sq1, sq2, &match) && match.count == 8 &&
+                match.dx.lower == 13 && match.dx.upper == 13, "square translation");
+    require(!gm_match_shapes(sq1, NULL, &match) && match.count == 8 &&
+                !gm_outline_shape_key(sq1, NULL), "preserve output on error");
     gm_ink_result_t ink;
     gm_ink_window_t clip = {5, 0, 15, 10};
     require(gm_compare_ink(sq1, sq2, &clip, 0, &ink) && ink.target_met, "ink window");
@@ -69,9 +78,11 @@ int main(int argc, char **argv) {
     gm_outline_t *cap = gm_outline_new(1000);
     require(cap && gm_outline_move_to(cap, 0, 0) && gm_outline_quad_to(cap, 1, 2, 2, 0), "build cap");
     require(!gm_compare_ink(cap, cap, NULL, 0, &ink), "reject unfinished contours");
+    require(!gm_outline_shape_key(cap, &key_b), "reject incomplete shape");
     require(gm_outline_close(cap) && gm_compare_ink(cap, cap, NULL, 0, &ink) && ink.target_met &&
                 ink.left.lower == 4.0 / 3.0 && ink.left.upper == nextafter(4.0 / 3.0, INFINITY) &&
                 ink.changed.upper == 0 && ink.iou.lower == 1, "outward rational area conversion");
+    require(gm_match_shapes(sq1, cap, &match) && match.count == 0, "distinct drawings");
     gm_outline_free(cap);
     double lo, hi, y;
     int overlapping = 1;

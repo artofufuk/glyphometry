@@ -4,6 +4,9 @@
 
 namespace glyphometry::detail {
 
+// Both segments have the same minimal degree and share an endpoint.
+std::optional<Segment> join_polynomial(const Segment& a, const Segment& b, ComparisonBudget& cost);
+
 std::optional<RepresentationProof> find_representation(const Outline& a, const Outline& b,
                                                        ComparisonBudget& cost);
 std::optional<Result> confirm_interior(const Outline& a, const Outline& b, const Point& point,

@@ -1,5 +1,8 @@
 outline math for font tools
 
+See [affine shape search](shapes.md) for `shape_key`, `index_shapes`,
+`match_shapes`, independent replay and the C11 shape interface.
+
 the header `glyphometry/glyph_math.hpp` collects the geometry a font editor, a
 linter or a build step needs on an `Outline`. coordinates are `cpp_rational`
 values in design units, x right and y up. a segment holds 2, 3 or 4 controls
@@ -468,6 +471,6 @@ passing `-DGLYPHOMETRY_BUILD_SHARED_C_API=ON` to cmake installs the shared
 library. a c11 project can link it with the following two commands.
 
 ```cmake
-find_package(glyphometry 0.13 CONFIG REQUIRED COMPONENTS c_api)
+find_package(glyphometry 0.14 CONFIG REQUIRED COMPONENTS c_api)
 target_link_libraries(my_program PRIVATE glyphometry::c_api)
 ```

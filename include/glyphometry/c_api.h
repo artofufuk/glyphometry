@@ -100,6 +100,24 @@ typedef struct gm_interval {
     double lower, upper;
 } gm_interval_t;
 
+typedef struct gm_shape_key {
+    char sha256[65];
+    size_t primitives, symmetries;
+} gm_shape_key_t;
+
+typedef struct gm_shape_match {
+    size_t count;
+    gm_interval_t xx, xy, yx, yy, dx, dy;
+} gm_shape_match_t;
+
+/* Use the key to shortlist candidates. Confirm a hit with gm_match_shapes.
+ * Both functions leave the destination untouched on failure. A successful
+ * comparison with count zero is a definite nonmatch. For count > 0 the first
+ * map is enclosed outwards, in left design units after normalizing the UPM.
+ * The coordinate order is the same as gm_outline_transform. */
+GM_API int gm_outline_shape_key(const gm_outline_t *outline, gm_shape_key_t *out);
+GM_API int gm_match_shapes(const gm_outline_t *left, const gm_outline_t *right, gm_shape_match_t *out);
+
 typedef struct gm_ink_window {
     double xmin, ymin, xmax, ymax;
 } gm_ink_window_t;
