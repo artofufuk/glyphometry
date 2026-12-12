@@ -31,6 +31,12 @@ maps back to 3276825/4096 in user coordinates. At that position all
 The one-axis plan for all 1304 glyphs at tolerance 1 retains that
 intermediate knot and both endpoints. Its remaining error is zero.
 
+In Roboto at width 75, planning U+0041 from weight 100 through 900
+with a tolerance of 8 removes the normalized knot -1/2. The other
+four positions give a maximum displacement of exactly 8. At tolerance
+4 the same glyph requires all five positions. A plan for the entire
+font requires all five even at tolerance 16.
+
 ## widths and curves
 
 Raleway has 132 glyphs whose advance at weight 500 lies strictly

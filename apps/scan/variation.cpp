@@ -224,16 +224,19 @@ const char *relation(DeviationRelation value) {
     throw std::logic_error("Unknown deviation relation");
 }
 
+MeasureInterval distance_bounds(const MeasureInterval &squared) {
+    return {SupportValue{0, squared.lower}.bounds(24).lower, SupportValue{0, squared.upper}.bounds(24).upper};
+}
+
 void print_deviation(const VariableFont &font, GlyphId id, const Options &options, const InterpolationDeviation &r) {
     const auto &space = font.space();
-    const auto lower = SupportValue{0, r.peak_squared.lower}.bounds(24).lower;
-    const auto upper = SupportValue{0, r.peak_squared.upper}.bounds(24).upper;
+    const auto peak = distance_bounds(r.peak_squared);
     const auto user_position = [&](std::size_t i, const MeasureInterval &range) {
         const auto inverse = space.preimage(i, r.location->normalized[i]);
         return MeasureInterval{std::max(inverse.lower, range.lower), std::min(inverse.upper, range.upper)};
     };
     if (!options.machine) {
-        std::cout << "gid " << id << "  peak " << display_range({lower, upper}) << "  "
+        std::cout << "gid " << id << "  peak " << display_range(peak) << "  "
                   << relation(r.relation) << ' ' << options.threshold << "  cells " << r.cells;
         if (r.location) {
             std::cout << "  contour " << r.location->contour << "  segment " << r.location->segment
@@ -251,7 +254,7 @@ void print_deviation(const VariableFont &font, GlyphId id, const Options &option
     json::object report{{"schema", "glyphometry.deviation/1"}, {"sha256", font.font().sha256()},
                         {"gid", id}, {"cells", r.cells}, {"vertices", r.vertices}, {"units_per_em", font.font().units_per_em()},
                         {"query", query(options)}, {"threshold", options.threshold.str()}, {"relation", relation(r.relation)},
-                        {"peak", interval({lower, upper})}, {"peak_squared", interval(r.peak_squared)},
+                        {"peak", interval(peak)}, {"peak_squared", interval(r.peak_squared)},
                         {"control_squared", r.control_squared.str()}, {"location", nullptr}};
     if (r.location) {
         const auto &w = *r.location;
@@ -280,6 +283,7 @@ void plan(const VariableFont &font, const std::string &selector, const Options &
     if (!result.plan)
         throw Unsupported("Axis planning stopped at a resource limit");
     const auto &answer = *result.plan;
+    const auto peak = distance_bounds(answer.peak_squared);
     const auto &[tag, range] = *options.intervals.begin();
     json::array chosen;
     for (const auto &x : answer.retained) {
@@ -292,8 +296,9 @@ void plan(const VariableFont &font, const std::string &selector, const Options &
             std::cout << tag << " " << display_range(user) << "  normalized " << x << '\n';
     }
     if (!options.machine) {
-        std::cout << answer.glyphs << " glyphs  " << answer.retained.size() << " of " << answer.candidates.size()
-                  << " knots retained  threshold " << model.threshold << '\n';
+        std::cout << answer.glyphs << (answer.glyphs == 1 ? " glyph  " : " glyphs  ")
+                  << answer.retained.size() << " of " << answer.candidates.size()
+                  << " knots retained  peak " << display_range(peak) << "  threshold " << model.threshold << '\n';
         return;
     }
     json::array candidates, costs, rejected;
@@ -306,7 +311,8 @@ void plan(const VariableFont &font, const std::string &selector, const Options &
     const json::object report{{"schema", "glyphometry.plan/1"}, {"sha256", font.font().sha256()},
                               {"query", query(options)}, {"gid", selection.empty() ? json::value(nullptr) : json::value(selection.front())},
                               {"axis", tag}, {"glyphs", answer.glyphs}, {"threshold", model.threshold.str()},
-                              {"units_per_em", font.font().units_per_em()}, {"peak_squared", interval(answer.peak_squared)},
+                              {"units_per_em", font.font().units_per_em()}, {"peak", interval(peak)},
+                              {"peak_squared", interval(answer.peak_squared)},
                               {"candidates", std::move(candidates)}, {"minimum_intervals", std::move(costs)},
                               {"retained", std::move(chosen)}, {"rejected", std::move(rejected)}};
     std::cout << json::serialize(report) << '\n';
@@ -328,7 +334,8 @@ void fit(const VariableFont &font, std::span<const std::string> args) {
     const auto &answer = *result.fit;
     if (!options.machine) {
         std::cout << "unpositioned advance " << display_range(answer.extent)
-                  << "  " << answer.solutions.size() << " matching intervals\n";
+                  << "  " << answer.solutions.size()
+                  << (answer.solutions.size() == 1 ? " matching interval\n" : " matching intervals\n");
         for (const auto &x : answer.solutions)
             std::cout << tag << " " << display_range(x) << "\n";
         return;

@@ -212,7 +212,8 @@ new knot positions. The method does not modify the font.
 `minimum_intervals` gives the optimal cost for every prefix.
 `rejected` records one failing glyph for each tested, infeasible
 shortcut. Untested edges are absent. `peak_squared` encloses the
-worst error on the retained spans. This concerns outlines only.
+worst squared error on the retained spans. The CLI also gives
+`peak` in font units. This concerns outlines only.
 An independent advance profile may require other positions.
 
 ## limits and output
