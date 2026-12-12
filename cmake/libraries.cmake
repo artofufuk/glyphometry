@@ -1,6 +1,6 @@
 # Neutral digest code is used on both sides of certificate replay. Keep one
 # archive owner so consumers may link the producer and verifier together.
-add_library(glyphometry_support STATIC src/support/sha256.cpp src/support/outline_digest.cpp)
+add_library(glyphometry_support STATIC src/support/sha256.cpp src/support/outline_digest.cpp src/support/ink_values.cpp)
 target_compile_features(glyphometry_support PRIVATE cxx_std_20)
 target_include_directories(glyphometry_support PRIVATE include)
 target_link_libraries(glyphometry_support PRIVATE Boost::headers)
@@ -15,6 +15,8 @@ add_library(glyphometry STATIC
     src/geometry/paired_clearance.cpp
     src/geometry/geometry.cpp
     src/geometry/measure.cpp
+    src/geometry/ink.cpp
+    src/geometry/ink_sweep.cpp
     src/geometry/section.cpp
     src/geometry/winding.cpp
     src/geometry/winding_moments.cpp
@@ -92,6 +94,7 @@ if(GLYPHOMETRY_BUILD_VERIFIER)
         verifier/gap_replay.cpp
         verifier/paired_clearance.cpp
         verifier/measure_replay.cpp
+        verifier/ink_replay.cpp
         verifier/measure_wire.cpp
         verifier/motion_replay.cpp
         verifier/motion_weights_replay.cpp

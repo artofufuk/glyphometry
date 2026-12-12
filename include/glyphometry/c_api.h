@@ -96,6 +96,25 @@ GM_API int gm_outline_bounds(const gm_outline_t *outline, double *xmin, double *
 GM_API int gm_outline_area(const gm_outline_t *outline, double *out_area);
 GM_API int gm_outline_perimeter(const gm_outline_t *outline, double tolerance, double *out_lower, double *out_upper);
 
+typedef struct gm_interval {
+    double lower, upper;
+} gm_interval_t;
+
+typedef struct gm_ink_window {
+    double xmin, ymin, xmax, ymax;
+} gm_ink_window_t;
+
+typedef struct gm_ink_result {
+    gm_interval_t left, right, shared, combined, added, removed, changed, iou, dice;
+    int target_met;
+} gm_ink_result_t;
+
+/* Nonzero fill in squared left design units. Pass NULL for the whole plane.
+ * target_met refers to rational bounds before outward binary64 rounding.
+ * Returns 0 without changing *out on error. Both outlines must be closed. */
+GM_API int gm_compare_ink(const gm_outline_t *a, const gm_outline_t *b, const gm_ink_window_t *window,
+                          double max_area_width, gm_ink_result_t *out);
+
 GM_API gm_outline_t *gm_outline_transform(const gm_outline_t *outline, double xx, double xy, double yx, double yy,
                                           double dx, double dy);
 GM_API gm_outline_t *gm_outline_with_direction(const gm_outline_t *outline, gm_direction_t direction);

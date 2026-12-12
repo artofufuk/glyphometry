@@ -1,3 +1,79 @@
+glyphometry 0.13.0 validation
+
+ink measurements
+
+the new run used a maximum interval width of 1/1024 square left design
+unit. each pair generated a fresh json certificate. the verifier rebuilt
+the partition and checked its areas and bounds. the last column counts
+single outlines on which the independent nesting and moments calculation
+also completed. every such area lay in its reported interval.
+
+```text
+corpus            pairs   replayed   exact areas   changed   moment checks
+dejavu sans        6241       6241          6175        38           12321
+bangers             583        583            52       576            1047
+fira control          7          7             4         3              14
+atkinson self       369        369           362         0             714
+total              7200       7200          6593       617           14096
+```
+
+exact areas means that the joint error was zero. the other 607 pairs
+have bounded area intervals. all 617 pairs marked different by the
+outline comparison had a strictly positive lower bound for the changed
+area. all 6583 equal pairs had an upper bound of zero for that change.
+the denominator counts paired glyphs, including the self comparison.
+the corpus is a regression set and does not establish coverage of
+arbitrary fonts.
+
+for U+20BA in dejavu sans 2.35 and 2.36, the area of the symmetric
+difference lies between 21652.55467043 and 21652.555061557. the two
+unit strip from x = 399 to 401 and y = 0 to 1498 gives an exact change
+of 20, with ten square units added and ten removed. a minimum overlap
+of 0.96 passes, 0.97 fails and 0.968720477 remains undecided at the
+default width.
+
+the source code pro regular otf and ttf fixtures each have 13 svg
+records. the reader now checks their ranges individually. the two
+ordinary H outlines give equal fill. for O the intersection over union
+lies in [0.997874817, 0.997874819]. both production comparisons were
+replayed. the stored reports from earlier releases remain unchanged.
+
+analytic checks
+
+- a parabola clipped at half height gives an area of sqrt(2)/3. the test
+  squares the rational endpoints and checks the inequalities directly.
+- 128 seeded arrangements of overlapping, reversed rectangles matched
+  exact integer cell counts, including clipped and affine images.
+- 64 cubic sections matched closed polynomial integrals at rational cuts.
+- tests cover cancellation, self-intersection, non-dyadic subdivision,
+  unequal upm, zero area, thread determinism, partial results, clipped
+  certificates, invalid depth streams and altered claims.
+
+build and replay
+
+on macos arm64, 48 tests passed with apple clang 17 and warnings as
+errors. the same 48 passed with clang 22.1.8 under address and undefined
+behavior sanitizers. the reader matched 20 freetype controls. the shared
+library exported the 40 entry points declared by the c11 interface.
+the installed headers and archives were exercised from separate projects.
+all 646 archived packet verdicts matched. archived packets are counted
+separately from the new ink checks.
+
+```sh
+cmake --preset release
+cmake --build --preset release --parallel 4
+ctest --preset release --parallel 4
+cmake --build --preset release --target check_reader check_ink check_production_cases
+build=out/build/release
+cmake -DVERIFY="$PWD/$build/glyphometry-verify" -DWORK="$PWD/out/replay-013" -P tests/packaging/replay-certificates.cmake
+cmake -DSOURCE="$PWD" -DWORK="$PWD/out/package-013" -P tests/packaging/check.cmake
+```
+
+the ink target first reruns the paired benchmark. inspect the new
+tab-separated measurements in `out/build/release/ink`. use fresh work
+directories for replay and packaging. see [ink measurements](docs/ink.md)
+for the proof and its limits.
+
 glyphometry 0.12.0 validation
 
 the macos arm64 release build passed 44 tests with apple clang 17, boost

@@ -17,7 +17,8 @@ include("${CMAKE_CURRENT_LIST_DIR}/version.cmake")
 set(name "glyphometry-${GLYPHOMETRY_VERSION}-macos-arm64")
 execute_process(COMMAND "${PREFIX}/bin/glyphometry" --version OUTPUT_VARIABLE binary_version
     OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
-if(NOT binary_version STREQUAL GLYPHOMETRY_VERSION OR NOT EXISTS "${PREFIX}/bin/glyphometry-section" OR NOT EXISTS "${PREFIX}/bin/glyphometry-motion" OR
+if(NOT binary_version STREQUAL GLYPHOMETRY_VERSION OR NOT EXISTS "${PREFIX}/bin/glyphometry-ink" OR
+        NOT EXISTS "${PREFIX}/bin/glyphometry-section" OR NOT EXISTS "${PREFIX}/bin/glyphometry-motion" OR
         NOT EXISTS "${PREFIX}/bin/glyphometry-clearance-location" OR
         NOT EXISTS "${PREFIX}/bin/glyphometry-paired-clearance" OR NOT EXISTS "${PREFIX}/bin/glyphometry-verify-paired")
     message(FATAL_ERROR "Package requires the complete native install at the declared version")
@@ -37,11 +38,17 @@ file(ARCHIVE_EXTRACT INPUT "${root}/evidence/natural-corpus/difference-replay.zi
     DESTINATION "${data}/examples"
     PATTERNS "bangers/494-505.inputs.json" "bangers/494-505.proof.json")
 file(COPY "${root}/LICENSE" "${root}/VALIDATION.md" DESTINATION "${stage}/${name}")
+file(COPY "${root}/docs/ink.md" DESTINATION "${stage}/${name}/docs")
 file(WRITE "${stage}/${name}/START.txt" "glyphometry ${GLYPHOMETRY_VERSION} for macos arm64\n" [=[
 
 run from the package directory
 
 bin/glyphometry --version
+old=share/glyphometry/fixtures/historical/DejaVuSans-2.35.ttf
+new=share/glyphometry/fixtures/historical/DejaVuSans-2.36.ttf
+bin/glyphometry-ink "$old" U+20BA "$new" U+20BA
+bin/glyphometry-ink "$old" U+20BA "$new" U+20BA --proof > lira.json
+bin/glyphometry-ink "$old" U+20BA "$new" U+20BA --replay lira.json
 bin/glyphometry-section share/glyphometry/fixtures/historical/DejaVuSans-2.35.ttf 2959 share/glyphometry/fixtures/historical/DejaVuSans-2.36.ttf 2960 400 0 0 1
 bin/glyphometry-motion share/glyphometry/fixtures/historical/DejaVuSans-2.35.ttf share/glyphometry/fixtures/historical/DejaVuSans-2.36.ttf 6199 6211 motion-run --weights
 bin/glyphometry-verify motion-run/inputs.json motion-run/proof.json

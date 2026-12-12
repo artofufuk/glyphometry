@@ -47,6 +47,31 @@ std::map<std::string, Bytes> directory(Bytes font) {
     return tables;
 }
 
+// An SVG table can cover a small subset of an otherwise ordinary face.
+// Validate only the index. Never parse or decompress document contents.
+std::vector<bool> svg_coverage(Bytes table, unsigned glyph_count) {
+    if (table.u16(0) != 0) throw Unsupported("Unsupported SVG table version");
+    const auto offset = table.u32(2);
+    if (offset < 10 || table.u32(6) != 0) invalid("SVG table header");
+    const auto list = table.tail(offset);
+    const unsigned count = list.u16(0);
+    if (!count) invalid("empty SVG document list");
+    list.require(2, 12 * count);
+    std::vector<bool> covered(glyph_count);
+    unsigned next = 0;
+    for (unsigned i = 0; i < count; ++i) {
+        const auto record = 2 + 12 * i;
+        const unsigned first = list.u16(record), last = list.u16(record + 2);
+        const auto start = list.u32(record + 4), length = list.u32(record + 8);
+        if (first < next || first > last || last >= glyph_count) invalid("SVG glyph range");
+        if (start < 2 + 12 * count || !length) invalid("SVG document extent");
+        list.require(start, length);
+        next = last + 1;
+        std::fill(covered.begin() + first, covered.begin() + next, true);
+    }
+    return covered;
+}
+
 std::string fallback_name(unsigned gid) {
     if (!gid) return ".notdef";
     std::ostringstream stream;
@@ -193,6 +218,13 @@ struct Font::Impl {
     std::optional<detail::Cff> cff;
     std::vector<std::uint32_t> offsets;
     std::vector<std::int16_t> bearings;
+    std::vector<bool> svg;
+
+    void check_glyph(GlyphId id) const {
+        if (id >= count) throw std::out_of_range("Glyph ID is outside the font inventory");
+        if (!limited.empty()) throw Unsupported(limited);
+        if (!svg.empty() && svg[id]) throw Unsupported("Glyph has an SVG description");
+    }
 
     Bytes table(const std::string& tag) const {
         auto it = tables.find(tag);
@@ -207,9 +239,14 @@ struct Font::Impl {
         if (!count || upem < 16 || upem > 16384) invalid("invalid glyph count or units per em");
         if (tables.contains("cmap")) mapping = sfnt::read_cmap(table("cmap"), count);
         if (tables.contains("fvar")) limited = "Supply a static instance with fixed axes";
-        else if (tables.contains("COLR") || tables.contains("SVG ") ||
+        else if (tables.contains("COLR") ||
                  tables.contains("sbix") || tables.contains("CBDT") || tables.contains("EBDT"))
             limited = "Color, bitmap and layered fonts are unsupported";
+        else if (tables.contains("SVG ")) {
+            try {
+                svg = svg_coverage(table("SVG "), count);
+            } catch (const Unsupported& e) { limited = e.what(); }
+        }
         if (tables.contains("glyf")) {
             auto loca = table("loca"), glyf = table("glyf");
             auto format = head.i16(50);
@@ -350,16 +387,14 @@ const std::string& Font::limitation() const { return impl_->limited; }
 const std::string& Font::sha256() const { return impl_->digest; }
 
 Outline Font::outline(GlyphId id) const {
-    if (id >= glyph_count()) throw std::out_of_range("Glyph ID is outside the font inventory");
-    if (!impl_->limited.empty()) throw Unsupported(impl_->limited);
+    impl_->check_glyph(id);
     if (impl_->cff) return impl_->cff->outline(id);
     return impl_->glyf_outline(id);
 }
 SourcedOutline Font::sourced_outline(GlyphId id, SelectionContext selection) const {
     if (selection.method != "explicit_gid" || !selection.axis_location.empty())
         throw std::invalid_argument("Font selection requires an explicit GID in a static font");
-    if (id >= glyph_count()) throw std::out_of_range("Glyph ID is outside the font inventory");
-    if (!impl_->limited.empty()) throw Unsupported(impl_->limited);
+    impl_->check_glyph(id);
     GlyphSource source;
     source.selection = std::move(selection);
     source.sha256 = sha256();

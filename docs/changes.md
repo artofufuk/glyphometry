@@ -1,5 +1,19 @@
 changes
 
+0.13.0
+
+- measure shared, added and removed ink on a whole glyph or inside a
+  rectangle with `compare_ink`, `gm_compare_ink` and `glyphometry-ink`.
+  compare faces on different design grids using the exact upm ratio.
+- integrate isolated bézier arcs analytically. bound unresolved crossings
+  and derive rational overlap and dice intervals under nonzero fill.
+- replay an ink certificate by reconstructing its subcurves, integrating
+  polygon boundaries and checking the area transferred by each isolated arc.
+- use unicode selectors and an inclusive iou threshold in build scripts.
+- check svg coverage by glyph id so ordinary cff1 and truetype outlines
+  remain accessible in mixed fonts.
+- run the ink comparison and replay on the paired corpus with `check_ink`.
+
 0.12.0
 
 - compare nonzero fills along any oriented line with `compare_section` and

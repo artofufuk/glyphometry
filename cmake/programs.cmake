@@ -22,6 +22,9 @@ if(TARGET glyphometry_verifier)
     target_link_libraries(glyphometry_profile PRIVATE glyphometry::verifier)
     target_compile_definitions(glyphometry_profile PRIVATE GLYPHOMETRY_PROFILE_REPLAY)
 
+    glyphometry_program(glyphometry_ink glyphometry-ink apps/ink/main.cpp)
+    target_link_libraries(glyphometry_ink PRIVATE glyphometry glyphometry::verifier)
+
     glyphometry_program(glyphometry_verify glyphometry-verify apps/verify/main.cpp)
     target_link_libraries(glyphometry_verify PRIVATE glyphometry::verifier)
 

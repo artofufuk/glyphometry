@@ -170,3 +170,25 @@ endif()
 
 find_package(Threads REQUIRED)
 glyphometry_cpp_test(exact_winding winding_test tests/unit/winding_test.cpp glyphometry Threads::Threads)
+
+add_executable(ink_test tests/unit/ink_test.cpp)
+target_link_libraries(ink_test PRIVATE glyphometry Threads::Threads)
+if(TARGET glyphometry_verifier)
+    target_compile_definitions(ink_test PRIVATE GLYPHOMETRY_TEST_VERIFY)
+    target_link_libraries(ink_test PRIVATE glyphometry::verifier)
+endif()
+add_test(NAME ink COMMAND ink_test ${historical_fonts} "${fixtures}/production/source-code/SourceCodePro-Regular.otf")
+if(TARGET glyphometry_ink)
+    add_test(NAME ink_cli COMMAND "${CMAKE_COMMAND}" "-DINK=$<TARGET_FILE:glyphometry_ink>"
+        "-DFIXTURES=${fixtures}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/ink-cli" -P "${integration}/ink.cmake")
+endif()
+
+add_executable(svg_coverage_test tests/unit/svg_coverage_test.cpp)
+target_link_libraries(svg_coverage_test PRIVATE glyphometry)
+target_include_directories(svg_coverage_test PRIVATE src/font)
+add_test(NAME svg_coverage COMMAND svg_coverage_test
+    "${fixtures}/production/source-code/SourceCodePro-Regular.otf"
+    "${fixtures}/production/source-code/SourceCodePro-Regular.ttf")
+if(TARGET glyphometry_verifier)
+    glyphometry_cpp_test(ink_properties ink_properties tests/unit/ink_properties.cpp glyphometry glyphometry::verifier)
+endif()

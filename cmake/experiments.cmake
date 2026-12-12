@@ -57,3 +57,13 @@ if(GLYPHOMETRY_BUILD_BENCHMARK AND TARGET glyphometry_verifier)
             -P "${CMAKE_CURRENT_SOURCE_DIR}/experiments/production-cases/run.cmake"
         DEPENDS glyphometry_production_case VERBATIM)
 endif()
+
+if(TARGET check_benchmark)
+    add_executable(glyphometry-ink-corpus experiments/benchmark/ink.cpp)
+    target_link_libraries(glyphometry-ink-corpus PRIVATE glyphometry glyphometry::verifier glyphometry_json)
+    add_custom_target(check_ink
+        COMMAND "${CMAKE_COMMAND}" "-DRUNNER=$<TARGET_FILE:glyphometry-ink-corpus>"
+            "-DFONTS=${CMAKE_CURRENT_SOURCE_DIR}/fixtures" "-DREPORTS=${CMAKE_CURRENT_BINARY_DIR}/reports"
+            "-DDEST=${CMAKE_CURRENT_BINARY_DIR}/ink" -P "${CMAKE_CURRENT_SOURCE_DIR}/experiments/benchmark/ink.cmake"
+        DEPENDS glyphometry-ink-corpus check_benchmark VERBATIM)
+endif()

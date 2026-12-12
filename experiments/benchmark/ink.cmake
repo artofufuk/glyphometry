@@ -1,0 +1,12 @@
+cmake_minimum_required(VERSION 3.20)
+file(MAKE_DIRECTORY "${DEST}")
+function(ink label a b)
+    message(STATUS "measuring ${label}")
+    execute_process(COMMAND "${RUNNER}" "${FONTS}/${a}" "${FONTS}/${b}" "${REPORTS}/${label}.json"
+        OUTPUT_FILE "${DEST}/${label}.tsv" COMMAND_ERROR_IS_FATAL ANY)
+endfunction()
+ink(holdout fira/baseline.ttf fira/candidate.ttf)
+ink(bangers bangers/Bangers-2.000.ttf bangers/Bangers-2.100.ttf)
+ink(historical historical/DejaVuSans-2.35.ttf historical/DejaVuSans-2.36.ttf)
+set(control atkinson/AtkinsonHyperlegible-Regular.ttf)
+ink(atkinson-self "${control}" "${control}")

@@ -1,9 +1,11 @@
 #include <glyphometry/measure.hpp>
+#include <glyphometry/ink.hpp>
 #include <glyphometry/paired_clearance.hpp>
 #include <glyphometry/section.hpp>
 #include <glyphometry/motion.hpp>
 #include <glyphometry/representation.hpp>
 #ifdef GLYPHOMETRY_CHECK_MOTION_WEIGHTS
+#include <glyphometry/ink_verifier.hpp>
 #include <glyphometry/motion_weights.hpp>
 #include <glyphometry/paired_clearance_verifier.hpp>
 #endif
@@ -14,6 +16,9 @@ int main() {
   const Point a{0, 0}, b{2, 0}, c{2, 2}, d{0, 2};
   Outline box;
   box.contours = {{{a, b}, {b, c}, {c, d}, {d, a}}};
+  const auto ink = compare_ink(box, box);
+  if (!ink.certificate || !ink.target_met || ink.certificate->shared != 4)
+    return 1;
   const auto slice = compare_section(box, {}, {0, 1}, {1, 0});
   if (!slice.section || slice.section->length(RegionOp::left) != MeasureInterval{2, 2})
     return 1;
@@ -21,6 +26,8 @@ int main() {
   if (motion.status != MotionStatus::certified || motion.minimum_cost != 0)
     return 1;
 #ifdef GLYPHOMETRY_CHECK_MOTION_WEIGHTS
+  if (!verification::verify_ink_json(box, box, encode_ink(*ink.certificate)).accepted)
+    return 1;
   verification::Inputs in;
   in.left.raw = box;
   in.right.raw = box;

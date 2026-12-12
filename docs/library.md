@@ -7,6 +7,10 @@ for a line, a quadratic or a cubic. every result is exact unless its
 description says that it is enclosed, and an enclosure always contains the
 true value. nothing is rounded silently.
 
+for nonzero overlap with bounds on the area, iou and dice, use
+[`compare_ink`](ink.md). the same measurement is available as
+`gm_compare_ink` in the c11 interface.
+
 ```cpp
 #include <glyphometry/font.hpp>
 #include <glyphometry/glyph_math.hpp>
@@ -464,6 +468,6 @@ passing `-DGLYPHOMETRY_BUILD_SHARED_C_API=ON` to cmake installs the shared
 library. a c11 project can link it with the following two commands.
 
 ```cmake
-find_package(glyphometry 0.12 CONFIG REQUIRED COMPONENTS c_api)
+find_package(glyphometry 0.13 CONFIG REQUIRED COMPONENTS c_api)
 target_link_libraries(my_program PRIVATE glyphometry::c_api)
 ```

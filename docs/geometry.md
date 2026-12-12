@@ -6,6 +6,7 @@ the off-trace points with nonzero winding. a contour can contribute to a raw
 trace measurement even when its winding cancels. comparisons require a common
 coordinate frame and positive units per em (upm). apply an explicit upm
 conversion or affine transform before comparing differently prepared inputs.
+`compare_ink` performs its own exact conversion to the left upm.
 
 ## inputs and component evidence
 
@@ -13,7 +14,11 @@ the file reader accepts one uncompressed static sfnt of up to 128 mebibytes with
 upm from 16 to 16,384. it expands truetype outlines and a subset of
 non-cid cff1 type 2 outlines with a upm-compatible font matrix. a variable
 font requires a static instance. point-attached truetype components, layered
-color, svg, bitmap, cff2 and legacy cff composite `endchar` are unsupported.
+color, bitmap, cff2 and legacy cff composite `endchar` are unsupported.
+for a version zero [svg table](https://learn.microsoft.com/en-us/typography/opentype/spec/svg)
+the reader checks the document list, offsets and ordered glyph ranges.
+it rejects individual glyphs in those ranges and leaves other outlines
+available. it never opens the svg documents.
 truetype expansion allows 4,096 glyph visits including the root, 32 child
 levels and 200,000 stored points. cff expansion limits each glyph to 32,768
 segments, 100,000 operations and ten nested subroutine calls.

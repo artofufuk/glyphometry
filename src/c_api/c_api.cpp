@@ -2,6 +2,7 @@
 #include <glyphometry/fast_math.hpp>
 #include <glyphometry/font.hpp>
 #include <glyphometry/glyph_math.hpp>
+#include <glyphometry/ink.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -442,6 +443,40 @@ gm_outline_t *gm_outline_to_quadratics(const gm_outline_t *outline, double toler
         if (!r)
             return set_error<gm_outline_t *>("outline operation could not be completed", nullptr);
         return new gm_outline(std::move(*r));
+    });
+}
+
+int gm_compare_ink(const gm_outline_t *a, const gm_outline_t *b, const gm_ink_window_t *window,
+                   double max_area_width, gm_ink_result_t *out) {
+    return invoke<int>([&]() {
+        using namespace glyphometry;
+        if (!a || !b || !out || a->open_contour || b->open_contour)
+            return set_error("expected two closed outlines and an output", 0);
+        if (!std::isfinite(max_area_width) || max_area_width < 0)
+            return set_error("invalid area tolerance", 0);
+        InkOptions options;
+        options.max_area_width = Rational(max_area_width);
+        if (window) {
+            const auto &[x, y, r, t] = *window;
+            if (!finite_point(x, y) || !finite_point(r, t) || x >= r || y >= t)
+                return set_error("invalid ink window", 0);
+            options.window = InkWindow{Rational(x), Rational(y), Rational(r), Rational(t)};
+        }
+        const auto result = compare_ink(a->outline, b->outline, options);
+        if (!result.certificate)
+            return set_error(result.status == InkStatus::limit ? "ink query limit" : "invalid ink query", 0);
+        const auto &proof = *result.certificate;
+        auto bounds = [](const MeasureInterval &m) {
+            return gm_interval_t{outward(m.lower, false), outward(m.upper, true)};
+        };
+        const gm_ink_result_t values{
+            bounds(proof.area(RegionOp::left)), bounds(proof.area(RegionOp::right)),
+            bounds(proof.area(RegionOp::intersection)), bounds(proof.area(RegionOp::set_union)),
+            bounds(proof.area(RegionOp::added)), bounds(proof.area(RegionOp::removed)),
+            bounds(proof.area(RegionOp::symmetric_difference)), bounds(proof.iou()), bounds(proof.dice()),
+            result.target_met ? 1 : 0};
+        *out = values;
+        return 1;
     });
 }
 

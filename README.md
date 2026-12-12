@@ -29,6 +29,38 @@ install/bin/glyphometry scan "$fonts/DejaVuSans-2.35.ttf" "$fonts/DejaVuSans-2.3
 the json report includes matched glyphs, unpaired glyphs and changes to
 unicode mappings.
 
+measure the area that moved
+
+the two versions of the turkish lira sign have equal total area. to find
+how much ink changed position, select each glyph by unicode.
+
+```sh
+old=fixtures/historical/DejaVuSans-2.35.ttf
+new=fixtures/historical/DejaVuSans-2.36.ttf
+install/bin/glyphometry-ink "$old" U+20BA "$new" U+20BA
+```
+
+```text
+added     [10826.277335215, 10826.277726342]
+removed   [10826.277139652, 10826.277530779]
+changed   [21652.55467043, 21652.555061557]
+iou       [0.968720476, 0.968720478]
+replay    verified
+```
+
+areas are in square design units of the first font. use `--min-iou 0.97`
+to fail a build if overlap is below 97 percent. the exit code is 0 for
+pass, 1 for fail, 2 for an error and 3 for an unresolved measurement.
+the decision uses rational bounds before display rounding.
+
+to inspect only a two-unit strip through the stem, save and check a proof.
+the strip gained ten square units and lost ten.
+
+```sh
+install/bin/glyphometry-ink "$old" U+20BA "$new" U+20BA --window 399 0 401 1498 --proof > stem.json
+install/bin/glyphometry-ink "$old" U+20BA "$new" U+20BA --window 399 0 401 1498 --replay stem.json
+```
+
 measure a change along a line
 
 the turkish lira sign moved down five design units between these two
@@ -102,16 +134,18 @@ install/bin/glyphometry-verify inputs.json moments.json
 use the library
 
 ```cmake
-find_package(glyphometry 0.12 CONFIG REQUIRED COMPONENTS core verifier)
+find_package(glyphometry 0.13 CONFIG REQUIRED COMPONENTS core verifier)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry glyphometry::verifier)
 ```
 
-use `glyphometry/section.hpp` for line sections and `glyphometry/glyph_math.hpp`
+use `glyphometry/ink.hpp` for area changes, `glyphometry/section.hpp` for
+line sections and `glyphometry/glyph_math.hpp`
 for curve operations, distances, area and interpolation checks.
 `glyphometry/fast_math.hpp` supports interactive hit testing. the c11 interface
 in `glyphometry/c_api.h` includes a path visitor and signed distance fields.
 build with `-DGLYPHOMETRY_BUILD_SHARED_C_API=ON` to install `glyphometry::c_api`.
 
+- [ink measurements and proof replay](docs/ink.md)
 - [outline math for font tools](docs/library.md)
 - [changes](docs/changes.md)
 - [geometry and support limits](docs/geometry.md)

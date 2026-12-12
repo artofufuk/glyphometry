@@ -22,7 +22,7 @@ jobs:
       - run: cmake --preset release
       - run: cmake --build --preset release --parallel 3
       - run: ctest --preset release --parallel 2 --timeout 300
-      - run: cmake --build --preset release --target check_reader check_benchmark check_production_cases
+      - run: cmake --build --preset release --target check_reader check_ink check_production_cases
       - run: cmake -DSOURCE="$PWD" -DWORK="$RUNNER_TEMP/glyphometry-package" -P tests/packaging/check.cmake
   sanitizer:
     runs-on: ubuntu-24.04

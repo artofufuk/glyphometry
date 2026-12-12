@@ -56,6 +56,23 @@ int main(int argc, char **argv) {
 
     gm_outline_t *sq2 = gm_outline_transform(sq1, 1, 0, 0, 1, 13, 0);
     require(sq2 != NULL, "transform");
+    gm_ink_result_t ink;
+    gm_ink_window_t clip = {5, 0, 15, 10};
+    require(gm_compare_ink(sq1, sq2, &clip, 0, &ink) && ink.target_met, "ink window");
+    require(ink.removed.lower == 50 && ink.added.upper == 20 && ink.changed.lower == 70 &&
+                ink.iou.upper == 0 && ink.dice.upper == 0, "local ink difference");
+    clip.xmax = NAN;
+    require(!gm_compare_ink(sq1, sq2, &clip, 1, &ink) && *gm_last_error() && ink.changed.lower == 70,
+            "invalid window preserves output");
+    require(!gm_compare_ink(sq1, sq2, NULL, INFINITY, &ink) && !gm_compare_ink(sq1, sq2, NULL, 1, NULL),
+            "reject nonfinite tolerance and missing output");
+    gm_outline_t *cap = gm_outline_new(1000);
+    require(cap && gm_outline_move_to(cap, 0, 0) && gm_outline_quad_to(cap, 1, 2, 2, 0), "build cap");
+    require(!gm_compare_ink(cap, cap, NULL, 0, &ink), "reject unfinished contours");
+    require(gm_outline_close(cap) && gm_compare_ink(cap, cap, NULL, 0, &ink) && ink.target_met &&
+                ink.left.lower == 4.0 / 3.0 && ink.left.upper == nextafter(4.0 / 3.0, INFINITY) &&
+                ink.changed.upper == 0 && ink.iou.lower == 1, "outward rational area conversion");
+    gm_outline_free(cap);
     double lo, hi, y;
     int overlapping = 1;
     require(gm_curve_distance(sq1, sq2, 1e-3, &lo, &hi) && fabs(lo - 3.0) < 1e-6 && fabs(hi - 3.0) < 1e-6,
