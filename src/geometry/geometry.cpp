@@ -446,6 +446,7 @@ std::string stop_label(StopReason stop) {
     case StopReason::intermediate_bits: return "intermediate_bit_budget";
     case StopReason::work_limit: return "operation_budget";
     case StopReason::time_limit: return "time_budget";
+    case StopReason::incompatible_masters: return "incompatible_masters";
     case StopReason::certificate_limit: return "certificate_budget";
     case StopReason::cancelled: return "cancelled";
     case StopReason::unresolved_representation: return "unresolved_representation";

@@ -36,7 +36,8 @@ enum class StopReason {
     none, invalid_outline, incompatible_units, incompatible_frames,
     contour_limit, segment_limit, coordinate_bits, intermediate_bits,
     work_limit, certificate_limit, cancelled, unresolved_representation,
-    unresolved_curves, polygon_pair_limit, polygon_slab_limit, witness_limit, time_limit
+    unresolved_curves, polygon_pair_limit, polygon_slab_limit, witness_limit, time_limit,
+    incompatible_masters
 };
 
 struct WorkStats {

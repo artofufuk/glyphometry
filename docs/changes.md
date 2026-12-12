@@ -1,5 +1,19 @@
 changes
 
+0.17.0
+
+- model each contour's signed area over a bilinear design cell with
+  [`area_model`](area.md). query exact threshold relations, enclose a
+  matching location and bound both extrema.
+- replay the model with `verify_area_model` using exact quadrature.
+  expose level and extrema queries through `gm_area_level` and
+  `gm_area_extrema` in C11.
+- compute `signed_area` and single-axis area hazards directly from
+  Bézier control pairs. avoid building intermediate outlines and
+  computing unused moments.
+- add an optional two-axis font inventory and signed area benchmark.
+  remove duplicate JSON linkage from the profile tool.
+
 0.16.0
 
 - find the earliest time two interpolating outline boundaries reach a

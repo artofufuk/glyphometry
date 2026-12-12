@@ -100,6 +100,36 @@ typedef struct gm_interval {
     double lower, upper;
 } gm_interval_t;
 
+typedef enum gm_area_relation {
+    GM_AREA_BELOW, GM_AREA_TOUCHES_FROM_BELOW, GM_AREA_EQUAL,
+    GM_AREA_CROSSES, GM_AREA_TOUCHES_FROM_ABOVE, GM_AREA_ABOVE
+} gm_area_relation_t;
+
+typedef struct gm_area_level_result {
+    gm_area_relation_t relation;
+    int attained;
+    gm_interval_t u, v;
+} gm_area_level_t;
+
+typedef struct gm_area_extrema_result {
+    gm_interval_t minimum, maximum;
+} gm_area_extrema_t;
+
+/* Signed area over a bilinear cell. Use a zero-based contour index or
+ * SIZE_MAX for the signed sum. When attained, u and v enclose one
+ * solution, with bits (0..64) bisections per axis before outward rounding.
+ * On failure returns 0 and leaves *out unchanged. */
+GM_API int gm_area_level(const gm_outline_t *p00, const gm_outline_t *p10,
+                         const gm_outline_t *p01, const gm_outline_t *p11,
+                         size_t contour, double level, unsigned bits, gm_area_level_t *out);
+
+/* Enclose the global signed area extrema on the same cell. Each interval
+ * has width at most the coefficient span times 2^(-bits) before rounding.
+ * The contour selector, bit limit and failure contract match gm_area_level. */
+GM_API int gm_area_extrema(const gm_outline_t *p00, const gm_outline_t *p10,
+                           const gm_outline_t *p01, const gm_outline_t *p11,
+                           size_t contour, unsigned bits, gm_area_extrema_t *out);
+
 typedef struct gm_shape_key {
     char sha256[65];
     size_t primitives, symmetries;

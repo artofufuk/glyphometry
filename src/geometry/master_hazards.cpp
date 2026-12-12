@@ -3,7 +3,7 @@
 // statement holds for every t in [0,1], not just for sampled instances.
 
 #include <glyphometry/glyph_math.hpp>
-#include <glyphometry/measure.hpp>
+#include "area_integral.hpp"
 #include "polynomial.hpp"
 
 #include <algorithm>
@@ -171,28 +171,18 @@ void sort_roots(Roots &r) {
     std::sort(r.enclosed.begin(), r.enclosed.end());
 }
 
-Rational contour_area(const Contour &c) {
-    Outline o;
-    o.contours = {c};
-    return winding_moments(o).area;
-}
-
-// The quadratic through (0, v0), (1/2, vm), (1, v1).
-Polynomial quadratic_through(const Rational &v0, const Rational &vm, const Rational &v1) {
-    const Rational c2 = 2 * (v0 - 2 * vm + v1);
-    Polynomial p{v0, v1 - v0 - c2, c2};
+// Expand the bilinear cross product along a single interpolation axis.
+// The positive scale factor does not change the roots.
+Polynomial area_polynomial(const Contour &a, const Contour &b) {
+    Rational left = 0, mixed = 0, right = 0;
+    detail::for_area_pairs(a, [&](std::size_t s, std::size_t i, std::size_t j, unsigned w) {
+        left += w * detail::area_cross(a[s][i], a[s][j]);
+        mixed += w * (detail::area_cross(a[s][i], b[s][j]) + detail::area_cross(b[s][i], a[s][j]));
+        right += w * detail::area_cross(b[s][i], b[s][j]);
+    });
+    Polynomial p{left, mixed - 2 * left, left - mixed + right};
     detail::trim(p);
     return p;
-}
-
-Contour mix(const Contour &a, const Contour &b, const Rational &t) {
-    Contour r = a;
-    for (std::size_t j = 0; j < r.size(); ++j)
-        for (std::size_t k = 0; k < r[j].size(); ++k) {
-            const auto &p = a[j][k], &q = b[j][k];
-            r[j][k] = {p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t};
-        }
-    return r;
 }
 
 Point diff(const Point &p, const Point &q) { return {q.x - p.x, q.y - p.y}; }
@@ -400,10 +390,7 @@ std::optional<std::vector<Hazard>> interpolation_hazards(const Outline &a, const
         if (ca.empty())
             continue;
 
-        // The signed area is a quadratic form in the controls, so along the
-        // path it is a quadratic in t, fixed by three exact samples.
-        const Rational a0 = contour_area(ca), a1 = contour_area(cb);
-        const auto area = quadratic_through(a0, contour_area(mix(ca, cb, Rational(1, 2))), a1);
+        const auto area = area_polynomial(ca, cb);
         if (detail::is_zero(area)) {
             out.push_back({HazardKind::area_zero, i, 0, {}});
         } else {

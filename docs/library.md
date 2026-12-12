@@ -385,6 +385,11 @@ the result unchanged; scaling or slanting it may not. ties keep the stored
 order and start, so compatible masters come back unchanged. `order`,
 `rotated` and `reversed` report what was changed.
 
+For four corresponding corners, [two-axis area models](area.md) compute
+the signed area of each contour and their sum over a bilinear cell.
+Use `classify` for an exact threshold decision, `locate` for one axis
+box attaining a level and `extrema` for global area bounds.
+
 `interpolation_hazards(a, b)` checks the whole path between two compatible
 masters, not a sample of it. along `(1 - t) a + t b` the signed area of a
 contour, the difference of two consecutive controls and the cross and dot
@@ -475,6 +480,6 @@ passing `-DGLYPHOMETRY_BUILD_SHARED_C_API=ON` to cmake installs the shared
 library. a c11 project can link it with the following two commands.
 
 ```cmake
-find_package(glyphometry 0.16 CONFIG REQUIRED COMPONENTS c_api)
+find_package(glyphometry 0.17 CONFIG REQUIRED COMPONENTS c_api)
 target_link_libraries(my_program PRIVATE glyphometry::c_api)
 ```

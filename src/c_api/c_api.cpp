@@ -1,4 +1,5 @@
 #include <glyphometry/c_api.h>
+#include <glyphometry/area.hpp>
 #include <glyphometry/fast_math.hpp>
 #include <glyphometry/font.hpp>
 #include <glyphometry/glyph_math.hpp>
@@ -92,6 +93,23 @@ template <class Interval> void write_interval(const Interval &bounds, double *lo
         *lower = lo;
     if (upper)
         *upper = hi;
+}
+
+gm_interval_t interval(const glyphometry::MeasureInterval &m) {
+    return {outward(m.lower, false), outward(m.upper, true)};
+}
+
+glyphometry::AreaSurface area_surface(const gm_outline_t *p00, const gm_outline_t *p10,
+                                      const gm_outline_t *p01, const gm_outline_t *p11, size_t contour) {
+    for (const auto *master : {p00, p10, p01, p11})
+        if (!master || master->open_contour)
+            throw std::invalid_argument("expected four closed outlines");
+    if (contour != SIZE_MAX && contour >= p00->outline.contours.size())
+        throw std::invalid_argument("contour index outside outline");
+    auto result = glyphometry::area_model({p00->outline, p10->outline, p01->outline, p11->outline});
+    if (!result.model)
+        throw std::invalid_argument("incompatible area masters or work limit reached");
+    return std::move(contour == SIZE_MAX ? result.model->total : result.model->contours[contour]);
 }
 
 bool finite_point(double x, double y) {
@@ -359,6 +377,44 @@ int gm_outline_area(const gm_outline_t *outline, double *out_area) {
     });
 }
 
+int gm_area_level(const gm_outline_t *p00, const gm_outline_t *p10, const gm_outline_t *p01,
+                  const gm_outline_t *p11, size_t contour, double level, unsigned bits, gm_area_level_t *out) {
+    return invoke<int>([&]() {
+        using namespace glyphometry;
+        if (!out || !std::isfinite(level) || bits > 64)
+            return set_error("invalid area level, refinement or output", 0);
+        const auto surface = area_surface(p00, p10, p01, p11, contour);
+        const auto hit = surface.locate(Rational(level), bits);
+        gm_area_level_t answer{};
+        switch (hit.relation) {
+        case AreaRelation::below: answer.relation = GM_AREA_BELOW; break;
+        case AreaRelation::touches_from_below: answer.relation = GM_AREA_TOUCHES_FROM_BELOW; break;
+        case AreaRelation::equal: answer.relation = GM_AREA_EQUAL; break;
+        case AreaRelation::crosses: answer.relation = GM_AREA_CROSSES; break;
+        case AreaRelation::touches_from_above: answer.relation = GM_AREA_TOUCHES_FROM_ABOVE; break;
+        case AreaRelation::above: answer.relation = GM_AREA_ABOVE; break;
+        }
+        if (hit.location) {
+            answer.attained = 1;
+            answer.u = interval(hit.location->u);
+            answer.v = interval(hit.location->v);
+        }
+        *out = answer;
+        return 1;
+    });
+}
+
+int gm_area_extrema(const gm_outline_t *p00, const gm_outline_t *p10, const gm_outline_t *p01,
+                    const gm_outline_t *p11, size_t contour, unsigned bits, gm_area_extrema_t *out) {
+    return invoke<int>([&] {
+        if (!out || bits > 64)
+            return set_error("invalid area refinement or output", 0);
+        const auto range = area_surface(p00, p10, p01, p11, contour).extrema(bits);
+        *out = {interval(range.minimum), interval(range.maximum)};
+        return 1;
+    });
+}
+
 int gm_outline_perimeter(const gm_outline_t *outline, double tolerance, double *out_lower, double *out_upper) {
     return invoke<int>([&]() -> int {
         if (!outline)
@@ -563,14 +619,11 @@ int gm_compare_ink(const gm_outline_t *a, const gm_outline_t *b, const gm_ink_wi
         if (!result.certificate)
             return set_error(result.status == InkStatus::limit ? "ink query limit" : "invalid ink query", 0);
         const auto &proof = *result.certificate;
-        auto bounds = [](const MeasureInterval &m) {
-            return gm_interval_t{outward(m.lower, false), outward(m.upper, true)};
-        };
         const gm_ink_result_t values{
-            bounds(proof.area(RegionOp::left)), bounds(proof.area(RegionOp::right)),
-            bounds(proof.area(RegionOp::intersection)), bounds(proof.area(RegionOp::set_union)),
-            bounds(proof.area(RegionOp::added)), bounds(proof.area(RegionOp::removed)),
-            bounds(proof.area(RegionOp::symmetric_difference)), bounds(proof.iou()), bounds(proof.dice()),
+            interval(proof.area(RegionOp::left)), interval(proof.area(RegionOp::right)),
+            interval(proof.area(RegionOp::intersection)), interval(proof.area(RegionOp::set_union)),
+            interval(proof.area(RegionOp::added)), interval(proof.area(RegionOp::removed)),
+            interval(proof.area(RegionOp::symmetric_difference)), interval(proof.iou()), interval(proof.dice()),
             result.target_met ? 1 : 0};
         *out = values;
         return 1;

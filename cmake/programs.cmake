@@ -15,7 +15,10 @@ target_link_libraries(glyphometry_glyph_info PRIVATE glyphometry)
 
 glyphometry_program(glyphometry_profile glyphometry-profile apps/profile/main.cpp)
 target_include_directories(glyphometry_profile PRIVATE src/support)
-target_link_libraries(glyphometry_profile PRIVATE glyphometry glyphometry_json)
+target_link_libraries(glyphometry_profile PRIVATE glyphometry)
+if(NOT TARGET glyphometry_verifier)
+    target_link_libraries(glyphometry_profile PRIVATE glyphometry_json)
+endif()
 install(DIRECTORY profiles/ DESTINATION "${CMAKE_INSTALL_DATADIR}/glyphometry/profiles")
 
 if(TARGET glyphometry_verifier)

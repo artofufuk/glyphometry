@@ -25,6 +25,8 @@ add_library(glyphometry STATIC
     src/geometry/winding_moments.cpp
     src/geometry/fill_moments.cpp
     src/geometry/glyph_math.cpp
+    src/geometry/area.cpp
+    src/geometry/area_level.cpp
     src/geometry/glyph_tools.cpp
     src/geometry/master_hazards.cpp
     src/geometry/self_intersection.cpp
@@ -91,6 +93,7 @@ endif()
 
 if(GLYPHOMETRY_BUILD_VERIFIER)
     add_library(glyphometry_verifier STATIC
+        verifier/area.cpp
         verifier/binding.cpp
         verifier/curve_gap_replay.cpp
         verifier/gap_predicates.cpp

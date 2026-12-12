@@ -1,4 +1,91 @@
-# glyphometry 0.16.0 validation
+# glyphometry 0.17.0 validation
+
+## signed area on two axes
+
+The [area model](docs/area.md) integrates Bézier control pairs. Its
+verifier computes the independent integral of x dy at nine axis
+positions using exact five-point quadrature. Tests include 80 generated
+cells with rational line, quadratic and cubic controls, direct off-grid
+integration, axis exchange and rejection of altered coefficients.
+
+The sign test enumerates all 19,683 degree (2,2) Bernstein nets with
+coefficients in {-1, 0, 1}. An integer subdivision oracle also tests
+squares of bilinear forms to resolve curves of zeros. All 19,683
+minimum and maximum sign pairs matched. No case was left undecided.
+
+In a synthetic deformation of DejaVu Sans 2.35 U+00D6 the area scale is
+
+    (u + v - 1)² + (uv - 1/8)²
+
+It vanishes at the two irrational solutions of u + v = 1, uv = 1/8.
+The first returned box enclosed the smaller u root and the larger v
+root with width 2^(-32) on each axis. Subtracting 2^(-24) from the
+scale creates a sign reversal missed by all 289 points of a uniform
+17 by 17 grid. The threshold query detected the reversal.
+
+## roboto
+
+FreeType 2.15.0 supplied four unhinted snapshots at the default and
+maximum weight and the minimum and default width. The inventory used
+every glyph of the pinned Google Fonts Roboto file. The experiment
+measures bilinear interpolation between those four outlines.
+
+```text
+glyph models verified      1326
+empty glyphs                 19
+incompatible structures       0
+contours                   3635
+reaching signed area zero     0
+outside corner range          5
+```
+
+The five cases are contour 0 of glyphs 179, 284, 519, 528 and 548.
+For U+0398, glyph 179, the most negative corner is -81585. The exact
+minimum on the cell is -823288249/9648 at (8459/14472, 1).
+The offline regression uses the measured coefficients. The font is
+optional and is not distributed with the library.
+
+```sh
+cmake --preset release
+cmake --build --preset release --parallel 4
+ctest --preset release --parallel 3 --timeout 300
+cmake --build --preset release --target glyphometry-area-inventory glyphometry-area-benchmark
+rev=6183fc0d26361f6ddfd6f6b7a736e1467c6d8a43
+curl -fLsS "https://raw.githubusercontent.com/google/fonts/$rev/ofl/roboto/Roboto%5Bwdth%2Cwght%5D.ttf" -o out/Roboto.ttf
+echo 'd7598e12c5dbef095ff8272cfc55da0250bd07fbdecbac8a530b9b277872a134  out/Roboto.ttf' | shasum -a 256 -c -
+out/build/release/glyphometry-area-inventory out/Roboto.ttf
+out/build/release/glyphometry-area-benchmark fixtures/historical/DejaVuSans-2.35.ttf
+```
+
+## signed area timing
+
+The same benchmark compiled against 0.16.0 and 0.17.0 on macOS arm64
+with Apple Clang 17 at -O3. Both runs loaded DejaVu Sans 2.35 once,
+then compared each of 6,241 signed areas with the full winding integral.
+Each timed pass sums all areas. Parsing and reference integration are
+outside the timed section. Five passes per build gave these medians.
+
+```text
+0.16.0    1758.69 ms
+0.17.0      65.13 ms
+sum       -94310377759/24
+```
+
+The timing applies to this signed area loop on one machine. To compare
+other builds, compile the same driver in `experiments/area/benchmark.cpp`
+against their respective headers and static libraries.
+
+## build and replay
+
+The clean 0.16.0 baseline passed 52 tests. The 0.17.0 suite passed
+54 tests in Release with warnings treated as errors and 54 under
+AddressSanitizer and UndefinedBehaviorSanitizer with Clang 22.1.8.
+All 46 C11 declarations matched the shared library exports. The
+installed C++ example, relocated C11 and C++ consumers, core-only
+build and replay of 646 archived verdicts passed. The reader matched
+FreeType on 13,687 glyphs across six fixture fonts.
+
+## glyphometry 0.16.0 validation
 
 ## first contact
 

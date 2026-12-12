@@ -1,4 +1,5 @@
 #include <glyphometry/glyph_math.hpp>
+#include "area_integral.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -297,13 +298,18 @@ Outline simplified(const Outline &o) {
 }
 
 Rational signed_area(const Contour &c) {
-    Outline o;
-    o.contours = {c};
-    return winding_moments(o).area;
+    Rational sum = 0;
+    detail::for_area_pairs(c, [&](std::size_t s, std::size_t i, std::size_t j, unsigned weight) {
+        sum += weight * detail::area_cross(c[s][i], c[s][j]);
+    });
+    return sum / detail::area_scale;
 }
 
 Rational signed_area(const Outline &o) {
-    return winding_moments(o).area;
+    Rational sum = 0;
+    for (const auto &c : o.contours)
+        sum += signed_area(c);
+    return sum;
 }
 
 int orientation(const Contour &c) {

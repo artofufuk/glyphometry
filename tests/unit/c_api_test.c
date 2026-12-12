@@ -65,6 +65,29 @@ int main(int argc, char **argv) {
                 match.dx.lower == 13 && match.dx.upper == 13, "square translation");
     require(!gm_match_shapes(sq1, NULL, &match) && match.count == 8 &&
                 !gm_outline_shape_key(sq1, NULL), "preserve output on error");
+    gm_area_level_t level;
+    require(gm_area_level(sq1, sq2, sq2, sq1, SIZE_MAX, 100, 0, &level) &&
+                level.relation == GM_AREA_EQUAL && level.attained, "area under translation");
+    gm_outline_t *opposite = gm_outline_transform(sq1, -2, 0, 0, -2, 0, 0);
+    require(opposite && gm_area_level(sq1, opposite, sq1, opposite, 0, 0, 64, &level) &&
+                level.relation == GM_AREA_TOUCHES_FROM_ABOVE && level.attained &&
+                level.u.lower == 1.0 / 3 && level.u.upper == nextafter(1.0 / 3, INFINITY),
+            "area collapse between samples");
+    require(!gm_area_level(NULL, sq1, sq1, sq1, 0, 0, 0, &level) &&
+                !gm_area_level(sq1, sq1, sq1, sq1, 1, 0, 0, &level) &&
+                !gm_area_level(sq1, sq1, sq1, sq1, 0, NAN, 0, &level) &&
+                !gm_area_level(sq1, sq1, sq1, sq1, 0, 0, 65, &level) &&
+                !gm_area_level(sq1, sq1, sq1, sq1, 0, 0, 0, NULL) &&
+                level.relation == GM_AREA_TOUCHES_FROM_ABOVE && level.u.lower == 1.0 / 3,
+            "failed area query preserves output");
+    gm_area_extrema_t extremes;
+    require(gm_area_extrema(sq1, opposite, sq1, opposite, SIZE_MAX, 24, &extremes) &&
+                extremes.minimum.lower == 0 && extremes.minimum.upper == 0 &&
+                extremes.maximum.lower == 400 && extremes.maximum.upper == 400, "area extrema");
+    require(!gm_area_extrema(sq1, NULL, sq1, opposite, 0, 24, &extremes) &&
+                !gm_area_extrema(sq1, sq1, sq1, opposite, 0, 65, &extremes) &&
+                extremes.maximum.lower == 400, "failed extrema preserve output");
+    gm_outline_free(opposite);
     gm_sweep_result_t sweep;
     require(gm_sweep_clearance(sq1, sq1, sq2, sq2, 0, &sweep) && sweep.target_met &&
                 sweep.distance.lower == 3 && sweep.distance_squared.upper == 9, "stationary sweep");
