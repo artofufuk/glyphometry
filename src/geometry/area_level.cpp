@@ -1,4 +1,5 @@
 #include <glyphometry/area.hpp>
+#include "biquadratic.hpp"
 #include "polynomial.hpp"
 
 #include <algorithm>
@@ -187,6 +188,39 @@ AreaExtrema AreaSurface::extrema(unsigned bits) const {
             c = -c;
     const auto opposite = minimum_range(negative, bits);
     return {minimum_range(coefficients, bits), {-opposite.upper, -opposite.lower}};
+}
+
+AreaLocation detail::negative_location(AreaSurface surface, unsigned bits, const ComparisonBudget &budget) {
+    AreaLocation box{{0, 1}, {0, 1}};
+    const Rational half(1, 2);
+    for (unsigned i = 0; i < bits; ++i) {
+        budget.visit();
+        const Rational u = (box.u.lower + box.u.upper) / 2, v = (box.v.lower + box.v.upper) / 2;
+        if (surface.at(half, half) < 0)
+            return {{u, u}, {v, v}};
+        for (bool along_u : {true, false}) {
+            auto [low, high] = bisect(surface, along_u);
+            auto &range = along_u ? box.u : box.v;
+            const Rational &mid = along_u ? u : v;
+            if (minimum_sign(low.coefficients) < 0) {
+                surface = std::move(low);
+                range.upper = mid;
+            } else {
+                surface = std::move(high);
+                range.lower = mid;
+            }
+            // A strict violation on a newly exposed edge may give an
+            // exact witness even when the midpoint satisfies the limit.
+            for (std::size_t j : {0u, 2u})
+                for (std::size_t k : {0u, 2u})
+                    if (surface.coefficients[j][k] < 0) {
+                        const auto &x = j ? box.u.upper : box.u.lower;
+                        const auto &y = k ? box.v.upper : box.v.lower;
+                        return {{x, x}, {y, y}};
+                    }
+        }
+    }
+    return box;
 }
 
 AreaLevel AreaSurface::locate(const Rational &level, unsigned bits) const {

@@ -5,7 +5,7 @@
 
 namespace glyphometry::detail {
 
-inline void validate_area_cell(AreaCell cell, const ComparisonBudget &budget) {
+inline void validate_design_cell(AreaCell cell, const ComparisonBudget &budget) {
     const auto &base = cell.p00;
     budget.stats.left_segments = budget.validate_input(base);
     for (const Outline *other : {&cell.p10, &cell.p01, &cell.p11}) {
@@ -25,7 +25,11 @@ inline void validate_area_cell(AreaCell cell, const ComparisonBudget &budget) {
                     throw StopReason::incompatible_masters;
         }
     }
-    if (base.contours.size() > budget.limits.max_certificate_pieces)
+}
+
+inline void validate_area_cell(AreaCell cell, const ComparisonBudget &budget) {
+    validate_design_cell(cell, budget);
+    if (cell.p00.contours.size() > budget.limits.max_certificate_pieces)
         throw StopReason::certificate_limit;
 }
 

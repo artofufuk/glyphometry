@@ -17,8 +17,12 @@ Rational binomial(unsigned n, unsigned k) {
     return r;
 }
 
-// Quotient and remainder of a / b, b nonzero and trimmed.
-std::pair<Polynomial, Polynomial> divide(Polynomial a, const Polynomial &b) {
+} // namespace
+
+std::pair<Polynomial, Polynomial> divide_polynomials(Polynomial a, const Polynomial &b) {
+    if (b.empty() || b.back() == 0)
+        throw std::invalid_argument("Expected a nonzero polynomial with nonzero leading term");
+    trim(a);
     Polynomial q(a.size() >= b.size() ? a.size() - b.size() + 1 : 1, 0);
     while (a.size() >= b.size() && !(a.size() == 1 && a[0] == 0)) {
         const std::size_t shift = a.size() - b.size();
@@ -35,7 +39,7 @@ std::pair<Polynomial, Polynomial> divide(Polynomial a, const Polynomial &b) {
     return {q, a};
 }
 
-// Bernstein coefficients on [0,1] are exposed via detail::bernstein.
+namespace {
 
 unsigned variations(const std::vector<Rational> &b) {
     unsigned v = 0;
@@ -51,8 +55,12 @@ unsigned variations(const std::vector<Rational> &b) {
     return v;
 }
 
-Polynomial restricted(const Polynomial &p, const Rational &lo, const Rational &hi) {
+} // namespace
+
+Polynomial restrict_polynomial(const Polynomial &p, const Rational &lo, const Rational &hi) {
     // Coefficients of p(lo + (hi - lo) s) in s, by Horner in polynomials.
+    if (p.empty())
+        return {0};
     Polynomial q{p.back()};
     for (std::size_t k = p.size() - 1; k-- > 0;) {
         Polynomial next(q.size() + 1, 0);
@@ -66,6 +74,7 @@ Polynomial restricted(const Polynomial &p, const Rational &lo, const Rational &h
     return q;
 }
 
+namespace {
 struct Enclosure {
     Rational lo, hi;
     Polynomial p; // square free, one root in (lo,hi), nonzero at lo and hi
@@ -78,7 +87,7 @@ struct Isolator {
     std::vector<Rational> &exact;
 
     void run(const Polynomial &p, const Rational &lo, const Rational &hi, unsigned depth) {
-        const auto b = bernstein(restricted(p, lo, hi));
+        const auto b = bernstein(restrict_polynomial(p, lo, hi));
         const unsigned v = variations(b);
         if (v == 0)
             return;
@@ -92,7 +101,7 @@ struct Isolator {
         if (evaluate(p, mid) == 0) {
             // Divide out the exact root so that no interval ends on a root.
             exact.push_back(mid);
-            const auto h = divide(p, Polynomial{-mid, 1}).first;
+            const auto h = divide_polynomials(p, Polynomial{-mid, 1}).first;
             run(h, lo, mid, depth + 1);
             run(h, mid, hi, depth + 1);
             return;
@@ -136,7 +145,7 @@ int cauchy_index(Polynomial numerator, Polynomial denominator) {
     // Polynomial parts are continuous. The signed remainder sequence
     // loses one variation at an upward pole and gains one at a downward pole.
     if (numerator.size() >= denominator.size())
-        numerator = divide(std::move(numerator), denominator).second;
+        numerator = divide_polynomials(std::move(numerator), denominator).second;
     int left = inward_sign(denominator, 0);
     int right = inward_sign(denominator, 1);
     int index = 0;
@@ -146,7 +155,7 @@ int cauchy_index(Polynomial numerator, Polynomial denominator) {
         index += (left != a) - (right != b);
         left = a;
         right = b;
-        auto remainder = divide(std::move(denominator), numerator).second;
+        auto remainder = divide_polynomials(std::move(denominator), numerator).second;
         for (auto &r : remainder)
             r = -r;
         denominator = std::move(numerator);
@@ -186,7 +195,7 @@ Polynomial gcd(Polynomial a, Polynomial b) {
     trim(a);
     trim(b);
     while (!is_zero(b)) {
-        auto r = divide(a, b).second;
+        auto r = divide_polynomials(a, b).second;
         a = std::move(b);
         b = std::move(r);
     }
@@ -235,12 +244,12 @@ RootSet roots01(Polynomial p, const Rational &tolerance) {
         return r;
     // The square free part has the same distinct roots, each simple.
     const auto g = gcd(p, derivative(p));
-    Polynomial f = divide(p, g).first;
+    Polynomial f = divide_polynomials(p, g).first;
     // Roots at the ends of [0,1] are exact; divide them out.
     for (const Rational &end : {Rational(0), Rational(1)})
         if (evaluate(f, end) == 0) {
             r.exact.push_back(end);
-            f = divide(f, Polynomial{-end, 1}).first;
+            f = divide_polynomials(f, Polynomial{-end, 1}).first;
         }
     if (f.size() == 2) {
         const Rational t = -f[0] / f[1];

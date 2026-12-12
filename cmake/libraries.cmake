@@ -27,6 +27,7 @@ add_library(glyphometry STATIC
     src/geometry/glyph_math.cpp
     src/geometry/area.cpp
     src/geometry/area_level.cpp
+    src/geometry/joins.cpp
     src/geometry/glyph_tools.cpp
     src/geometry/master_hazards.cpp
     src/geometry/self_intersection.cpp

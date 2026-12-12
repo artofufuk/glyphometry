@@ -19,6 +19,19 @@ void require_segment(const Segment &s) {
         throw std::invalid_argument("Expected a line, quadratic or cubic segment");
 }
 
+// Pairing and interpolation both operate directly on design coordinates.
+const char *master_coordinate_error(const Outline &a, const Outline &b) {
+    if (!a.units_per_em || !b.units_per_em)
+        return "units per em must be positive";
+    if (a.units_per_em != b.units_per_em)
+        return "different units per em";
+    if (a.frame.empty() || b.frame.empty())
+        return "empty coordinate frame";
+    if (a.frame != b.frame)
+        return "different coordinate frames";
+    return nullptr;
+}
+
 Point minus(const Point &a, const Point &b) { return {a.x - b.x, a.y - b.y}; }
 Rational cross(const Point &a, const Point &b) { return a.x * b.y - a.y * b.x; }
 Rational dot(const Point &a, const Point &b) { return a.x * b.x + a.y * b.y; }
@@ -544,6 +557,8 @@ Compatibility compatibility(const Outline &a, const Outline &b) {
         r.problem = std::move(why);
         return r;
     };
+    if (const auto *error = master_coordinate_error(a, b))
+        return fail(error);
     if (a.contours.size() != b.contours.size())
         return fail("contour count " + std::to_string(a.contours.size()) + " and " + std::to_string(b.contours.size()));
     for (std::size_t i = 0; i < a.contours.size(); ++i) {
@@ -551,11 +566,14 @@ Compatibility compatibility(const Outline &a, const Outline &b) {
         if (ca.size() != cb.size())
             return fail("contour " + std::to_string(i) + " has " + std::to_string(ca.size()) + " and " +
                         std::to_string(cb.size()) + " segments");
-        for (std::size_t j = 0; j < ca.size(); ++j)
+        for (std::size_t j = 0; j < ca.size(); ++j) {
+            if (ca[j].size() < 2 || ca[j].size() > 4 || cb[j].size() < 2 || cb[j].size() > 4)
+                return fail("invalid segment at contour " + std::to_string(i) + " segment " + std::to_string(j));
             if (ca[j].size() != cb[j].size())
                 return fail("contour " + std::to_string(i) + " segment " + std::to_string(j) +
                             " has degree " + std::to_string(ca[j].size() - 1) + " and " +
                             std::to_string(cb[j].size() - 1));
+        }
         if (orientation(ca) != orientation(cb))
             r.direction_flips.push_back(i);
     }
@@ -628,6 +646,7 @@ Point outline_mean(const Outline &o) {
     std::size_t n = 0;
     for (const auto &c : o.contours)
         for (const auto &seg : c) {
+            require_segment(seg);
             m.x += seg.front().x;
             m.y += seg.front().y;
             ++n;
@@ -701,7 +720,7 @@ std::optional<std::vector<std::size_t>> assign(const std::vector<std::vector<std
 
 std::optional<MasterMatch> match_masters(const Outline &a, const Outline &b) {
     const std::size_t n = a.contours.size();
-    if (n != b.contours.size())
+    if (master_coordinate_error(a, b) || n != b.contours.size())
         return std::nullopt;
     const Point ga = outline_mean(a), gb = outline_mean(b);
     std::vector<std::vector<std::optional<ContourFit>>> fits(n, std::vector<std::optional<ContourFit>>(n));
@@ -779,13 +798,15 @@ std::vector<Rational> unsafe_instances(const Outline &a, const Outline &b, unsig
     if (steps == 0)
         throw std::invalid_argument("Expected at least one interpolation step");
     std::vector<Rational> bad;
-    for (unsigned k = 0; k <= steps; ++k) {
+    for (unsigned k = 0;; ++k) {
         const Rational t(k, steps);
         const auto o = interpolate(a, b, t);
         if (!o)
             throw std::invalid_argument("Masters are not compatible");
         if (fill_moments(*o).stop != FillStop::complete)
             bad.push_back(t);
+        if (k == steps)
+            break; // The last sample can be UINT_MAX.
     }
     return bad;
 }

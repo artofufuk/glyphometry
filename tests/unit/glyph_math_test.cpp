@@ -632,6 +632,87 @@ void hazards() {
     }), "loop boundary transition recorded");
 }
 
+std::optional<Roots> event_times(const Outline &a, const Outline &b, HazardKind kind, std::size_t segment) {
+    const auto hazards = interpolation_hazards(a, b);
+    require(hazards.has_value(), "event masters have matching structures");
+    std::optional<Roots> result;
+    for (const auto &event : *hazards) {
+        if (event.kind == kind && event.segment == segment) {
+            require(!result, "all times for a segment are grouped together");
+            result = event.at;
+        }
+    }
+    return result;
+}
+
+void handle_events() {
+    using H = HazardKind;
+    const auto path = [](int x, int y, int z) {
+        return shape({Contour{{{0, 0}, {0, x}, {0, y}, {0, z}}, {{0, z}, {5, 0}}, {{5, 0}, {0, 0}}}});
+    };
+    // Three adjacent differences vanish at 3/4, 1/4 and 1/2 in control order.
+    const auto master = path(3, 4, 6);
+    auto times = event_times(master, path(-1, -4, -6), H::control_collapse, 0);
+    require(times && times->exact == std::vector<Rational>{{1, 4}, {1, 2}, {3, 4}} && times->enclosed.empty(),
+            "all three vertical collapses in axis order");
+    times = event_times(master, path(-3, -4, -6), H::control_collapse, 0);
+    require(times && times->exact == std::vector<Rational>{{1, 2}}, "simultaneous collapses counted once");
+
+    const auto joined = [](Point incoming, Point outgoing) {
+        const Point a{-5, -3}, b{5, -3}, node{};
+        return shape({Contour{{a, {-incoming.x, -incoming.y}, node}, {node, outgoing, b}, {b, a}}});
+    };
+    const auto a = joined({1, 0}, {3, 0}), both = joined({-1, 0}, {-3, 0});
+    require(!event_times(a, both, H::cusp, 1), "simultaneous retraction never reverses one tangent alone");
+    const auto turn = joined({-2, 1}, {-2, 1});
+    // At 1/2 the tangent vectors are proportional to (-1,1) and (1,1).
+    require(event_times(a, turn, H::smoothness_lost, 1) && !event_times(a, turn, H::cusp, 1),
+            "perpendicular handles are a corner without a cusp");
+    const auto opposite = joined({-2, 0}, {-3, 0});
+    times = event_times(a, opposite, H::cusp, 1);
+    require(times && times->exact == std::vector<Rational>{{1, 3}, {1, 2}}, "antiparallel interval");
+    times = event_times(opposite, a, H::cusp, 1);
+    require(times && times->exact == std::vector<Rational>{{1, 2}, {2, 3}}, "reversed antiparallel interval");
+}
+
+void cubic_events() {
+    using H = HazardKind;
+    const auto path = [](Point p, Point q, Point end) {
+        return shape({Contour{{Point{}, p, q, end}, {end, Point{}}}});
+    };
+    // The product of the two curve parameters has the sign of
+    // -(3t-1)^2 (5t+3). Only at 1/3 do both belong to [0,1].
+    const auto a = path({-35, -64}, {-70, 0}, {279, 192});
+    const auto b = path({-80, -192}, {-160, -128}, {144, 192});
+    const auto touch = *interpolate(a, b, Rational(1, 3));
+    const auto hit = self_intersection(touch.contours[0][0]);
+    require(hit.kind == SelfIntersection::Kind::loop && hit.s[0] == 0 && hit.u[0] == Rational(5, 8),
+            "isolated double point reaches the start of the cubic");
+    auto times = event_times(a, b, H::cubic_loop, 0);
+    const Rational third(1, 3);
+    require(times && times->exact.size() + times->enclosed.size() == 1 &&
+                (times->exact.empty() ? times->enclosed[0][0] < third && third < times->enclosed[0][1] &&
+                                            times->enclosed[0][1] - times->enclosed[0][0] <= Rational(1, 1 << 20)
+                                      : times->exact[0] == third),
+            "isolated loop at a repeated non-dyadic event");
+    require(!event_times(a, touch, H::cubic_loop, 0) && !event_times(touch, b, H::cubic_loop, 0),
+            "axis endpoints excluded");
+    times = event_times(a, *interpolate(a, b, Rational(2, 3)), H::cubic_loop, 0);
+    require(times && times->exact == std::vector<Rational>{{1, 2}}, "same loop on a dyadic subpath");
+
+    // With r = 4t-1 the derivative vanishes at s = r/2.
+    // The discriminant is identically zero but s enters and leaves [0,1].
+    const auto c = path({0, 4}, {3, 12}, {21, 24});
+    const auto d = path({0, -12}, {-9, -20}, {-15, -24});
+    times = event_times(c, d, H::cubic_cusp, 0);
+    require(times && times->exact == std::vector<Rational>{{1, 4}, {3, 4}}, "partial cusp range");
+
+    const auto loop = path({2, 2}, {-1, 2}, {1, 0});
+    const auto scaled = transformed(loop, Affine{-2, 0, 0, -2});
+    times = event_times(loop, scaled, H::cubic_loop, 0);
+    require(times && times->exact == std::vector<Rational>{{1, 3}}, "isolated interruption of a loop");
+}
+
 void distances() {
     const auto sq1 = shape({rect(0, 0, 4, 4)});
     const auto sq2 = shape({rect(7, 0, 11, 4)});
@@ -940,6 +1021,8 @@ int main(int argc, char **argv) {
         smooth_quadratics();
         masters();
         hazards();
+        handle_events();
+        cubic_events();
         distances();
         hausdorff();
         offsets();

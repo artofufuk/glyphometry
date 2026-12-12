@@ -4,6 +4,7 @@
 #include <glyphometry/font.hpp>
 #include <glyphometry/glyph_math.hpp>
 #include <glyphometry/ink.hpp>
+#include <glyphometry/joins.hpp>
 #include <glyphometry/shape.hpp>
 #include <glyphometry/sweep.hpp>
 
@@ -17,6 +18,7 @@
 #include <span>
 #include <string>
 #include <utility>
+#include <vector>
 
 struct gm_font {
     glyphometry::Font font;
@@ -99,14 +101,31 @@ gm_interval_t interval(const glyphometry::MeasureInterval &m) {
     return {outward(m.lower, false), outward(m.upper, true)};
 }
 
-glyphometry::AreaSurface area_surface(const gm_outline_t *p00, const gm_outline_t *p10,
-                                      const gm_outline_t *p01, const gm_outline_t *p11, size_t contour) {
+glyphometry::DesignCell design_cell(const gm_outline_t *p00, const gm_outline_t *p10,
+                                     const gm_outline_t *p01, const gm_outline_t *p11) {
     for (const auto *master : {p00, p10, p01, p11})
         if (!master || master->open_contour)
             throw std::invalid_argument("expected four closed outlines");
+    return {p00->outline, p10->outline, p01->outline, p11->outline};
+}
+
+gm_join_fault_t join_fault(glyphometry::JoinFault fault) {
+    using glyphometry::JoinFault;
+    switch (fault) {
+    case JoinFault::stationary_incoming: return GM_JOIN_STATIONARY_INCOMING;
+    case JoinFault::stationary_outgoing: return GM_JOIN_STATIONARY_OUTGOING;
+    case JoinFault::nonacute: return GM_JOIN_NONACUTE;
+    case JoinFault::kink: return GM_JOIN_KINK;
+    }
+    throw std::logic_error("unknown join fault");
+}
+
+glyphometry::AreaSurface area_surface(const gm_outline_t *p00, const gm_outline_t *p10,
+                                      const gm_outline_t *p01, const gm_outline_t *p11, size_t contour) {
+    const auto cell = design_cell(p00, p10, p01, p11);
     if (contour != SIZE_MAX && contour >= p00->outline.contours.size())
         throw std::invalid_argument("contour index outside outline");
-    auto result = glyphometry::area_model({p00->outline, p10->outline, p01->outline, p11->outline});
+    auto result = glyphometry::area_model(cell);
     if (!result.model)
         throw std::invalid_argument("incompatible area masters or work limit reached");
     return std::move(contour == SIZE_MAX ? result.model->total : result.model->contours[contour]);
@@ -411,6 +430,35 @@ int gm_area_extrema(const gm_outline_t *p00, const gm_outline_t *p10, const gm_o
             return set_error("invalid area refinement or output", 0);
         const auto range = area_surface(p00, p10, p01, p11, contour).extrema(bits);
         *out = {interval(range.minimum), interval(range.maximum)};
+        return 1;
+    });
+}
+
+int gm_audit_joins(const gm_outline_t *p00, const gm_outline_t *p10, const gm_outline_t *p01,
+                   const gm_outline_t *p11, double max_tangent, unsigned bits, gm_join_summary_t *out,
+                   gm_join_finding_t *findings, size_t capacity) {
+    return invoke<int>([&] {
+        using namespace glyphometry;
+        if (!out || (!findings && capacity) || !std::isfinite(max_tangent) || max_tangent < 0 || bits > 64)
+            return set_error("invalid join threshold, refinement or output", 0);
+        const auto result = audit_joins(design_cell(p00, p10, p01, p11), {Rational(max_tangent), bits});
+        if (!result.audit)
+            return set_error("incompatible join masters or work limit reached", 0);
+        const auto &audit = *result.audit;
+        if (findings) {
+            if (capacity < audit.findings.size())
+                return set_error("too few slots for join findings", 0);
+            // Outward rounding can fail. Finish all conversions before
+            // touching the caller's buffer.
+            std::vector<gm_join_finding_t> staged;
+            staged.reserve(audit.findings.size());
+            for (const auto &issue : audit.findings)
+                staged.push_back({issue.contour, issue.segment, join_fault(issue.fault),
+                                  interval(issue.location.u), interval(issue.location.v),
+                                  issue.peak_tangent ? interval(*issue.peak_tangent) : gm_interval_t{}});
+            std::copy(staged.begin(), staged.end(), findings);
+        }
+        *out = {audit.stationary_corners, audit.outside_corners, audit.within, audit.findings.size()};
         return 1;
     });
 }

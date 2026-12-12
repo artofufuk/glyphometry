@@ -7,6 +7,7 @@
 #include <glyphometry/geometry.hpp>
 
 #include <array>
+#include <utility>
 #include <vector>
 
 namespace glyphometry::detail {
@@ -16,6 +17,10 @@ using Polynomial = std::vector<Rational>;
 void trim(Polynomial &p);
 Rational evaluate(const Polynomial &p, const Rational &t);
 Polynomial derivative(const Polynomial &p);
+// Quotient and remainder. The divisor must be nonzero and trimmed.
+std::pair<Polynomial, Polynomial> divide_polynomials(Polynomial a, const Polynomial &b);
+// Power coefficients of p(lo + (hi - lo) s).
+Polynomial restrict_polynomial(const Polynomial &p, const Rational &lo, const Rational &hi);
 
 Polynomial add(Polynomial a, const Polynomial &b);
 Polynomial subtract(Polynomial a, const Polynomial &b);

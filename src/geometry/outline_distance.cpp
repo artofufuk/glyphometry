@@ -320,25 +320,111 @@ std::pair<Rational, Rational> conv_x_bounds_at_y(const Segment &s, const Rationa
     return {lo, hi};
 }
 
-// Minkowski difference y-hull check and horizontal lower bound for (sa, sb).
-std::optional<Rational> minkowski_horizontal_lower(const Segment &sa, const Segment &sb) {
-    std::vector<Point> diff;
-    diff.reserve(sa.size() * sb.size());
-    bool any_pos = false, any_neg = false, any_zero = false;
-    for (const auto &pa : sa) {
-        for (const auto &pb : sb) {
-            const Point u = minus(pb, pa);
-            if (u.y > 0)
-                any_pos = true;
-            else if (u.y < 0)
-                any_neg = true;
-            else
-                any_zero = true;
-            diff.push_back(u);
+// Midpoint bisection alone never reaches a non-dyadic isolated tangency.
+// Split at rational interior extrema of the height, or of x for a flat
+// segment. Irrational roots stay inside the ordinary hull search.
+std::vector<Rational> rational_turns(const Segment &s, Rational Point::*axis) {
+    if (s.size() == 2)
+        return {};
+    const auto [lo, hi] = std::minmax(s.front().*axis, s.back().*axis);
+    if (std::all_of(s.begin() + 1, s.end() - 1,
+                    [&](const Point &p) { return lo <= p.*axis && p.*axis <= hi; }))
+        return {};
+
+    // Bernstein derivative divided by the degree, in the power basis.
+    const Rational c = s[1].*axis - s[0].*axis;
+    const Rational d = s[2].*axis - s[1].*axis;
+    const Rational b = (s.size() - 2) * (d - c);
+    const Rational a = s.size() == 4 ? Rational(c - 2 * d + s[3].*axis - s[2].*axis) : Rational(0);
+    std::vector<Rational> cuts;
+    const auto add = [&](const Rational &t) {
+        if (t > 0 && t < 1)
+            cuts.push_back(t);
+    };
+    if (a == 0) {
+        if (b != 0)
+            add(-c / b);
+    } else {
+        const Rational disc = b * b - 4 * a * c;
+        if (disc > 0) {
+            const cpp_int n = numerator(disc), m = denominator(disc);
+            const cpp_int product = n * m;
+            const cpp_int root = boost::multiprecision::sqrt(product);
+            if (root * root == product) {
+                const Rational delta(root, m);
+                add((-b - delta) / (2 * a));
+                add((-b + delta) / (2 * a));
+                std::sort(cuts.begin(), cuts.end());
+            }
         }
     }
-    if (!any_zero && (!any_pos || !any_neg))
+    return cuts;
+}
+
+struct HorizontalArc {
+    Segment segment;
+    Box box;
+};
+
+std::vector<HorizontalArc> horizontal_arcs(const Outline &outline, std::size_t count) {
+    std::vector<HorizontalArc> arcs;
+    arcs.reserve(count);
+    for (const auto &contour : outline.contours) {
+        for (const auto &s : contour) {
+            const auto box = control_box(s);
+            const auto cuts = rational_turns(s, box.ymin == box.ymax ? &Point::x : &Point::y);
+            if (cuts.empty()) {
+                arcs.push_back({s, box});
+                continue;
+            }
+            Rational previous = 0;
+            Segment tail = s;
+            for (const auto &t : cuts) {
+                auto [left, right] = split(tail, (t - previous) / (1 - previous));
+                const auto bounds = control_box(left);
+                arcs.push_back({std::move(left), bounds});
+                tail = std::move(right);
+                previous = t;
+            }
+            const auto bounds = control_box(tail);
+            arcs.push_back({std::move(tail), bounds});
+        }
+    }
+    return arcs;
+}
+
+// At a hull extremum a non-flat curve can only attain the height at
+// an endpoint: every Bernstein weight is positive in the open interval.
+std::optional<Rational> boundary_x(const Segment &s, const Box &box, const Rational &y, bool maximum) {
+    if (box.ymin == box.ymax)
+        return maximum ? box.xmax : box.xmin;
+    const auto &a = s.front(), &b = s.back();
+    if (a.y == y && b.y == y)
+        return maximum ? std::max(a.x, b.x) : std::min(a.x, b.x);
+    if (a.y == y)
+        return a.x;
+    if (b.y == y)
+        return b.x;
+    return std::nullopt;
+}
+
+// Minimum horizontal gap on the y = 0 slice of the hull difference.
+std::optional<Rational> minkowski_horizontal_lower(const Segment &sa, const Box &a, const Segment &sb, const Box &b) {
+    if (a.ymax < b.ymin || b.ymax < a.ymin)
         return std::nullopt;
+    if (a.ymax == b.ymin || b.ymax == a.ymin) {
+        const auto &y = std::max(a.ymin, b.ymin);
+        const auto left = boundary_x(sa, a, y, true);
+        const auto right = boundary_x(sb, b, y, false);
+        if (!left || !right)
+            return std::nullopt;
+        return *right - *left;
+    }
+    std::vector<Point> diff;
+    diff.reserve(sa.size() * sb.size());
+    for (const auto &pa : sa)
+        for (const auto &pb : sb)
+            diff.push_back(minus(pb, pa));
 
     bool has_lower = false;
     Rational lower{};
@@ -702,62 +788,95 @@ std::optional<HorizontalDistance> horizontal_distance(const Outline &left, const
     struct PiecePair {
         Rational lower;
         Segment sa, sb;
+        unsigned depth{};
     };
     const auto later = [](const PiecePair &x, const PiecePair &y) { return x.lower > y.lower; };
     std::vector<PiecePair> heap;
+    constexpr std::size_t max_active = 60'000, max_steps = 100'000, max_pairs = 2'000'000;
+    constexpr unsigned max_depth = 192;
+    std::optional<Rational> deferred;
+    const auto retain_lower = [&](const Rational &bound) {
+        if (!deferred || bound < *deferred)
+            deferred = bound;
+    };
 
-    for (const auto &cl : left.contours) {
-        for (const auto &sa : cl) {
-            for (const auto &cr : right.contours) {
-                for (const auto &sb : cr) {
-                    const auto lower = minkowski_horizontal_lower(sa, sb);
-                    if (!lower)
-                        continue;
-                    offer_overlap(sa, sb);
-                    if (!best || *lower < best->upper)
-                        heap.push_back({*lower, sa, sb});
-                }
-            }
+    auto lhs = horizontal_arcs(left, count_l);
+    auto rhs = horizontal_arcs(right, count_r);
+    // The box gap bounds all remaining pairs in each row. The first
+    // column gives the corresponding bound over all remaining rows.
+    std::sort(lhs.begin(), lhs.end(), [](const auto &a, const auto &b) { return a.box.xmax > b.box.xmax; });
+    std::sort(rhs.begin(), rhs.end(), [](const auto &a, const auto &b) { return a.box.xmin < b.box.xmin; });
+    std::size_t visited = 0;
+    for (const auto &a : lhs) {
+        const Rational row_bound = rhs.front().box.xmin - a.box.xmax;
+        if (best && row_bound >= best->upper)
+            break;
+        for (const auto &b : rhs) {
+            if (visited == max_pairs)
+                break;
+            ++visited;
+            if (best && b.box.xmin - a.box.xmax >= best->upper)
+                break;
+            const auto lower = minkowski_horizontal_lower(a.segment, a.box, b.segment, b.box);
+            if (!lower || (best && *lower >= best->upper))
+                continue;
+            offer_overlap(a.segment, b.segment);
+            if (best && *lower >= best->upper)
+                continue;
+            if (heap.size() < max_active)
+                heap.push_back({*lower, a.segment, b.segment, 0});
+            else
+                retain_lower(*lower);
+        }
+        if (visited == max_pairs) {
+            retain_lower(row_bound);
+            break;
         }
     }
     if (best)
         std::erase_if(heap, [&](const PiecePair &p) { return p.lower >= best->upper; });
     std::make_heap(heap.begin(), heap.end(), later);
 
-    const auto push_child = [&](Segment sa, Segment sb) {
-        const auto lower = minkowski_horizontal_lower(sa, sb);
+    const auto push_child = [&](Segment sa, Segment sb, unsigned depth) {
+        const auto lower = minkowski_horizontal_lower(sa, control_box(sa), sb, control_box(sb));
         if (!lower)
             return;
         if (best && *lower >= best->upper)
             return;
         offer_overlap(sa, sb);
         if (!best || *lower < best->upper) {
-            heap.push_back({*lower, std::move(sa), std::move(sb)});
+            heap.push_back({*lower, std::move(sa), std::move(sb), depth});
             std::push_heap(heap.begin(), heap.end(), later);
         }
     };
 
-    for (std::size_t steps = 0; !heap.empty() && steps < 100000 && heap.size() < 60000; ++steps) {
+    for (std::size_t steps = 0; !heap.empty() && steps < max_steps && heap.size() < max_active; ++steps) {
         if (best && best->upper - heap.front().lower <= tolerance)
             break;
         std::pop_heap(heap.begin(), heap.end(), later);
         PiecePair p = std::move(heap.back());
         heap.pop_back();
 
+        if (p.depth == max_depth) {
+            retain_lower(p.lower);
+            continue;
+        }
         if (segment_y_x_score(p.sa) >= segment_y_x_score(p.sb)) {
             auto [la, ra] = detail::halves(std::move(p.sa));
-            push_child(std::move(la), p.sb);
-            push_child(std::move(ra), std::move(p.sb));
+            push_child(std::move(la), p.sb, p.depth + 1);
+            push_child(std::move(ra), std::move(p.sb), p.depth + 1);
         } else {
             auto [lb, rb] = detail::halves(std::move(p.sb));
-            push_child(p.sa, std::move(lb));
-            push_child(std::move(p.sa), std::move(rb));
+            push_child(p.sa, std::move(lb), p.depth + 1);
+            push_child(std::move(p.sa), std::move(rb), p.depth + 1);
         }
     }
 
     if (!best)
         return std::nullopt;
     best->lower = heap.empty() ? best->upper : std::min(best->upper, heap.front().lower);
+    if (deferred)
+        best->lower = std::min(best->lower, *deferred);
     return best;
 }
 

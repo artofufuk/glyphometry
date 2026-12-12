@@ -38,7 +38,45 @@ static void on_close(void *ud) {
     ((visit_counts_t *)ud)->closes++;
 }
 
+static gm_outline_t *master(double x, double y) {
+    gm_outline_t *m = gm_outline_new(1000);
+    require(m && gm_outline_move_to(m, 0, 0) && gm_outline_line_to(m, 1, x + y) &&
+            gm_outline_line_to(m, 0, 50) && gm_outline_line_to(m, -1, -x) && gm_outline_close(m),
+            "create join master");
+    return m;
+}
+
+static void check_joins(void) {
+    gm_outline_t *a = master(-2, 0), *b = master(2, 0), *d = master(6, 16);
+    gm_join_summary_t summary;
+    gm_join_finding_t issue = {0};
+    require(gm_audit_joins(a, b, b, d, 0.5, 16, &summary, NULL, 0) && summary.findings == 1 &&
+            summary.outside_corners == 3 && !summary.stationary_corners && !summary.within, "join counts");
+    issue.segment = 7;
+    summary.findings = 11;
+    require(!gm_audit_joins(a, b, b, d, 0.5, 16, &summary, &issue, 0) &&
+            !gm_audit_joins(a, b, b, d, 0.5, 16, &summary, NULL, 1) &&
+            !gm_audit_joins(a, b, b, d, 0.5, 16, NULL, &issue, 1) &&
+            !gm_audit_joins(a, b, b, d, NAN, 16, &summary, &issue, 1) &&
+            !gm_audit_joins(a, b, b, d, -1, 16, &summary, &issue, 1) &&
+            !gm_audit_joins(a, b, b, d, 1, 65, &summary, &issue, 1) &&
+            !gm_audit_joins(a, b, NULL, d, 1, 16, &summary, &issue, 1) &&
+            issue.segment == 7 && summary.findings == 11, "join failures preserve both outputs");
+    require(gm_audit_joins(a, b, b, d, 0.5, 16, &summary, &issue, 1) && summary.findings == 1 &&
+            issue.segment == 0 && issue.contour == 0 && issue.fault == GM_JOIN_KINK &&
+            issue.u.lower == 0.25 && issue.u.upper == 0.25 && issue.v.lower == 0.25 && issue.v.upper == 0.25 &&
+            issue.peak_tangent.lower == 1 && issue.peak_tangent.upper == 1, "interior join peak");
+    require(gm_audit_joins(a, b, b, d, 1, 64, &summary, &issue, 1) && summary.findings == 0 &&
+            summary.within == 1, "threshold equality");
+    require(gm_outline_move_to(d, 0, 0) && !gm_audit_joins(a, b, b, d, 1, 16, &summary, NULL, 0),
+            "open contour");
+    gm_outline_free(a);
+    gm_outline_free(b);
+    gm_outline_free(d);
+}
+
 int main(int argc, char **argv) {
+    check_joins();
     /* 1. Custom outline builder + geometry + boolean + offset + SDF. */
     gm_outline_t *sq1 = gm_outline_new(1000);
     require(sq1 != NULL, "create outline");

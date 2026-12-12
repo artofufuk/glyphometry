@@ -1,5 +1,20 @@
 changes
 
+0.18.0
+
+- [audit joins](joins.md) across a bilinear cell in C++20, C11 or
+  `glyphometry joins`. locate new stationary derivatives and angle
+  failures. bound the maximum tangent of acute turns.
+- include isolated cubic events and all distinct control reversals
+  along a single axis. distinguish antiparallel tangents from right
+  angles and simultaneous handle retractions.
+- require matching units and frames when pairing or interpolating
+  masters. check segment lengths before accessing controls.
+- split horizontal distance queries at rational extrema. retain
+  conservative bounds when the search reaches a resource limit.
+- replay measured join failures on rebuilt outlines. compare selected
+  positions with normalized FreeType instances in the optional inventory.
+
 0.17.0
 
 - model each contour's signed area over a bilinear design cell with

@@ -181,9 +181,9 @@ std::optional<OutlineDistance> fill_distance(const Outline &a, const Outline &b,
                                              const Rational &tolerance = Rational(1, 1024));
 
 // Minimum signed horizontal separation inf_y (x_right(y) - x_left(y)) over
-// all heights y attained by both outlines, the exact quantity behind
-// optical kerning and collision-free spacing. Negative values mean right
-// reaches left of left at some shared height. Nothing when either outline
+// all heights y attained by both outlines. A negative value means the
+// horizontal order reverses somewhere. It does not establish ink overlap.
+// A work stop can leave a wider enclosure. Nothing when either outline
 // has no segments or no shared height is certified.
 struct HorizontalDistance {
     Rational lower{}, upper{};
@@ -305,7 +305,7 @@ std::optional<Contour> to_smooth_quadratics(const Contour &contour, const Ration
 std::optional<Outline> to_smooth_quadratics(const Outline &outline, const Rational &tolerance,
                                             unsigned max_pieces = 64);
 
-// Masters of a variable glyph must match in structure to interpolate.
+// Masters must share a positive UPM, a nonempty frame and point structure.
 // compatible is false with a description of the first mismatch in contour or
 // segment count or segment degree. direction_flips lists contours whose
 // orientation differs between the masters, a common source of interpolation
@@ -331,9 +331,8 @@ Compatibility compatibility(const Outline &a, const Outline &b);
 // centre of each whole outline, weighted by the control count. Translating
 // a master therefore changes nothing; scaling or slanting it can.
 //
-// Ties keep the original order and start, so already compatible masters come
-// back unchanged. Nothing when the contour counts differ or some contour of
-// a has no structurally matching contour left in b.
+// Ties prefer the original order and start. Nothing if coordinate systems
+// differ or no complete structural assignment exists.
 struct MasterMatch {
     Outline outline;                // b, reordered and with repaired starts
     std::vector<std::size_t> order; // order[i] is the contour of b now at i
@@ -341,11 +340,11 @@ struct MasterMatch {
 };
 std::optional<MasterMatch> match_masters(const Outline &a, const Outline &b);
 
-// (1 - t) a + t b control by control. Nothing when the structure differs.
+// (1 - t) a + t b control by control. Nothing for incompatible masters.
 std::optional<Outline> interpolate(const Outline &a, const Outline &b, const Rational &t);
 
 // The instances t = k / steps, k = 0..steps, whose contours are not proved
-// simple and disjoint: kinks and crossings that appear between masters.
+// simple and disjoint. This sampled fill test does not check G1 continuity.
 std::vector<Rational> unsafe_instances(const Outline &a, const Outline &b, unsigned steps = 16);
 
 // The double point of a cubic inside [0,1], found in closed form: a cubic
@@ -366,24 +365,23 @@ struct SelfIntersection {
 const char *name(SelfIntersection::Kind kind);
 SelfIntersection self_intersection(const Segment &segment, const Rational &tolerance = Rational(1, 1 << 20));
 
-// Exact hazards along the whole interpolation path (1 - t) a + t b, t in
-// [0,1]. unsafe_instances samples a few instances; these checks cover every
-// t, because each quantity is a polynomial of degree at most two in t.
-//   area_zero: the signed area of a contour vanishes at the listed t, so the
-//     contour collapses or turns inside out; no t means zero area throughout.
-//   control_collapse: two consecutive controls of a segment coincide at t,
-//     their difference reversing direction, which makes a loop or a kink.
-//     segment is the segment index.
-//   smoothness_lost: a node smooth (G1) in both masters is a corner for every
-//     t strictly between them, since the tangents turn by different amounts.
-//     segment is the node index (the start of that segment).
-//   cusp: at such a node the tangents point against each other at the listed t.
-//   cubic_cusp: an interior cusp (B_t'(s) = 0 for s in [0,1]) forms on cubic
-//     segment at the listed t (empty when present throughout (0,1)).
-//   cubic_loop: cubic segment has an interior self-intersection loop on part
-//     of (0,1); at lists the transition times in (0,1) where the loop enters
-//     or leaves [0,1] (empty when present throughout (0,1)).
-// Times are exact or enclosed within tolerance, and lie strictly inside (0,1).
+// Hazards along (1 - t) a + t b for 0 < t < 1. Area and join predicates
+// have degree at most two in t, cubic double-point predicates at most four.
+//   area_zero: signed area vanishes at the listed times (empty if always
+//     zero). Oppositely wound regions can cancel without a collapse.
+//   control_collapse: all distinct times when consecutive controls of one
+//     segment coincide and reverse direction, in ascending order.
+//   smoothness_lost: a join with nonzero, codirected tangents in both
+//     masters is a corner for every interior t.
+//   cusp: at such a master join, the two listed times bound the open
+//     interval on which the tangents are antiparallel. A simultaneous
+//     retraction of both handles gives no such interval.
+//   cubic_cusp, cubic_loop: double-point events on one cubic as defined by
+//     self_intersection, including curve endpoints. Times mark transitions
+//     and isolated occurrences or interruptions (empty if present throughout).
+// For join hazards segment indexes the outgoing segment. Reported times
+// are exact or enclosed within tolerance. Intersections between different
+// segments and overlaps on collinear cubics are outside this check.
 // Nothing when the masters are not compatible.
 enum class HazardKind { area_zero, control_collapse, smoothness_lost, cusp, cubic_cusp, cubic_loop };
 struct Hazard {

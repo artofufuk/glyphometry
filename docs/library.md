@@ -186,11 +186,14 @@ collinear control triples) and settling line pairs in closed form.
 `fill_distance(a, b, tolerance)` extends this to nonzero fills: when the curve
 distance reaches zero, or when a contour of one lies inside or on the boundary
 of the other, `overlapping` is set and all bounds are zero.
-`horizontal_distance(left, right, tolerance)` computes the infimum over all
-shared heights `y` of `x_right(y) - x_left(y)` (negative when `right` reaches
-left of `left`), bounding each pair by its minkowski difference slice at `y = 0`
-and certifying upper bounds at shared endpoint heights by the intermediate
-value theorem.
+`horizontal_distance(left, right, tolerance)` bounds the infimum of
+`x_right(y) - x_left(y)` over shared heights. A negative gap means the
+horizontal order reverses somewhere. Ink overlap and optical kerning
+require additional information. The search splits at rational height
+extrema and at rational horizontal extrema of flat arcs. It bounds
+each pair using a slice through the Minkowski difference of its control
+hulls. On a work stop the interval may be wider than requested. An
+empty result means no common height was certified.
 
 hausdorff distance
 
@@ -363,15 +366,15 @@ copy accepts closed contours with coordinate magnitudes up to 1e150.
 
 variable glyphs
 
-`compatibility(a, b)` checks that two masters have the same contour count,
-the same segment count per contour and the same degree per segment, and
-names the first mismatch. contours whose direction differs between masters
-are listed in `direction_flips`, since they interpolate through a degenerate
-shape even when the structure matches. `interpolate(a, b, t)` mixes the
-controls exactly. `unsafe_instances(a, b, steps)` runs the fill certificate
-on each instance `t = k/steps` and returns those where a contour is not
-proved simple or contours meet, which finds kinks and crossings that appear
-only between the masters.
+`compatibility(a, b)` checks that the masters have the same positive
+units per em, the same nonempty coordinate frame, equal contour and
+segment counts and matching segment degrees. It names the first
+mismatch. `direction_flips` records different contour orientations.
+A change of area sign forces a zero, which can also occur by cancellation.
+`interpolate(a, b, t)` mixes corresponding controls exactly.
+`unsafe_instances(a, b, steps)` samples the fill certificate at
+`t = k/steps` and returns instances where simplicity and separation
+could not be proved. It does not check tangent continuity.
 
 `match_masters(a, b)` brings master `b` into point correspondence with `a`.
 it repairs contours stored in another order, starting at another node or
@@ -382,7 +385,8 @@ corresponding controls after centring, and contours are then paired by an
 exact minimum cost assignment (hungarian method) that also weighs how far
 the contour centres lie from the outline centre. translating a master leaves
 the result unchanged; scaling or slanting it may not. ties keep the stored
-order and start, so compatible masters come back unchanged. `order`,
+order and start. Structural compatibility alone does not imply that
+the original pairing minimizes the cost. `order`,
 `rotated` and `reversed` report what was changed.
 
 For four corresponding corners, [two-axis area models](area.md) compute
@@ -390,20 +394,31 @@ the signed area of each contour and their sum over a bilinear cell.
 Use `classify` for an exact threshold decision, `locate` for one axis
 box attaining a level and `extrema` for global area bounds.
 
-`interpolation_hazards(a, b)` checks the whole path between two compatible
-masters, not a sample of it. along `(1 - t) a + t b` the signed area of a
-contour, the difference of two consecutive controls and the cross and dot
-products of the tangents at a node are polynomials of degree at most two in
-`t`, and the cubic double-point discriminant `D = 4 p r - 3 q^2` along with
-the boundary-entry polynomials `E0`, `E1` have degree at most four in `t`.
-all roots are found exactly or enclosed within the tolerance. it reports
-where a contour's area vanishes (`area_zero`), where a handle or a line shrinks
-to a point and reverses (`control_collapse`), smooth nodes that become corners
-between the masters (`smoothness_lost`), where node tangents oppose each other
-(`cusp`), where an interior cusp forms on a cubic (`cubic_cusp`), and the birth
-and death times in `(0,1)` of interior cubic self-intersection loops
-(`cubic_loop`). a collapse at `t = 1/4` or a transient swallowtail loop between
-two simple masters is reported even when sampled checks step over it.
+[`audit_joins`](joins.md) tests regular tangent continuity or a chosen
+angular limit over the same cell. It returns a failing location and,
+for acute turns, bounds on the maximum tangent. The C11 entry point
+is `gm_audit_joins`.
+
+`interpolation_hazards(a, b)` checks the open path between compatible
+masters. Signed area, control differences and tangent products have
+degree at most two in the axis parameter. The cubic double-point
+predicates have degree at most four. Roots are exact or enclosed
+within tolerance.
+
+- `area_zero` reports vanishing signed area.
+- `control_collapse` records distinct reversal times of consecutive
+  controls on a segment.
+- `smoothness_lost` identifies regular joins that lose a common
+  direction throughout the open axis.
+- `cusp` gives the two endpoints of an open interval of antiparallel
+  tangents. A right angle alone does not count.
+- `cubic_cusp` and `cubic_loop` include isolated events, interruptions
+  and transitions, including a double point at a segment endpoint.
+  The classifier compares the event itself and both adjacent intervals
+  using polynomial signs. An empty time list indicates persistence.
+
+This check covers individual cubic segments. Intersections between
+different segments and collinear retracing require separate tests.
 
 `self_intersection(segment)` finds the double point of a cubic in closed
 form. with `B(s) = a s^3 + b s^2 + c s + d`, a point where `B(s) = B(u)` and
@@ -480,6 +495,6 @@ passing `-DGLYPHOMETRY_BUILD_SHARED_C_API=ON` to cmake installs the shared
 library. a c11 project can link it with the following two commands.
 
 ```cmake
-find_package(glyphometry 0.17 CONFIG REQUIRED COMPONENTS c_api)
+find_package(glyphometry 0.18 CONFIG REQUIRED COMPONENTS c_api)
 target_link_libraries(my_program PRIVATE glyphometry::c_api)
 ```

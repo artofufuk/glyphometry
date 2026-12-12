@@ -1,4 +1,101 @@
-# glyphometry 0.17.0 validation
+# glyphometry 0.18.0 validation
+
+## joins across two axes
+
+The [join audit](docs/joins.md) detects a turn with peak tangent 8/15
+between two subdivisions of the same cubic. A separate polygon keeps
+signed area 50 throughout the square. Its boundary and center pass a
+tangent limit of 1/2, but the interior reaches 1. The test accepts
+a limit of 1 and rejects 1 - 2^(-100) even at zero refinement bits.
+Another example has regular G1 joins on all four edges and loses
+continuity in the interior.
+
+A deterministic set of 384 single-join cubics uses independent
+incoming and outgoing handles at each of four corners. Their slopes
+lie between -1/2 and 1/2 to keep the denominator positive. For each
+cell the largest corner tangent sets the threshold. The test rebuilds
+and differentiates the interpolated cubics on a 9 by 9 grid. All
+31,104 observations lay below or at the reported upper bound or the
+accepted threshold. This is a regression check on the exact sign
+test. Sampling alone cannot establish a global maximum.
+
+Additional cases include two isolated irrational zeros of the same
+derivative, incoming and outgoing stops, a right angle with nonzero
+derivatives, axis reversal, degree elevation, work limits, cancellation,
+threshold equality and unchanged C11 buffers on failed calls.
+
+## roboto and archivo
+
+FreeType 2.15.0 supplied four unhinted outlines per glyph. Weight
+runs from default to maximum, width from minimum to default. Each
+model uses the four returned snapshots and a tangent limit of 1/100.
+All 2,160 glyphs passed structural checks. The inventory also verified
+their signed area models.
+
+```text
+                                  Roboto   Archivo
+glyphs                              1326       834
+nodes within limit                 23579     13843
+excluded, zero corner derivative       4         7
+excluded, corner outside limit      14938      9199
+new angle failures                     0         2
+new stationary derivatives             0         2
+glyphs with findings                   0         3
+```
+
+All four findings replayed by interpolating the original outlines and
+differentiating the adjacent segments at the returned rational positions.
+
+- Archivo U+20A9, glyph 645, and glyph 833 share the same local
+  geometry at contour 0, segment 16. The center tangent is 295/66073.
+  At (1/2, 0) the tangent is 10/641. Only the latter exceeds 1/100.
+  The model peak lies in [873857/52428800, 1747813/104857600].
+- Archivo U+2229, glyph 671, has stationary incoming derivatives
+  on contour 0 at segments 5 and 15. Exact witnesses on the minimum
+  width edge are u = 69/119 and 63/173 respectively. A zero derivative
+  alone does not establish a visible corner.
+
+For the two acute findings the inventory separately requested an
+instance from FreeType at normalized wght = 1/2 and wdth = -1. The
+measured tangent was 269/6267 in both cases. This also exceeds the
+chosen threshold and is larger than the entire model range. The
+reported peak bounds apply only to the supplied bilinear blend.
+They cannot be transferred to a font's full variation program or to
+rounded instances. The two glyphs represent one repeated local case.
+The experiment does not evaluate visual quality.
+
+The [0.17.0 Roboto instructions](#roboto) below identify the other pinned
+file and its checksum. Neither variable font is bundled.
+
+```sh
+cmake --preset release
+cmake --build --preset release --target glyphometry-area-inventory --parallel 4
+rev=6c70c829f09ea345d3590406693220ea35c6553f
+curl -fLsS "https://raw.githubusercontent.com/google/fonts/$rev/ofl/archivo/Archivo%5Bwdth%2Cwght%5D.ttf" -o out/Archivo.ttf
+echo '0e094a7d3c7c4c25cf1310c4b30014f1dae9332220b1c2c88f4fa996f0b05053  out/Archivo.ttf' | shasum -a 256 -c -
+out/build/release/glyphometry-area-inventory out/Archivo.ttf
+out/build/release/glyphometry-area-inventory out/Roboto.ttf
+```
+
+## regression and packaging
+
+Single-axis tests cover several control reversals on one segment,
+a loop present only at a repeated root, a persistent loop interrupted
+at one point and a cusp on part of an axis. Horizontal separation
+tests check 360 variations of rational quadratic contacts, genuine
+cubic contacts, flat arcs and a depth-limited irrational bound.
+
+The clean 0.17.0 checkout passed 54 tests. The 0.18.0 suite passed
+58 in Release with warnings treated as errors and 58 under Clang
+AddressSanitizer and UndefinedBehaviorSanitizer on macOS arm64.
+All 47 C11 declarations matched the shared exports. Relocated C11
+and C++ consumers, the core-only build and 646 archived verifier
+verdicts passed. The reader matched FreeType for 13,687 glyphs from
+six fixture fonts. The shape catalog verified 3,109 affine maps.
+The archived verdicts exercise earlier certificates. Join reports
+have no separate certificate verifier.
+
+## glyphometry 0.17.0 validation
 
 ## signed area on two axes
 

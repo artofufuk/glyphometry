@@ -1,14 +1,17 @@
 #include "report.hpp"
+#include <glyphometry/joins.hpp>
 #ifdef GLYPHOMETRY_CLI_SHAPES
 #include "shapes.hpp"
 #endif
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <fstream>
 #include <iostream>
 #include <optional>
 #include <random>
+#include <sstream>
 #include <stdexcept>
 #include <vector>
 
@@ -26,13 +29,30 @@ Usage:
   glyphometry shapes FONT [--json]
 )"
 #endif
-    R"(  glyphometry scan OLD NEW [-o REPORT.json] [--ci]
+    R"(  glyphometry joins GLYPH P00 P10 P01 P11 [--tangent RATIONAL] [--json] [--ci]
+  glyphometry joins --paths P00.json P10.json P01.json P11.json [options]
+  glyphometry scan OLD NEW [-o REPORT.json] [--ci]
   glyphometry --glyph NAME OLD NEW [--witness X Y]
   glyphometry --paths OLD.json NEW.json [--witness X Y]
   glyphometry --version
 
 A glyph can be selected by stored name or Unicode value such as U+20BA.
 Coordinates may be integers, decimals or fractions. Scan writes JSON to stdout by default.
+)";
+
+constexpr std::string_view joins_help =
+    R"(glyphometry joins GLYPH P00 P10 P01 P11 [--tangent RATIONAL] [--json] [--ci]
+glyphometry joins --paths P00.json P10.json P01.json P11.json [options]
+
+Select a stored glyph name or U+ value in four static fonts, or use four
+outline JSON files. Corners must share units, frame and point correspondence.
+The first index varies along u, the second along v. Nodes are indexed from
+zero by contour and outgoing segment. Existing corner faults are counted
+separately and excluded from the search for new faults.
+
+--tangent RATIONAL  Maximum allowed tangent of an acute turn (default 0).
+--json              Write exact intervals as pairs of rational strings.
+--ci                Exit 1 for new findings, 0 otherwise. Errors exit 2.
 )";
 
 constexpr std::string_view scan_help =
@@ -73,6 +93,108 @@ Outline read_glyph(const fs::path &path, const std::string &name) {
     if (!font.limitation().empty())
         throw Unsupported(font.limitation());
     return font.outline(select_glyph(font, name));
+}
+
+const char *fault_name(JoinFault fault) {
+    switch (fault) {
+    case JoinFault::stationary_incoming: return "stationary_incoming";
+    case JoinFault::stationary_outgoing: return "stationary_outgoing";
+    case JoinFault::nonacute: return "nonacute";
+    case JoinFault::kink: return "kink";
+    }
+    throw std::logic_error("Unknown join fault");
+}
+
+std::string join_report(const JoinAudit &audit, const std::string &selector, unsigned units,
+                        const Rational &tangent, bool machine) {
+    const auto count = audit.findings.size();
+    const auto nodes = audit.stationary_corners + audit.outside_corners + audit.within + count;
+    if (machine) {
+        const auto pair = [](const MeasureInterval &r) { return json::array{r.lower.str(), r.upper.str()}; };
+        json::array findings;
+        for (const auto &f : audit.findings) {
+            json::object item{{"contour", f.contour}, {"segment", f.segment}, {"fault", fault_name(f.fault)},
+                              {"u", pair(f.location.u)}, {"v", pair(f.location.v)}, {"peak_tangent", nullptr}};
+            if (f.peak_tangent)
+                item["peak_tangent"] = pair(*f.peak_tangent);
+            findings.emplace_back(std::move(item));
+        }
+        json::object summary{{"nodes", nodes}, {"within", audit.within}, {"findings", count},
+                             {"stationary_corners", audit.stationary_corners}, {"outside_corners", audit.outside_corners}};
+        json::object report{{"schema", "glyphometry.joins/1"}, {"glyph", nullptr}, {"units_per_em", units},
+                            {"max_tangent", tangent.str()}, {"summary", std::move(summary)},
+                            {"findings", std::move(findings)}};
+        if (selector != "--paths")
+            report["glyph"] = selector;
+        return json::serialize(report);
+    }
+    std::ostringstream out;
+    out.exceptions(std::ios::badbit | std::ios::failbit);
+    out << nodes << " nodes  " << audit.within << " within  " << count << " new findings  tangent limit " << tangent
+        << "\nexcluded at corners  " << audit.stationary_corners << " stationary  " << audit.outside_corners << " outside";
+    const auto interval = [&](const MeasureInterval &r) { out << '[' << r.lower << ", " << r.upper << ']'; };
+    for (const auto &f : audit.findings) {
+        out << "\ncontour " << f.contour << "  segment " << f.segment << "  " << fault_name(f.fault) << "  u ";
+        interval(f.location.u);
+        out << "  v ";
+        interval(f.location.v);
+        if (f.peak_tangent) {
+            out << "  peak tangent ";
+            interval(*f.peak_tangent);
+        }
+    }
+    return out.str();
+}
+
+int joins(const std::vector<std::string> &args) {
+    if (args.size() == 2 && (args[1] == "--help" || args[1] == "-h")) {
+        std::cout << joins_help;
+        return 0;
+    }
+    if (args.size() < 6 || args[1].empty() || (args[1].starts_with('-') && args[1] != "--paths"))
+        throw std::invalid_argument("Supply a glyph or --paths followed by P00 P10 P01 P11");
+    JoinOptions options;
+    bool machine = false, ci = false, tangent = false, flags = true;
+    std::vector<fs::path> files;
+    for (std::size_t i = 2; i < args.size(); ++i) {
+        const auto &token = args[i];
+        if (!flags || !token.starts_with('-'))
+            files.emplace_back(token);
+        else if (token == "--")
+            flags = false;
+        else if (token == "--json" && !machine)
+            machine = true;
+        else if (token == "--ci" && !ci)
+            ci = true;
+        else if (token == "--tangent" && !tangent) {
+            if (++i == args.size())
+                throw std::invalid_argument("Missing tangent limit");
+            options.max_tangent = parse_rational(args[i]);
+            if (options.max_tangent < 0)
+                throw std::invalid_argument("Tangent limit must be nonnegative");
+            tangent = true;
+        } else
+            throw std::invalid_argument("Unknown or repeated joins option: " + token);
+    }
+    if (files.size() != 4)
+        throw std::invalid_argument("Supply four inputs in order P00 P10 P01 P11");
+    std::array<Outline, 4> corners;
+    for (std::size_t i = 0; i < corners.size(); ++i)
+        corners[i] = args[1] == "--paths" ? read_outline(files[i]) : read_glyph(files[i], args[1]);
+    const auto result = audit_joins({corners[0], corners[1], corners[2], corners[3]}, options);
+    if (!result.audit) {
+        switch (result.stop_reason) {
+        case StopReason::incompatible_units: throw std::invalid_argument("Different units per em");
+        case StopReason::incompatible_frames: throw std::invalid_argument("Different coordinate frames");
+        case StopReason::incompatible_masters: throw std::invalid_argument("Incompatible contour or segment structure");
+        case StopReason::invalid_outline: throw std::invalid_argument("Invalid master outline");
+        default: throw std::runtime_error("Join audit stopped at a resource limit");
+        }
+    }
+    std::cout << join_report(*result.audit, args[1], corners[0].units_per_em, options.max_tangent, machine) << std::endl;
+    if (!std::cout)
+        throw std::runtime_error("Cannot write join audit to stdout");
+    return ci && !result.audit->findings.empty() ? 1 : 0;
 }
 
 struct Options {
@@ -223,6 +345,8 @@ int single(const Options &opts) {
 int main(int argc, char **argv) {
     try {
         std::vector<std::string> args(argv + 1, argv + argc);
+        if (!args.empty() && args.front() == "joins")
+            return joins(args);
 #ifdef GLYPHOMETRY_CLI_SHAPES
         if (!args.empty() && (args.front()=="match" || args.front()=="find" || args.front()=="shapes"))
             return shapes(args);

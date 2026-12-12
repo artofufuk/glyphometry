@@ -130,6 +130,29 @@ GM_API int gm_area_extrema(const gm_outline_t *p00, const gm_outline_t *p10,
                            const gm_outline_t *p01, const gm_outline_t *p11,
                            size_t contour, unsigned bits, gm_area_extrema_t *out);
 
+typedef enum gm_join_fault {
+    GM_JOIN_STATIONARY_INCOMING, GM_JOIN_STATIONARY_OUTGOING, GM_JOIN_NONACUTE, GM_JOIN_KINK
+} gm_join_fault_t;
+
+typedef struct gm_join_finding {
+    size_t contour, segment;
+    gm_join_fault_t fault;
+    gm_interval_t u, v, peak_tangent; /* peak_tangent applies only to GM_JOIN_KINK. */
+} gm_join_finding_t;
+
+typedef struct gm_join_summary {
+    size_t stationary_corners, outside_corners, within, findings;
+} gm_join_summary_t;
+
+/* Audit joins within the angle limit at all four masters. max_tangent is
+ * finite and nonnegative. bits is in [0,64]. Pass NULL and zero capacity
+ * for counts alone. Otherwise supply at least out->findings slots as
+ * measured by the counts call. On failure both outputs remain unchanged. */
+GM_API int gm_audit_joins(const gm_outline_t *p00, const gm_outline_t *p10,
+                          const gm_outline_t *p01, const gm_outline_t *p11,
+                          double max_tangent, unsigned bits, gm_join_summary_t *out,
+                          gm_join_finding_t *findings, size_t capacity);
+
 typedef struct gm_shape_key {
     char sha256[65];
     size_t primitives, symmetries;
