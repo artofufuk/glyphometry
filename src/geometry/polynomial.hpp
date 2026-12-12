@@ -23,6 +23,10 @@ Polynomial multiply(const Polynomial &a, const Polynomial &b);
 bool is_zero(const Polynomial &p);
 Polynomial gcd(Polynomial a, Polynomial b);
 
+// Sum of signed jumps through infinity of numerator / denominator in (0,1).
+// A jump from negative to positive infinity contributes +1.
+int cauchy_index(Polynomial numerator, Polynomial denominator);
+
 // Power coefficients of a Bezier coordinate from its controls.
 Polynomial from_bezier(const std::vector<Rational> &controls);
 

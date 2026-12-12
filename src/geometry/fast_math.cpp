@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <limits>
 #include <stdexcept>
 
 namespace glyphometry {
@@ -109,19 +111,73 @@ std::array<double, 4> power(const std::array<FastPoint, 4> &p, unsigned n, doubl
     return {a, 3 * (b - a), 3 * (a - 2 * b + c), d - a + 3 * (b - c)};
 }
 
+// The winding filter uses only averages and comparisons. A box on the
+// right contributes the net height change, even at a multiple root.
+std::optional<int> filtered_winding(std::array<FastPoint, 4> row, unsigned degree,
+                                    double x, double y, double margin, unsigned depth) {
+    double xmin = row[0].x, xmax = xmin, ymin = row[0].y, ymax = ymin;
+    for (unsigned i = 1; i <= degree; ++i) {
+        xmin = std::min(xmin, row[i].x);
+        xmax = std::max(xmax, row[i].x);
+        ymin = std::min(ymin, row[i].y);
+        ymax = std::max(ymax, row[i].y);
+    }
+    if (x > xmax + margin || y > ymax + margin || y < ymin - margin)
+        return 0;
+    if (x < xmin - margin) {
+        if (std::abs(row[0].y - y) <= margin || std::abs(row[degree].y - y) <= margin)
+            return std::nullopt;
+        return (row[degree].y > y) - (row[0].y > y);
+    }
+    if (!depth)
+        return std::nullopt;
+
+    std::array<FastPoint, 4> left{}, right{};
+    left[0] = row[0];
+    right[degree] = row[degree];
+    for (unsigned k = 1; k <= degree; ++k) {
+        for (unsigned j = 0; j <= degree - k; ++j)
+            row[j] = {(row[j].x + row[j+1].x) * 0.5, (row[j].y + row[j+1].y) * 0.5};
+        left[k] = row[0];
+        right[degree-k] = row[degree-k];
+    }
+    const auto a = filtered_winding(left, degree, x, y, margin, depth - 1);
+    if (!a) return std::nullopt;
+    const auto b = filtered_winding(right, degree, x, y, margin, depth - 1);
+    if (!b) return std::nullopt;
+    return *a + *b;
+}
+
+double fast_coordinate(const Rational &q) {
+    const double v = q.convert_to<double>();
+    // Leave room for cubic power coefficients and products of derivatives.
+    if (!std::isfinite(v) || std::abs(v) > 1e150 ||
+        Rational(std::nextafter(v, -std::numeric_limits<double>::infinity())) > q ||
+        Rational(std::nextafter(v, std::numeric_limits<double>::infinity())) < q)
+        throw std::range_error("Coordinate outside fast outline range");
+    return v;
+}
+
 } // namespace
 
 FastOutline::FastOutline(Outline outline) : exact_(std::move(outline)) {
+    if (!exact_.units_per_em || exact_.frame.empty())
+        throw std::invalid_argument("Invalid outline frame");
     double extent = 0;
     for (const auto &c : exact_.contours) {
+        if (c.empty())
+            throw std::invalid_argument("Empty contour");
         std::vector<Piece> pieces;
+        pieces.reserve(c.size());
         for (const auto &s : c) {
             if (s.size() < 2 || s.size() > 4)
                 throw std::invalid_argument("Expected a line, quadratic or cubic segment");
+            if (!pieces.empty() && c[pieces.size() - 1].back() != s.front())
+                throw std::invalid_argument("Discontinuous contour");
             Piece p{};
             p.degree = static_cast<unsigned>(s.size() - 1);
             for (std::size_t i = 0; i < s.size(); ++i) {
-                p.p[i] = {s[i].x.convert_to<double>(), s[i].y.convert_to<double>()};
+                p.p[i] = {fast_coordinate(s[i].x), fast_coordinate(s[i].y)};
                 extent = std::max({extent, std::abs(p.p[i].x), std::abs(p.p[i].y)});
             }
             p.x = power(p.p, p.degree, &FastPoint::x);
@@ -148,6 +204,8 @@ FastOutline::FastOutline(Outline outline) : exact_(std::move(outline)) {
             }
             pieces.push_back(p);
         }
+        if (c.back().back() != c.front().front())
+            throw std::invalid_argument("Open contour");
         contours_.push_back(std::move(pieces));
     }
     scale_ = std::max(extent, 1.0);
@@ -199,40 +257,36 @@ std::vector<double> FastOutline::crossings(double y) const {
     return xs;
 }
 
-bool FastOutline::contains(double x, double y) const {
+std::optional<bool> FastOutline::membership(double x, double y) const {
     if (!has_box_ || !std::isfinite(x) || !std::isfinite(y))
         return false;
-    // Winding from crossings of the ray to the right of (x, y). Anything
-    // close to a node, a tangency or the point itself goes to exact arithmetic.
-    const double margin = 1e-9 * scale_;
+    // At most 16 cubic splits, each with three rounded averages. Averaging
+    // cannot amplify the preceding absolute error. Allow two ulps per
+    // average plus the initial conversion and the box comparisons.
+    constexpr unsigned depth = 16;
+    const double margin = 256 * std::numeric_limits<double>::epsilon() * scale_;
     if (x < xmin_ - margin || x > xmax_ + margin || y < ymin_ - margin || y > ymax_ + margin)
         return false;
-    int winding = 0;
-    for (const auto &c : contours_)
+    std::int64_t winding = 0;
+    for (const auto &c : contours_) {
         for (const auto &s : c) {
-            if (y < s.ymin - margin || y > s.ymax + margin || s.xmax < x - margin)
+            if (y < s.ymin - margin || y > s.ymax + margin || x > s.xmax + margin)
                 continue;
-            if (std::abs(s.p[0].y - y) <= margin || std::abs(s.p[s.degree].y - y) <= margin)
-                goto exact;
-            auto Y = from(s.y, s.degree);
-            Y.c[0] -= y;
-            const auto X = from(s.x, s.degree), dY = derivative(Y);
-            std::array<double, 6> ts{};
-            const int k = roots(Y, ts.data());
-            for (int i = 0; i < k; ++i) {
-                const double t = ts[static_cast<std::size_t>(i)];
-                const double slope = value(dY, t), xt = value(X, t);
-                if (std::abs(slope) <= margin || std::abs(xt - x) <= margin)
-                    goto exact;
-                if (xt > x)
-                    winding += slope > 0 ? 1 : -1;
+            const auto delta = filtered_winding(s.p, s.degree, x, y, margin, depth);
+            if (!delta) {
+                fallbacks_.value.fetch_add(1, std::memory_order_relaxed);
+                const auto w = winding_at(exact_, {Rational(x), Rational(y)});
+                if (!w) return std::nullopt;
+                return *w != 0;
             }
+            winding += *delta;
         }
+    }
     return winding != 0;
-exact:
-    ++fallbacks_;
-    const auto w = winding_at(exact_, {Rational(x), Rational(y)});
-    return w && *w != 0;
+}
+
+bool FastOutline::contains(double x, double y) const {
+    return membership(x, y).value_or(false);
 }
 
 std::optional<FastNearest> FastOutline::nearest(double x, double y) const {
@@ -265,9 +319,13 @@ std::optional<FastNearest> FastOutline::nearest(double x, double y) const {
             const int k = roots(g, ts.data());
             for (int i = 0; i < k; ++i) {
                 const double t = ts[static_cast<std::size_t>(i)];
-                offer(ci, si, t, value(X, t) + x, value(Y, t) + y);
+                // Evaluate in the original frame. Adding the query back
+                // after subtraction loses small coordinates far from it.
+                offer(ci, si, t, value(from(s.x, s.degree), t), value(from(s.y, s.degree), t));
             }
         }
+    if (best && !std::isfinite(best->distance))
+        return std::nullopt;
     return best;
 }
 
@@ -275,7 +333,10 @@ std::optional<double> FastOutline::signed_distance(double x, double y) const {
     const auto n = nearest(x, y);
     if (!n)
         return std::nullopt;
-    return contains(x, y) ? -n->distance : n->distance;
+    const auto inside = membership(x, y);
+    if (!inside)
+        return 0.0;
+    return *inside ? -n->distance : n->distance;
 }
 
 std::vector<float> FastOutline::render_sdf(double xmin, double ymin, double xmax, double ymax,
@@ -283,15 +344,16 @@ std::vector<float> FastOutline::render_sdf(double xmin, double ymin, double xmax
     if (!has_box_ || width <= 0 || height <= 0 || !std::isfinite(xmin) || !std::isfinite(ymin) ||
         !std::isfinite(xmax) || !std::isfinite(ymax) || xmax <= xmin || ymax <= ymin)
         return {};
+    constexpr std::size_t max_pixels = 1u << 24;
+    if (static_cast<std::size_t>(width) > max_pixels / static_cast<std::size_t>(height))
+        return {};
     std::vector<float> out(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
-    const double dx = (xmax - xmin) / static_cast<double>(width);
-    const double dy = (ymax - ymin) / static_cast<double>(height);
     for (int row = 0; row < height; ++row) {
-        const double y = ymax - (static_cast<double>(row) + 0.5) * dy;
+        const double y = std::lerp(ymax, ymin, (row + 0.5) / height);
         for (int col = 0; col < width; ++col) {
-            const double x = xmin + (static_cast<double>(col) + 0.5) * dx;
+            const double x = std::lerp(xmin, xmax, (col + 0.5) / width);
             const auto sd = signed_distance(x, y);
-            if (!sd)
+            if (!sd || !std::isfinite(*sd) || std::abs(*sd) > std::numeric_limits<float>::max())
                 return {};
             out[static_cast<std::size_t>(row) * static_cast<std::size_t>(width) +
                 static_cast<std::size_t>(col)] = static_cast<float>(*sd);

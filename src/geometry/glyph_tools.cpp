@@ -97,7 +97,12 @@ std::vector<Segment> cut(const Segment &s, const std::vector<Rational> &at) {
     return pieces;
 }
 
-void length(const Segment &s, const Rational &budget, unsigned depth, LengthInterval &sum) {
+// The work budget is shared across a whole query. Every unrefined piece
+// still contributes its chord and control polygon, including pending siblings.
+constexpr std::size_t max_length_splits = 65536;
+
+void length(const Segment &s, const Rational &budget, unsigned depth, LengthInterval &sum,
+            std::size_t &splits) {
     const auto chord = root(norm2(minus(s.back(), s.front())));
     LengthInterval polygon{0, 0};
     for (std::size_t i = 0; i + 1 < s.size(); ++i) {
@@ -105,14 +110,15 @@ void length(const Segment &s, const Rational &budget, unsigned depth, LengthInte
         polygon.lower += r.lower;
         polygon.upper += r.upper;
     }
-    if (s.size() == 2 || polygon.upper - chord.lower <= budget || depth >= 24) {
+    if (s.size() == 2 || polygon.upper - chord.lower <= budget || depth >= 24 || splits == 0) {
         sum.lower += chord.lower;
         sum.upper += s.size() == 2 ? chord.upper : polygon.upper;
         return;
     }
+    --splits;
     const auto [l, r] = split(s, Rational(1, 2));
-    length(l, budget / 2, depth + 1, sum);
-    length(r, budget / 2, depth + 1, sum);
+    length(l, budget / 2, depth + 1, sum, splits);
+    length(r, budget / 2, depth + 1, sum, splits);
 }
 
 Point midpoint(const Point &a, const Point &b) { return {(a.x + b.x) / 2, (a.y + b.y) / 2}; }
@@ -387,21 +393,23 @@ LengthInterval arc_length(const Segment &s, const Rational &tolerance) {
     if (tolerance <= 0)
         throw std::invalid_argument("Length tolerance must be positive");
     LengthInterval sum;
-    // Square root rounding adds at most 2^-64 per term, far below the budget.
-    length(s, tolerance / 2, 0, sum);
+    auto splits = max_length_splits;
+    length(s, tolerance / 2, 0, sum, splits);
     return sum;
 }
 
 LengthInterval arc_length(const Outline &o, const Rational &tolerance) {
+    if (tolerance <= 0)
+        throw std::invalid_argument("Length tolerance must be positive");
+    auto splits = max_length_splits;
     std::size_t n = 0;
     for (const auto &c : o.contours)
         n += c.size();
     LengthInterval sum;
     for (const auto &c : o.contours)
         for (const auto &s : c) {
-            const auto l = arc_length(s, tolerance / n);
-            sum.lower += l.lower;
-            sum.upper += l.upper;
+            require_segment(s);
+            length(s, tolerance / n / 2, 0, sum, splits);
         }
     return sum;
 }
@@ -1055,42 +1063,62 @@ std::optional<std::array<Rational, 2>> parameter_at_arc_length(const Segment &se
     if (target_length == 0)
         return std::array<Rational, 2>{Rational(0), Rational(0)};
 
-    const Rational len_tol = std::min(tolerance, Rational(1, 1024));
-    const auto total = arc_length(segment, len_tol);
-    if (target_length > total.upper)
-        return std::nullopt;
-    if (target_length >= total.lower && total.upper == total.lower)
-        return std::array<Rational, 2>{Rational(1), Rational(1)};
-
+    using Interval = std::array<Rational, 2>;
+    Rational lo = 0, hi = 1;
     if (segment.size() == 2) {
-        // Constant-speed line segment: s(t) = t * L.
-        if (total.upper == 0)
-            return std::array<Rational, 2>{Rational(0), Rational(0)};
-        const Rational t_lo = std::min<Rational>(1, target_length / total.upper);
-        const Rational t_hi = total.lower > 0 ? std::min<Rational>(1, target_length / total.lower) : Rational(1);
-        if (t_hi - t_lo <= tolerance)
-            return std::array<Rational, 2>{t_lo, t_hi};
+        // Compare squared lengths exactly, even for irrational line lengths.
+        const Rational d2 = norm2(minus(segment.back(), segment.front()));
+        const Rational target2 = target_length * target_length;
+        if (target2 > d2) return std::nullopt;
+        if (target2 == d2) return Interval{1, 1};
+        for (unsigned i = 0; i < 512 && hi - lo > tolerance; ++i) {
+            const Rational mid = (lo + hi) / 2;
+            const Rational m2 = mid * mid * d2;
+            if (m2 == target2) return Interval{mid, mid};
+            (m2 < target2 ? lo : hi) = mid;
+        }
+        if (hi - lo > tolerance) return std::nullopt;
+        return Interval{lo, hi};
     }
 
-    Rational lo = 0, hi = 1;
-    for (unsigned iter = 0; iter < 64 && hi - lo > tolerance; ++iter) {
-        const Rational mid = (lo + hi) / 2;
-        const auto prefix = split(segment, mid).first;
-        const auto sub_len = arc_length(prefix, len_tol / 4);
-        if (sub_len.upper < target_length) {
-            lo = mid;
-        } else if (sub_len.lower > target_length) {
-            hi = mid;
-        } else {
-            // Refine bounds on both sides of the interval enclosing target_length.
-            const Rational mid_len = (sub_len.lower + sub_len.upper) / 2;
-            if (mid_len < target_length)
-                lo = mid;
-            else
-                hi = mid;
+    auto splits = max_length_splits;
+    Rational error = std::min<Rational>(target_length / 16, Rational(1, 1024));
+    // First prove existence. A target inside a length enclosure might
+    // still exceed the actual length.
+    for (;;) {
+        LengthInterval total;
+        length(segment, error, 0, total, splits);
+        if (target_length > total.upper) return std::nullopt;
+        if (target_length <= total.lower) break;
+        if (!splits || total.upper - total.lower > 2 * error) return std::nullopt;
+        error /= 4;
+    }
+
+    // Two probes allow progress even when one is exactly the inverse.
+    // Only a proved inequality may discard part of the parameter range.
+    for (unsigned i = 0; i < 256 && hi - lo > tolerance; ++i) {
+        const Rational third = (hi - lo) / 3;
+        bool reduced = false;
+        for (const auto &t : Interval{lo + third, hi - third}) {
+            LengthInterval prefix;
+            length(split(segment, t).first, error, 0, prefix, splits);
+            if (prefix.upper <= target_length) {
+                lo = t;
+                reduced = true;
+            }
+            if (prefix.lower >= target_length) {
+                hi = t;
+                reduced = true;
+                break;
+            }
+        }
+        if (!reduced) {
+            if (!splits) return std::nullopt;
+            error /= 4;
         }
     }
-    return std::array<Rational, 2>{lo, hi};
+    if (hi - lo > tolerance) return std::nullopt;
+    return Interval{lo, hi};
 }
 
 std::vector<Point> sample_by_arc_length(const Contour &contour, std::size_t count,
@@ -1141,37 +1169,32 @@ std::optional<OverlapMetrics> overlap_metrics(const Outline &a, const Outline &b
     if (tolerance <= 0)
         throw std::invalid_argument("Tolerance must be positive");
 
-    const auto ma = mass_properties(a);
-    const auto mb = mass_properties(b);
-    const Rational area_a = ma ? ma->area : Rational(0);
-    const Rational area_b = mb ? mb->area : Rational(0);
-
-    Rational inter_area = 0;
-    if (area_a > 0 && area_b > 0) {
-        const auto inter = combine(a, b, BooleanOp::intersect, Direction::truetype, tolerance);
-        if (!inter)
-            return std::nullopt;
-        if (const auto mi = mass_properties(*inter))
-            inter_area = mi->area;
-    }
+    if (a.units_per_em != b.units_per_em || a.frame != b.frame ||
+        !a.units_per_em || a.frame.empty())
+        return std::nullopt;
+    const auto left = fill_moments(a);
+    const auto right = fill_moments(b);
+    if (left.stop != FillStop::complete || right.stop != FillStop::complete)
+        return std::nullopt;
 
     OverlapMetrics m;
-    m.area_a = area_a;
-    m.area_b = area_b;
-    m.intersection_area = inter_area;
-    m.union_area = area_a + area_b - inter_area;
-    if (m.union_area < 0)
-        m.union_area = 0;
-    m.symmetric_difference_area = area_a + area_b - 2 * inter_area;
-    if (m.symmetric_difference_area < 0)
-        m.symmetric_difference_area = 0;
-
-    const double da = area_a.convert_to<double>();
-    const double db = area_b.convert_to<double>();
-    const double di = inter_area.convert_to<double>();
-    const double du = m.union_area.convert_to<double>();
-    m.iou = du > 0.0 ? std::clamp(di / du, 0.0, 1.0) : (da == 0.0 && db == 0.0 ? 1.0 : 0.0);
-    m.dice = (da + db) > 0.0 ? std::clamp(2.0 * di / (da + db), 0.0, 1.0) : 1.0;
+    m.area_a = left.moments.area;
+    m.area_b = right.moments.area;
+    if (m.area_a > 0 && m.area_b > 0) {
+        const auto intersection = combine(a, b, BooleanOp::intersect, Direction::truetype, tolerance);
+        if (!intersection)
+            return std::nullopt;
+        const auto fill = fill_moments(*intersection);
+        if (fill.stop != FillStop::complete || fill.moments.area > std::min(m.area_a, m.area_b))
+            return std::nullopt;
+        m.intersection_area = fill.moments.area;
+    }
+    const Rational sum = m.area_a + m.area_b;
+    m.union_area = sum - m.intersection_area;
+    m.symmetric_difference_area = m.union_area - m.intersection_area;
+    // Divide before narrowing. Both areas may exceed the double range.
+    m.iou = m.union_area == 0 ? 1.0 : (m.intersection_area / m.union_area).convert_to<double>();
+    m.dice = sum == 0 ? 1.0 : (2 * m.intersection_area / sum).convert_to<double>();
     return m;
 }
 

@@ -111,6 +111,50 @@ void trim(Polynomial &p) {
         p.push_back(0);
 }
 
+namespace {
+
+// Use one-sided signs to exclude poles exactly at either endpoint.
+int inward_sign(Polynomial p, int endpoint) {
+    int factor = 1;
+    while (!is_zero(p)) {
+        if (const int s = sign(evaluate(p, endpoint)))
+            return factor * s;
+        p = derivative(p);
+        if (endpoint == 1)
+            factor = -factor;
+    }
+    return 0;
+}
+
+} // namespace
+
+int cauchy_index(Polynomial numerator, Polynomial denominator) {
+    trim(denominator);
+    trim(numerator);
+    if (is_zero(denominator))
+        throw std::invalid_argument("Cauchy index needs a nonzero denominator");
+    // Polynomial parts are continuous. The signed remainder sequence
+    // loses one variation at an upward pole and gains one at a downward pole.
+    if (numerator.size() >= denominator.size())
+        numerator = divide(std::move(numerator), denominator).second;
+    int left = inward_sign(denominator, 0);
+    int right = inward_sign(denominator, 1);
+    int index = 0;
+    while (!is_zero(numerator)) {
+        const int a = inward_sign(numerator, 0);
+        const int b = inward_sign(numerator, 1);
+        index += (left != a) - (right != b);
+        left = a;
+        right = b;
+        auto remainder = divide(std::move(denominator), numerator).second;
+        for (auto &r : remainder)
+            r = -r;
+        denominator = std::move(numerator);
+        numerator = std::move(remainder);
+    }
+    return index;
+}
+
 Polynomial add(Polynomial a, const Polynomial &b) {
     a.resize(std::max(a.size(), b.size()), 0);
     for (std::size_t i = 0; i < b.size(); ++i)

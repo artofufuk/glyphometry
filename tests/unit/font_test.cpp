@@ -51,6 +51,31 @@ void check_uvs_and_bounds() {
         catch (const std::exception&) { rejected = true; }
         expect(rejected, "truncated cmap accepted");
     }
+    const auto reject = [](const Buffer &data, const char *message) {
+        try {
+            (void)glyphometry::sfnt::read_cmap({data}, 4);
+        } catch (const std::runtime_error &) {
+            return;
+        }
+        throw std::runtime_error(message);
+    };
+    const auto variation = bytes.size() - 38;
+    auto bad = bytes;
+    bad[variation + 11] = 0;
+    reject(bad, "ordinary scalar accepted as variation selector");
+    bad = bytes;
+    bad[variation + 16] = 10;
+    reject(bad, "default offset points inside selector array");
+    bad = bytes;
+    bad[variation + 35] = 65;
+    bad.back() = 1;
+    reject(bad, "default and non-default variation overlap");
+    bad = bytes;
+    bad[variation + 29] = 255;
+    reject(bad, "excessive variation table count");
+    bad = bytes;
+    bad[27] = 4;
+    reject(bad, "subtable overlaps cmap directory");
     bytes.back() = 4;
     bool rejected = false;
     try { glyphometry::sfnt::read_cmap({bytes}, 4); }

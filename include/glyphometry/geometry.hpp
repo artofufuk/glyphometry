@@ -61,5 +61,7 @@ struct Result {
 
 Result compare(const Outline& left, const Outline& right,
                const std::vector<Point>& witnesses = {});
+// Exact signed winding. A point on any segment returns no value, even
+// on a retraced edge. Open or malformed contours are invalid arguments.
 std::optional<int> winding_at(const Outline& outline, const Point& point);
 }

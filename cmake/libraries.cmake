@@ -15,6 +15,8 @@ add_library(glyphometry STATIC
     src/geometry/paired_clearance.cpp
     src/geometry/geometry.cpp
     src/geometry/measure.cpp
+    src/geometry/section.cpp
+    src/geometry/winding.cpp
     src/geometry/winding_moments.cpp
     src/geometry/fill_moments.cpp
     src/geometry/glyph_math.cpp
@@ -44,12 +46,30 @@ target_include_directories(glyphometry
 target_link_libraries(glyphometry PUBLIC Boost::headers PRIVATE glyphometry_support)
 set_target_properties(glyphometry PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_EXTENSIONS OFF)
 
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(glyphometry PRIVATE -fno-fast-math)
+endif()
+
 if(GLYPHOMETRY_BUILD_SHARED_C_API)
     add_library(glyphometry_c SHARED src/c_api/c_api.cpp)
     target_compile_features(glyphometry_c PRIVATE cxx_std_20)
-    target_compile_definitions(glyphometry_c PRIVATE GLYPHOMETRY_C_API_EXPORTS)
+    add_library(glyphometry::c_api ALIAS glyphometry_c)
+    target_compile_definitions(glyphometry_c PRIVATE GLYPHOMETRY_C_API_EXPORTS INTERFACE GLYPHOMETRY_C_API_SHARED)
+    target_include_directories(glyphometry_c INTERFACE
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+        "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
     target_link_libraries(glyphometry_c PRIVATE glyphometry)
+    if(APPLE)
+        target_link_options(glyphometry_c PRIVATE "LINKER:-exported_symbol,_gm_*")
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        set(export_map "${CMAKE_CURRENT_LIST_DIR}/glyphometry_c.map")
+        target_link_options(glyphometry_c PRIVATE "LINKER:--version-script=${export_map}")
+        set_property(TARGET glyphometry_c APPEND PROPERTY LINK_DEPENDS "${export_map}")
+    endif()
     set_target_properties(glyphometry_c PROPERTIES
+        EXPORT_NAME c_api
+        VERSION "${PROJECT_VERSION}"
+        SOVERSION 0
         CXX_EXTENSIONS OFF
         CXX_VISIBILITY_PRESET hidden
         VISIBILITY_INLINES_HIDDEN ON)

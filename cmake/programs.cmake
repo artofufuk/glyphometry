@@ -52,3 +52,6 @@ if(TARGET glyphometry_verifier)
     glyphometry_program(glyphometry_motion glyphometry-motion apps/motion/main.cpp)
     target_link_libraries(glyphometry_motion PRIVATE glyphometry glyphometry::motion_weights)
 endif()
+
+glyphometry_program(glyphometry_section glyphometry-section apps/section/main.cpp)
+target_link_libraries(glyphometry_section PRIVATE glyphometry)

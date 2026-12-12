@@ -1,5 +1,18 @@
 changes
 
+0.12.0
+
+- compare nonzero fills along any oriented line with `compare_section` and
+  `glyphometry-section`. the result bounds added and removed ink separately.
+- resolve the medium shade change in dejavu sans by considering only edge
+  pairs whose open height intervals overlap.
+- use exact winding near curves and preserve interval bounds across the c
+  interface. inverse arc length returns no result for an unproved bracket.
+- reject inconsistent unicode variation records and out-of-range glyph ids.
+  check raster capacity with `gm_fast_render_sdf_into`.
+- install the paired clearance headers and the optional shared c library.
+  test it from a separate c11 project after relocation.
+
 0.11.0
 
 certified distances, hausdorff metric, parallel curve and outline offsetting,

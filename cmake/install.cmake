@@ -2,13 +2,20 @@ include(CMakePackageConfigHelpers)
 
 install(TARGETS glyphometry glyphometry_support EXPORT glyphometryTargets
     ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+if(TARGET glyphometry_c)
+    install(TARGETS glyphometry_c EXPORT glyphometryTargets
+        LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+        ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+endif()
 set(glyphometry_headers
-    c_api.h components.hpp font.hpp gaps.hpp fast_math.hpp geometry.hpp glyph_math.hpp measure.hpp motion.hpp profile.hpp representation.hpp)
+    c_api.h components.hpp fast_math.hpp font.hpp gaps.hpp geometry.hpp glyph_math.hpp
+    measure.hpp motion.hpp paired_clearance.hpp profile.hpp representation.hpp section.hpp)
 if(TARGET glyphometry_verifier)
     install(TARGETS glyphometry_verifier glyphometry_motion_weights glyphometry_json
         EXPORT glyphometryTargets ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
     list(APPEND glyphometry_headers gap_verifier.hpp measure_evidence.hpp motion_evidence.hpp
-        motion_weights.hpp polygon_verifier.hpp verifier.hpp)
+        motion_weights.hpp paired_clearance_verifier.hpp polygon_verifier.hpp verifier.hpp)
 endif()
 list(TRANSFORM glyphometry_headers PREPEND "include/glyphometry/")
 install(FILES ${glyphometry_headers} DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/glyphometry")

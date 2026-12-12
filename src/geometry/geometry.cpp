@@ -1,5 +1,6 @@
 #include "comparison_budget.hpp"
 #include "bezier_split.hpp"
+#include "winding.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -289,12 +290,23 @@ Result polygons(const Contour &left, const Contour &right, const ComparisonBudge
         }
     }
     const auto size = edges.size();
-    if (size > 1 && size - 1 > (2 * polygon_pair_limit) / size)
-        return decision(Decision::inconclusive, "polygon_pair_budget", ProofKind::none, StopReason::polygon_pair_limit);
+    // Edges with disjoint open height ranges cannot exchange order
+    // inside a slab. Endpoint contacts are already in levels.
+    const auto bottom = [](const Edge &e) -> const Rational & {
+        return std::min(e.start.y, e.end.y);
+    };
+    std::sort(edges.begin(), edges.end(), [&](const Edge &a, const Edge &b) {
+        return bottom(a) < bottom(b);
+    });
+    std::size_t pairs = 0;
     for (std::size_t i = 0; i < size; ++i) {
         const auto &a = edges[i];
-        for (std::size_t j = i + 1; j < size; ++j) {
+        const auto &top = std::max(a.start.y, a.end.y);
+        for (std::size_t j = i + 1; j < size && bottom(edges[j]) < top; ++j) {
             cost.visit();
+            if (++pairs > polygon_pair_limit)
+                return decision(Decision::inconclusive, "polygon_pair_budget", ProofKind::none,
+                                StopReason::polygon_pair_limit);
             const auto &b = edges[j];
             const Rational det = cross(a.direction, b.direction);
             if (!det)
@@ -401,8 +413,20 @@ Result compare_curves(const Outline &a, const Outline &b, const Contour &left,
 } // namespace
 
 std::optional<int> winding_at(const Outline &outline, const Point &point) {
+    // Standalone queries must distinguish a point on the trace from a
+    // stopped comparison. Certificate searches keep their own visit limits.
     validate(outline);
-    return winding(outline, point);
+    std::int64_t total = 0;
+    for (const auto &contour : outline.contours)
+        for (const auto &segment : contour) {
+            const auto count = detail::ray_winding(segment, point);
+            if (!count)
+                return std::nullopt;
+            total += *count;
+        }
+    if (!std::in_range<int>(total))
+        throw std::overflow_error("Winding exceeds the result range");
+    return static_cast<int>(total);
 }
 
 std::optional<Result> detail::confirm_interior(const Outline& a, const Outline& b, const Point& p,

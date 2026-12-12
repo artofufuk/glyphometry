@@ -211,7 +211,42 @@ point inside
 
 `contains(o, p)` answers the nonzero fill test exactly and returns nothing
 for a point on the outline, where a hit test should prefer the outline
-itself.
+itself. the exact predicate first checks for a common zero of the two
+coordinate polynomials relative to the query. it then counts crossings
+using the cauchy index of x/y. the index gives the signed crossing count
+on the right minus the count on the left. the endpoint height change gives
+their sum. one-sided signs account for roots at shared nodes.
+
+line sections
+
+```cpp
+#include <glyphometry/section.hpp>
+
+auto cut = glyphometry::compare_section(before, after, {400, 0}, {0, 1});
+if (cut.section) {
+    auto added = cut.section->length(glyphometry::RegionOp::added);
+    auto removed = cut.section->length(glyphometry::RegionOp::removed);
+}
+```
+
+the probe covers the whole line `origin + s * direction`. all bounds use
+the parameter s. multiply by the norm of the direction for physical length.
+both outlines must share their units per em and frame.
+
+project each segment onto the probe and its normal. a strict sign on all
+interior bernstein weights excludes an interior crossing when the normal
+controls have one sign. linear crossings are solved directly. subdivision
+encloses every remaining possible contact in a closed band. merging the
+bands leaves open intervals where both winding numbers are constant, so
+one exact classification per interval suffices. the lower bound of a
+region is the sum of its classified lengths. adding the total band width
+gives an upper bound. the default maximum width is 1/1024.
+
+`Section::runs` records these open intervals and both windings. the seven
+lengths follow `RegionOp`. coincident nonconstant segments, cancellation,
+incompatible frames, invalid inputs and budget stops have distinct statuses
+and return no section. subdivision stops after 64 levels. the section
+result is local to the library and has no serialized replay format.
 
 arc length
 
@@ -223,6 +258,12 @@ halved until the gap is within a share of the tolerance that halves with each
 level, so the shares sum to the tolerance. square roots are enclosed by
 integer square roots scaled by 2⁶⁴. the perimeter of `Ö` in dejavu sans 2.35
 lies in an interval narrower than 1/1000 unit around 9803.948.
+the split limit is 65,536 per length query and the depth limit is 24.
+inspect the enclosure width when the tolerance matters.
+
+`parameter_at_arc_length` only discards parameters after proving the
+prefix length is above or below the target. a second probe avoids a tie at
+the first. an unresolved inverse returns no value.
 
 truetype output
 
@@ -299,15 +340,15 @@ fast double path
 
 `glyphometry/fast_math.hpp` is for work that runs while the pointer moves.
 `FastOutline` converts an outline once to doubles and keeps the exact outline
-beside it. `contains(x, y)` counts crossings in floating point and accepts the
-answer only when every crossing is clear of nodes and tangencies by a margin
-well above the rounding error. otherwise it computes the exact winding at the
-same point, and `exact_fallbacks()` counts how often that happened.
-`nearest`, `crossings` and `bounds` use the same root finding in doubles and
-skip segments whose box cannot matter. on a recent laptop a hit test takes
-about 2 µs against 7 to 10 µs exact, and a nearest point about 4 µs against
-600 µs exact. the tests compare `contains` with the exact winding on a 41 by
-41 grid over a glyph.
+beside it. `contains(x, y)` bounds each segment with control boxes, splitting
+a box at most 16 times before a rational fallback. a box wholly to the
+right contributes the net endpoint height change. the filter accounts for
+rounding of the control points and averages. `exact_fallbacks()` counts
+fallbacks across concurrent queries on the same object.
+
+`nearest`, `crossings` and `bounds` use floating-point roots. signed distance
+uses the exact membership sign and a floating-point magnitude. the fast
+copy accepts closed contours with coordinate magnitudes up to 1e150.
 
 variable glyphs
 
@@ -413,8 +454,16 @@ points (`gm_font_lookup`), building custom outlines (`gm_outline_move_to`,
 `line_to`, `quad_to`, `cubic_to`, `close`), emitting outlines to a renderer via
 `gm_outline_visit` (`gm_path_sink_t`), running booleans, offsets, distances and
 quadratic conversion, and rendering exact-sign signed distance fields with
-`gm_fast_render_sdf`.
+`gm_fast_render_sdf_into`. pass the number of available floats as the final
+argument. an undersized buffer is left untouched. the original
+`gm_fast_render_sdf` assumes the caller provided width times height floats.
+both calls limit a field to 16,777,216 pixels. bounds, perimeter and
+distance intervals are rounded outward when returned as doubles.
 
-passing `-DGLYPHOMETRY_BUILD_SHARED_C_API=ON` to cmake builds `libglyphometry_c`
-as a shared library exporting only the `gm_*` symbols, ready for `ctypes`,
-`cffi`, `bindgen`, `cgo` or Swift bindings.
+passing `-DGLYPHOMETRY_BUILD_SHARED_C_API=ON` to cmake installs the shared
+library. a c11 project can link it with the following two commands.
+
+```cmake
+find_package(glyphometry 0.12 CONFIG REQUIRED COMPONENTS c_api)
+target_link_libraries(my_program PRIVATE glyphometry::c_api)
+```

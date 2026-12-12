@@ -27,8 +27,33 @@ install/bin/glyphometry scan "$fonts/DejaVuSans-2.35.ttf" "$fonts/DejaVuSans-2.3
 ```
 
 the json report includes matched glyphs, unpaired glyphs and changes to
-unicode mappings. to inspect the spacing above `Ö` in the same two fonts,
-generate and verify the left dot measurement.
+unicode mappings.
+
+measure a change along a line
+
+the turkish lira sign moved down five design units between these two
+releases. take a vertical section through the stem at x = 400.
+
+```sh
+install/bin/glyphometry-section "$fonts/DejaVuSans-2.35.ttf" 2959 "$fonts/DejaVuSans-2.36.ttf" 2960 400 0 0 1
+```
+
+```text
+begin  end  left_winding  right_winding
+0  5  0  -1
+5  1493  -1  -1
+1493  1498  -1  0
+```
+
+the two sections have equal length. five units of ink appeared below the
+old lower edge and five disappeared at the top of the stem. the last four
+arguments give the origin and direction of the probe. use `1 0` for a
+horizontal cut. curved boundaries give rational error bounds.
+
+inspect mark placement
+
+to inspect the spacing above `Ö` in the same two fonts, generate and verify
+the left dot measurement.
 
 ```sh
 install/bin/glyphometry-natural-vertical fixtures vertical-run
@@ -77,26 +102,15 @@ install/bin/glyphometry-verify inputs.json moments.json
 use the library
 
 ```cmake
-find_package(glyphometry 0.11 CONFIG REQUIRED COMPONENTS core verifier)
+find_package(glyphometry 0.12 CONFIG REQUIRED COMPONENTS core verifier)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry glyphometry::verifier)
 ```
 
-the header `glyphometry/glyph_math.hpp` gives font tools exact curve
-splitting, degree elevation, affine transforms, contour direction correction,
-tight bounds, mass properties, curvature and curvature continuity, extremes
-and inflections, crossings with a horizontal line, nearest points, inter-outline
-curve, fill and horizontal distances, certified hausdorff distance,
-algebraically certified parallel curve and outline offsetting, certified arc
-length, curve intersections, overlap removal and boolean operations, cubic to
-quadratic conversion with a proved error bound, with or without kept tangents,
-closed-form cubic double points, and compatibility, contour-matching and
-whole-path hazard checks for variable glyph masters.
-`glyphometry/fast_math.hpp` answers hit tests, nearest point and signed
-distance queries in floating point and falls back to exact arithmetic when the
-answer is close. `glyphometry/c_api.h` exposes a C11 ABI (and an optional
-`glyphometry_c` shared library via `-DGLYPHOMETRY_BUILD_SHARED_C_API=ON`) with
-path visitor callbacks and SDF rasterization for embedding as a font engine or
-binding from Python, Rust, Go or Swift. see [outline math for font tools](docs/library.md).
+use `glyphometry/section.hpp` for line sections and `glyphometry/glyph_math.hpp`
+for curve operations, distances, area and interpolation checks.
+`glyphometry/fast_math.hpp` supports interactive hit testing. the c11 interface
+in `glyphometry/c_api.h` includes a path visitor and signed distance fields.
+build with `-DGLYPHOMETRY_BUILD_SHARED_C_API=ON` to install `glyphometry::c_api`.
 
 - [outline math for font tools](docs/library.md)
 - [changes](docs/changes.md)

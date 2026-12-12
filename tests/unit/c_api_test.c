@@ -1,6 +1,7 @@
 /* Pure C11 test of the glyphometry C ABI and font-engine workflow. */
 #include <glyphometry/c_api.h>
 
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -80,6 +81,18 @@ int main(int argc, char **argv) {
     require(gm_fast_render_sdf(fast, -2.0, -2.0, 12.0, 12.0, 16, 16, pixels), "render sdf");
     /* Center pixel is well inside the square (< 0); corner pixel is outside (> 0). */
     require(pixels[8 * 16 + 8] < -2.0f && pixels[0] > 1.0f, "sdf pixel signs");
+
+    float guarded[6] = {11, 22, 33, 44, 55, 66};
+    require(!gm_fast_render_sdf_into(fast, 0, 0, 10, 10, 2, 2, guarded + 1, 3) && *gm_last_error(),
+            "reject short buffer");
+    require(guarded[1] == 22 && guarded[4] == 55, "failed render must not change the buffer");
+    require(!gm_fast_render_sdf_into(fast, 0, 0, 10, 10, INT_MAX, INT_MAX, guarded, SIZE_MAX),
+            "reject excessive pixel count");
+    require(gm_fast_render_sdf_into(fast, 0, 0, 10, 10, 2, 2, guarded + 1, 4) && !*gm_last_error(),
+            "render with exact capacity");
+    require(guarded[0] == 11 && guarded[5] == 66 && guarded[1] < 0 && guarded[4] < 0, "SDF guard values");
+    require(!gm_fast_contains(fast, NAN, 0) && *gm_last_error(), "non-finite query");
+    require(!gm_fast_contains(fast, 15, 0) && !*gm_last_error(), "outside is a valid result");
 
     /* 3. Error reporting on invalid font path. */
     require(gm_font_open("/nonexistent/path/font.ttf") == NULL && strlen(gm_last_error()) > 0, "error reported");

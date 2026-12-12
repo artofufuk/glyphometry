@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <limits>
 #include <set>
 
 namespace glyphometry::sfnt {
@@ -12,6 +11,11 @@ using Registry = std::map<Mapping, GlyphId>;
 
 bool scalar(std::uint32_t cp) {
     return cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff);
+}
+
+bool variation_selector(std::uint32_t cp) {
+    return (cp >= 0x180b && cp <= 0x180d) || cp == 0x180f ||
+           (cp >= 0xfe00 && cp <= 0xfe0f) || (cp >= 0xe0100 && cp <= 0xe01ef);
 }
 
 class Decoder {
@@ -36,12 +40,15 @@ public:
         } else if (format == 6 || format == 10) {
             const auto first = format == 6 ? sub.u16(6) : sub.u32(12);
             const auto count = format == 6 ? sub.u16(8) : sub.u32(16);
-            if (first > 0x10ffff || count > 0x110000 - first) invalid("cmap character range");
+            const unsigned limit = format == 6 ? 0x10000 : 0x110000;
+            if (first >= limit || count > limit - first) invalid("cmap character range");
             const unsigned start = format == 6 ? 10 : 20;
+            sub.require(start, 2 * count);
             for (unsigned i = 0; i < count; ++i) simple(first + i, sub.u16(start + 2 * i));
         } else if (format == 12 || format == 13) {
             const auto count = sub.u32(12);
             if (count > 0x110000) invalid("too many cmap groups");
+            sub.require(16, 12 * count);
             std::uint32_t previous = 0;
             for (std::size_t i = 0; i < count; ++i) {
                 const std::size_t pos = 16 + i * 12;
@@ -66,17 +73,28 @@ public:
     void variations(Bytes sub) {
         sub = sub.slice(0, sub.u32(2));
         const auto selectors = sub.u32(6);
-        if (selectors > 0x110000) invalid("too many variation selectors");
+        if (selectors > 260) invalid("too many variation selectors");
+        const std::size_t header = 10 + 11 * selectors;
+        sub.require(10, header - 10);
+        std::uint32_t previous = 0;
         for (std::size_t i = 0; i < selectors; ++i) {
             auto pos = 10 + 11 * i;
             auto vs = sub.u24(pos), defaults = sub.u32(pos + 3), alternates = sub.u32(pos + 7);
-            if (!scalar(vs)) invalid("invalid variation selector");
+            if (!variation_selector(vs) || vs <= previous) invalid("invalid or unordered variation selector");
+            previous = vs;
+            if ((defaults && defaults < header) || (alternates && alternates < header))
+                invalid("variation data overlaps selector records");
             if (defaults) {
                 auto d = sub.tail(defaults);
                 auto count = d.u32(0);
+                if (count > (d.size() - 4) / 4) invalid("truncated default variation table");
+                std::uint32_t prior_end = 0;
                 for (std::size_t j = 0; j < count; ++j) {
                     auto first = d.u24(4 + j * 4);
                     auto last = first + d.u8(7 + j * 4);
+                    if ((j && first <= prior_end) || !scalar(first) || !scalar(last))
+                        invalid("invalid default variation range");
+                    prior_end = last;
                     for (auto cp = first; cp <= last; ++cp) {
                         auto found = result.find({cp});
                         if (found == result.end()) invalid("variation sequence lacks base mapping");
@@ -87,9 +105,14 @@ public:
             if (alternates) {
                 auto d = sub.tail(alternates);
                 auto count = d.u32(0);
+                if (count > (d.size() - 4) / 5) invalid("truncated non-default variation table");
+                std::uint32_t prior = 0;
                 for (std::size_t j = 0; j < count; ++j) {
                     auto start = 4 + j * 5;
-                    insert({d.u24(start), vs}, d.u16(start + 3));
+                    const auto cp = d.u24(start);
+                    if (j && cp <= prior) invalid("unordered non-default variations");
+                    prior = cp;
+                    insert({cp, vs}, d.u16(start + 3));
                 }
             }
         }
@@ -105,13 +128,15 @@ private:
         if (++visits > 2000000) throw Unsupported("Unicode inventory exceeds mapping budget");
         if (!scalar(key[0]) || gid >= num_glyphs) invalid("cmap character or glyph");
         auto [entry, added] = result.emplace(std::move(key), static_cast<GlyphId>(gid));
-        if (!added && entry->second != gid) invalid("conflicting Unicode mappings");
+        if (!added && (entry->first.size() > 1 || entry->second != gid))
+            invalid("duplicate or conflicting Unicode mapping");
     }
 
     void segmented(Bytes sub) {
         const auto bytes = sub.u16(6);
         if (!bytes || bytes % 2) invalid("cmap segment count");
         const auto n = bytes / 2;
+        sub.require(16, 8 * n);
         unsigned previous = 0;
         for (int i = 0; i < n; ++i) {
             const unsigned last = sub.u16(14 + 2 * i);
@@ -120,6 +145,8 @@ private:
             const std::size_t pos = 16 + 6 * n + 2 * i;
             const auto offset = sub.u16(pos);
             if (first > last || (i && first <= previous) || (offset & 1)) invalid("invalid cmap segment");
+            if (offset && pos + offset < static_cast<std::size_t>(16 + 8 * n))
+                invalid("cmap glyph array overlaps segment records");
             previous = last;
             for (unsigned cp = first; cp <= last; ++cp) {
                 auto raw = offset ? sub.u16(pos + offset + 2 * (cp - first)) : cp;
@@ -139,11 +166,17 @@ std::map<Mapping, GlyphId> read_cmap(Bytes cmap, unsigned glyph_count) {
     std::set<std::size_t> variation_tables;
     std::size_t best = priority.size(), chosen = 0;
     const auto records = cmap.u16(2);
+    cmap.require(4, 8 * records);
     for (std::size_t i = 0; i < records; ++i) {
         const auto rec = 4 + 8 * i;
         const std::pair<int, int> key{cmap.u16(rec), cmap.u16(rec + 2)};
         const auto offset = cmap.u32(rec + 4);
-        if (cmap.u16(offset) == 14) { variation_tables.insert(offset); continue; }
+        if (offset < 4u + 8u * records) invalid("cmap subtable overlaps directory");
+        if (cmap.u16(offset) == 14) {
+            variation_tables.insert(offset);
+            if (variation_tables.size() > 1) invalid("multiple Unicode variation subtables");
+            continue;
+        }
         const auto which = std::find(priority.begin(), priority.end(), key);
         const auto rank = static_cast<std::size_t>(which - priority.begin());
         if (rank < best) { best = rank; chosen = offset; }

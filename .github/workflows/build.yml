@@ -21,6 +21,17 @@ jobs:
         run: brew install ninja boost freetype
       - run: cmake --preset release
       - run: cmake --build --preset release --parallel 3
-      - run: ctest --preset release
-      - run: cmake --build --preset release --target check_reader check_benchmark
+      - run: ctest --preset release --parallel 2 --timeout 300
+      - run: cmake --build --preset release --target check_reader check_benchmark check_production_cases
       - run: cmake -DSOURCE="$PWD" -DWORK="$RUNNER_TEMP/glyphometry-package" -P tests/packaging/check.cmake
+  sanitizer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y clang ninja-build libboost-all-dev libfreetype-dev
+      - run: cmake --preset sanitize -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DGLYPHOMETRY_BUILD_EXPERIMENTS=ON
+      - run: cmake --build --preset sanitize --parallel 2
+      - run: ctest --preset sanitize --parallel 2 --timeout 300

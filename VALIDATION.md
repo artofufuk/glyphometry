@@ -1,3 +1,61 @@
+glyphometry 0.12.0 validation
+
+the macos arm64 release build passed 44 tests with apple clang 17, boost
+1.92 and freetype 2.15.0. the same tests passed under clang 22.1.8 with
+address and undefined behavior sanitizers. the native reader matched all
+20 freetype controls. a separate c11 project linked the installed shared
+library after relocation. the macos export list matched all 39 declarations
+in the c header.
+
+paired outline comparisons
+
+```text
+corpus                 paired   equal   different   unresolved   verified
+dejavu sans              6241    6203          38            0       6241
+bangers                   583       7         576            0        583
+fira control                7       4           3            0          7
+atkinson self             369     369           0            0        369
+total                    7200    6583         617            0       7200
+```
+
+the denominator includes only paired glyphs. twelve glyphs in the newer
+dejavu face had no partner. bangers had three unpaired on the left and
+ten on the right. the benchmark replayed fresh proofs for every pair.
+a separate replay of 646 archived packets reproduced every stored verdict.
+these are regression checks on the supplied fixtures.
+
+the previous scanner stopped at the polygon pair limit on medium shade
+(U+2592). after ordering edges by their minimum y, pairs with disjoint open
+height ranges consume no intersection tests. the same limit now permits
+the comparison. at (563/2, -1019/2) the old winding is -1 and the new
+winding is 0. the verifier accepted the difference certificate.
+
+line sections
+
+the vertical cut at x = 400 intersects the turkish lira stem over [5, 1498]
+in dejavu sans 2.35 and [0, 1493] in 2.36. added and removed lengths are
+both 5. the test for the parabola y = x(2-x) at y = 1/2 checks the
+irrational length by squaring its rational bounds. section tests also cover
+axis reversal, diagonal cuts, contours with opposite winding, tangencies,
+degree elevation, subdivision, cancellation and work limits. section
+results are checked analytically outside the serialized proof benchmark.
+
+reproduction
+
+```sh
+cmake --preset release
+cmake --build --preset release --parallel 4
+ctest --preset release --parallel 4
+cmake --build --preset release --target check_reader check_benchmark check_production_cases
+build=out/build/release
+"$build/glyphometry" --glyph U+2592 fixtures/historical/DejaVuSans-2.35.ttf fixtures/historical/DejaVuSans-2.36.ttf
+"$build/glyphometry-section" fixtures/historical/DejaVuSans-2.35.ttf 2959 fixtures/historical/DejaVuSans-2.36.ttf 2960 400 0 0 1
+cmake -DVERIFY="$PWD/$build/glyphometry-verify" -DWORK="$PWD/out/replay-012" -P tests/packaging/replay-certificates.cmake
+cmake -DSOURCE="$PWD" -DWORK="$PWD/out/package-012" -P tests/packaging/check.cmake
+```
+
+use fresh work directories for replay and packaging.
+
 glyphometry 0.9.0 validation
 
 centered marks on an asymmetric body

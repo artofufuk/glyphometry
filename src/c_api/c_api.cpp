@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cmath>
 #include <exception>
+#include <limits>
+#include <stdexcept>
 #include <filesystem>
 #include <memory>
 #include <span>
@@ -21,7 +23,7 @@ struct gm_outline {
     glyphometry::Outline outline;
     bool open_contour = false;
     glyphometry::Point start{};
-    glyphometry::Point current{};
+    const glyphometry::Point &current() const { return building.empty() ? start : building.back().back(); }
     glyphometry::Contour building;
 
     explicit gm_outline(glyphometry::Outline o) : outline(std::move(o)) {}
@@ -34,21 +36,64 @@ struct gm_fast_outline {
 
 namespace {
 
-thread_local std::string g_last_error;
+// Reporting allocation failures must not require another allocation.
+thread_local char last_error[512]{};
 
-void clear_error() { g_last_error.clear(); }
-
-template <class T> T set_error(const char *msg, T fallback) {
-    g_last_error = msg ? msg : "unknown error";
+template <class T> T set_error(const char *msg, T fallback) noexcept {
+    if (!msg || !*msg)
+        msg = "unknown error";
+    std::size_t i = 0;
+    for (; i + 1 < sizeof last_error && msg[i]; ++i)
+        last_error[i] = msg[i];
+    last_error[i] = '\0';
     return fallback;
 }
 
-template <class T> T catch_error(const std::exception &e, T fallback) {
-    g_last_error = e.what();
-    return fallback;
+template <class T, class F> T invoke(F &&operation) noexcept {
+    last_error[0] = '\0';
+    try {
+        return operation();
+    } catch (const std::exception &e) {
+        return set_error(e.what(), T{});
+    } catch (...) {
+        return set_error("unhandled exception in glyphometry call", T{});
+    }
 }
 
-bool finite_point(double x, double y) { return std::isfinite(x) && std::isfinite(y); }
+double finite_value(const glyphometry::Rational &value) {
+    const double v = value.convert_to<double>();
+    if (!std::isfinite(v))
+        throw std::range_error("measurement exceeds binary64 range");
+    return v;
+}
+
+// A nearest binary64 value can point into a rational enclosure. Move one
+// representable step only when necessary, then check the conversion.
+double outward(const glyphometry::Rational &value, bool upper) {
+    double v = finite_value(value);
+    const auto inward = [&] {
+        return upper ? glyphometry::Rational(v) < value : glyphometry::Rational(v) > value;
+    };
+    if (inward())
+        v = std::nextafter(v, upper ? std::numeric_limits<double>::infinity()
+                                    : -std::numeric_limits<double>::infinity());
+    if (!std::isfinite(v) || inward())
+        throw std::range_error("cannot enclose measurement in binary64");
+    return v;
+}
+
+template <class Interval> void write_interval(const Interval &bounds, double *lower, double *upper) {
+    const double lo = outward(bounds.lower, false);
+    const double hi = outward(bounds.upper, true);
+    if (lower)
+        *lower = lo;
+    if (upper)
+        *upper = hi;
+}
+
+bool finite_point(double x, double y) {
+    return std::isfinite(x) && std::isfinite(y);
+}
 
 glyphometry::Rational positive_tol(double tol, glyphometry::Rational fallback) {
     if (!std::isfinite(tol) || tol <= 0.0)
@@ -57,100 +102,117 @@ glyphometry::Rational positive_tol(double tol, glyphometry::Rational fallback) {
 }
 
 glyphometry::Direction to_dir(gm_direction_t d) {
-    return d == GM_DIRECTION_POSTSCRIPT ? glyphometry::Direction::postscript : glyphometry::Direction::truetype;
+    if (d == GM_DIRECTION_TRUETYPE)
+        return glyphometry::Direction::truetype;
+    if (d == GM_DIRECTION_POSTSCRIPT)
+        return glyphometry::Direction::postscript;
+    throw std::invalid_argument("invalid contour direction");
 }
 
 glyphometry::BooleanOp to_op(gm_boolean_op_t op) {
     switch (op) {
-    case GM_BOOL_UNITE: return glyphometry::BooleanOp::unite;
-    case GM_BOOL_INTERSECT: return glyphometry::BooleanOp::intersect;
-    case GM_BOOL_SUBTRACT: return glyphometry::BooleanOp::subtract;
-    case GM_BOOL_EXCLUSIVE: return glyphometry::BooleanOp::exclusive;
+    case GM_BOOL_UNITE:
+        return glyphometry::BooleanOp::unite;
+    case GM_BOOL_INTERSECT:
+        return glyphometry::BooleanOp::intersect;
+    case GM_BOOL_SUBTRACT:
+        return glyphometry::BooleanOp::subtract;
+    case GM_BOOL_EXCLUSIVE:
+        return glyphometry::BooleanOp::exclusive;
     }
-    return glyphometry::BooleanOp::unite;
+    throw std::invalid_argument("invalid boolean operation");
 }
 
 glyphometry::OffsetJoin to_join(gm_offset_join_t j) {
     switch (j) {
-    case GM_JOIN_ROUND: return glyphometry::OffsetJoin::round;
-    case GM_JOIN_MITER: return glyphometry::OffsetJoin::miter;
-    case GM_JOIN_BEVEL: return glyphometry::OffsetJoin::bevel;
+    case GM_JOIN_ROUND:
+        return glyphometry::OffsetJoin::round;
+    case GM_JOIN_MITER:
+        return glyphometry::OffsetJoin::miter;
+    case GM_JOIN_BEVEL:
+        return glyphometry::OffsetJoin::bevel;
     }
-    return glyphometry::OffsetJoin::round;
+    throw std::invalid_argument("invalid offset join");
 }
 
 } // namespace
 
 extern "C" {
 
-const char *gm_last_error(void) { return g_last_error.c_str(); }
+const char *gm_last_error(void) {
+    return last_error;
+}
 
 gm_font_t *gm_font_open(const char *path) {
-    clear_error();
-    if (!path)
-        return set_error<gm_font_t *>("null font path", nullptr);
-    try {
+    return invoke<gm_font_t *>([&]() -> gm_font_t * {
+        if (!path)
+            return set_error<gm_font_t *>("null font path", nullptr);
         return new gm_font(glyphometry::Font{std::filesystem::path(path)});
-    } catch (const std::exception &e) {
-        return catch_error<gm_font_t *>(e, nullptr);
-    }
+    });
 }
 
 gm_font_t *gm_font_open_bytes(const uint8_t *data, size_t size) {
-    clear_error();
-    if (!data || size == 0)
-        return set_error<gm_font_t *>("empty font buffer", nullptr);
-    try {
+    return invoke<gm_font_t *>([&]() -> gm_font_t * {
+        if (!data || size == 0)
+            return set_error<gm_font_t *>("empty font buffer", nullptr);
         return new gm_font(glyphometry::Font{std::span<const std::uint8_t>(data, size)});
-    } catch (const std::exception &e) {
-        return catch_error<gm_font_t *>(e, nullptr);
-    }
+    });
 }
 
-void gm_font_free(gm_font_t *font) { delete font; }
+void gm_font_free(gm_font_t *font) {
+    delete font;
+}
 
-unsigned gm_font_units_per_em(const gm_font_t *font) { return font ? font->font.units_per_em() : 0; }
+unsigned gm_font_units_per_em(const gm_font_t *font) {
+    return font ? font->font.units_per_em() : 0;
+}
 
-size_t gm_font_glyph_count(const gm_font_t *font) { return font ? font->font.glyph_count() : 0; }
+size_t gm_font_glyph_count(const gm_font_t *font) {
+    return font ? font->font.glyph_count() : 0;
+}
 
 int gm_font_lookup(const gm_font_t *font, uint32_t codepoint, uint32_t *out_gid) {
-    clear_error();
-    if (!font || !out_gid)
-        return set_error("null argument to gm_font_lookup", 0);
-    const auto &maps = font->font.mappings();
-    const auto it = maps.find(glyphometry::Mapping{codepoint});
-    if (it == maps.end())
-        return 0;
-    *out_gid = static_cast<uint32_t>(it->second);
-    return 1;
+    return invoke<int>([&]() -> int {
+        if (!font || !out_gid)
+            return set_error("null argument to gm_font_lookup", 0);
+        const auto &maps = font->font.mappings();
+        const auto it = maps.find(glyphometry::Mapping{codepoint});
+        if (it == maps.end())
+            return 0;
+        *out_gid = static_cast<uint32_t>(it->second);
+        return 1;
+    });
 }
 
 gm_outline_t *gm_font_outline(const gm_font_t *font, uint32_t gid) {
-    clear_error();
-    if (!font)
-        return set_error<gm_outline_t *>("null font", nullptr);
-    try {
+    return invoke<gm_outline_t *>([&]() -> gm_outline_t * {
+        if (!font)
+            return set_error<gm_outline_t *>("null font", nullptr);
+        if (gid >= font->font.glyph_count())
+            return set_error<gm_outline_t *>("glyph ID outside font inventory", nullptr);
         return new gm_outline(font->font.outline(static_cast<glyphometry::GlyphId>(gid)));
-    } catch (const std::exception &e) {
-        return catch_error<gm_outline_t *>(e, nullptr);
-    }
+    });
 }
 
 gm_outline_t *gm_outline_new(unsigned units_per_em) {
-    clear_error();
-    glyphometry::Outline o;
-    o.units_per_em = units_per_em ? units_per_em : 1000;
-    return new gm_outline(std::move(o));
+    return invoke<gm_outline_t *>([&]() -> gm_outline_t * {
+        glyphometry::Outline o;
+        o.units_per_em = units_per_em ? units_per_em : 1000;
+        return new gm_outline(std::move(o));
+    });
 }
 
 gm_outline_t *gm_outline_clone(const gm_outline_t *outline) {
-    clear_error();
-    if (!outline)
-        return set_error<gm_outline_t *>("null outline", nullptr);
-    return new gm_outline(outline->outline);
+    return invoke<gm_outline_t *>([&]() -> gm_outline_t * {
+        if (!outline)
+            return set_error<gm_outline_t *>("null outline", nullptr);
+        return new gm_outline(*outline);
+    });
 }
 
-void gm_outline_free(gm_outline_t *outline) { delete outline; }
+void gm_outline_free(gm_outline_t *outline) {
+    delete outline;
+}
 
 size_t gm_outline_contour_count(const gm_outline_t *outline) {
     return outline ? outline->outline.contours.size() : 0;
@@ -161,352 +223,358 @@ unsigned gm_outline_units_per_em(const gm_outline_t *outline) {
 }
 
 int gm_outline_move_to(gm_outline_t *outline, double x, double y) {
-    clear_error();
-    if (!outline || !finite_point(x, y))
-        return set_error("invalid move_to argument", 0);
-    if (outline->open_contour)
-        gm_outline_close(outline);
-    outline->start = {glyphometry::Rational(x), glyphometry::Rational(y)};
-    outline->current = outline->start;
-    outline->building.clear();
-    outline->open_contour = true;
-    return 1;
+    return invoke<int>([&]() -> int {
+        if (!outline || !finite_point(x, y))
+            return set_error("invalid move_to argument", 0);
+        glyphometry::Point start{glyphometry::Rational(x), glyphometry::Rational(y)};
+        if (outline->open_contour && !gm_outline_close(outline))
+            return 0;
+        outline->start = std::move(start);
+        outline->building.clear();
+        outline->open_contour = true;
+        return 1;
+    });
 }
 
 int gm_outline_line_to(gm_outline_t *outline, double x, double y) {
-    clear_error();
-    if (!outline || !outline->open_contour || !finite_point(x, y))
-        return set_error("invalid line_to argument or no open contour", 0);
-    const glyphometry::Point next{glyphometry::Rational(x), glyphometry::Rational(y)};
-    if (next != outline->current) {
-        outline->building.push_back({outline->current, next});
-        outline->current = next;
-    }
-    return 1;
+    return invoke<int>([&]() -> int {
+        if (!outline || !outline->open_contour || !finite_point(x, y))
+            return set_error("invalid line_to argument or no open contour", 0);
+        const glyphometry::Point next{glyphometry::Rational(x), glyphometry::Rational(y)};
+        if (next != outline->current()) {
+            outline->building.push_back({outline->current(), next});
+        }
+        return 1;
+    });
 }
 
 int gm_outline_quad_to(gm_outline_t *outline, double cx, double cy, double x, double y) {
-    clear_error();
-    if (!outline || !outline->open_contour || !finite_point(cx, cy) || !finite_point(x, y))
-        return set_error("invalid quad_to argument or no open contour", 0);
-    const glyphometry::Point c{glyphometry::Rational(cx), glyphometry::Rational(cy)};
-    const glyphometry::Point next{glyphometry::Rational(x), glyphometry::Rational(y)};
-    outline->building.push_back({outline->current, c, next});
-    outline->current = next;
-    return 1;
+    return invoke<int>([&]() -> int {
+        if (!outline || !outline->open_contour || !finite_point(cx, cy) || !finite_point(x, y))
+            return set_error("invalid quad_to argument or no open contour", 0);
+        const glyphometry::Point c{glyphometry::Rational(cx), glyphometry::Rational(cy)};
+        const glyphometry::Point next{glyphometry::Rational(x), glyphometry::Rational(y)};
+        outline->building.push_back({outline->current(), c, next});
+        return 1;
+    });
 }
 
-int gm_outline_cubic_to(gm_outline_t *outline, double c1x, double c1y, double c2x, double c2y, double x, double y) {
-    clear_error();
-    if (!outline || !outline->open_contour || !finite_point(c1x, c1y) || !finite_point(c2x, c2y) || !finite_point(x, y))
-        return set_error("invalid cubic_to argument or no open contour", 0);
-    const glyphometry::Point c1{glyphometry::Rational(c1x), glyphometry::Rational(c1y)};
-    const glyphometry::Point c2{glyphometry::Rational(c2x), glyphometry::Rational(c2y)};
-    const glyphometry::Point next{glyphometry::Rational(x), glyphometry::Rational(y)};
-    outline->building.push_back({outline->current, c1, c2, next});
-    outline->current = next;
-    return 1;
+int gm_outline_cubic_to(gm_outline_t *outline, double c1x, double c1y, double c2x, double c2y, double x,
+                        double y) {
+    return invoke<int>([&]() -> int {
+        if (!outline || !outline->open_contour || !finite_point(c1x, c1y) || !finite_point(c2x, c2y) ||
+            !finite_point(x, y))
+            return set_error("invalid cubic_to argument or no open contour", 0);
+        const glyphometry::Point c1{glyphometry::Rational(c1x), glyphometry::Rational(c1y)};
+        const glyphometry::Point c2{glyphometry::Rational(c2x), glyphometry::Rational(c2y)};
+        const glyphometry::Point next{glyphometry::Rational(x), glyphometry::Rational(y)};
+        outline->building.push_back({outline->current(), c1, c2, next});
+        return 1;
+    });
 }
 
 int gm_outline_close(gm_outline_t *outline) {
-    clear_error();
-    if (!outline || !outline->open_contour)
-        return set_error("no open contour to close", 0);
-    if (outline->current != outline->start)
-        outline->building.push_back({outline->current, outline->start});
-    if (!outline->building.empty())
-        outline->outline.contours.push_back(std::move(outline->building));
-    outline->building.clear();
-    outline->open_contour = false;
-    return 1;
+    return invoke<int>([&]() -> int {
+        if (!outline || !outline->open_contour)
+            return set_error("no open contour to close", 0);
+        if (!outline->building.empty()) {
+            auto &contours = outline->outline.contours;
+            // Grow the destination first. A failed allocation leaves the open
+            // path intact, so a caller can retry close without a duplicate edge.
+            contours.emplace_back();
+            try {
+                if (outline->current() != outline->start)
+                    outline->building.push_back({outline->current(), outline->start});
+            } catch (...) {
+                contours.pop_back();
+                throw;
+            }
+            contours.back().swap(outline->building);
+        }
+        outline->open_contour = false;
+        return 1;
+    });
 }
 
 int gm_outline_visit(const gm_outline_t *outline, const gm_path_sink_t *sink, void *user_data) {
-    clear_error();
-    if (!outline || !sink)
-        return set_error("null argument to gm_outline_visit", 0);
-    for (const auto &c : outline->outline.contours) {
-        if (c.empty())
-            continue;
-        if (sink->move_to)
-            sink->move_to(c.front().front().x.convert_to<double>(), c.front().front().y.convert_to<double>(), user_data);
-        for (const auto &s : c) {
-            if (s.size() == 2 && sink->line_to) {
-                sink->line_to(s[1].x.convert_to<double>(), s[1].y.convert_to<double>(), user_data);
-            } else if (s.size() == 3 && sink->quad_to) {
-                sink->quad_to(s[1].x.convert_to<double>(), s[1].y.convert_to<double>(),
-                              s[2].x.convert_to<double>(), s[2].y.convert_to<double>(), user_data);
-            } else if (s.size() == 4 && sink->cubic_to) {
-                sink->cubic_to(s[1].x.convert_to<double>(), s[1].y.convert_to<double>(),
-                               s[2].x.convert_to<double>(), s[2].y.convert_to<double>(),
-                               s[3].x.convert_to<double>(), s[3].y.convert_to<double>(), user_data);
+    return invoke<int>([&]() -> int {
+        if (!outline || !sink)
+            return set_error("null argument to gm_outline_visit", 0);
+        for (const auto &c : outline->outline.contours) {
+            if (c.empty())
+                continue;
+            if (sink->move_to)
+                sink->move_to(finite_value(c.front().front().x), finite_value(c.front().front().y), user_data);
+            for (const auto &s : c) {
+                if (s.size() == 2 && sink->line_to) {
+                    sink->line_to(finite_value(s[1].x), finite_value(s[1].y), user_data);
+                } else if (s.size() == 3 && sink->quad_to) {
+                    sink->quad_to(finite_value(s[1].x), finite_value(s[1].y), finite_value(s[2].x),
+                                  finite_value(s[2].y), user_data);
+                } else if (s.size() == 4 && sink->cubic_to) {
+                    sink->cubic_to(finite_value(s[1].x), finite_value(s[1].y), finite_value(s[2].x),
+                                   finite_value(s[2].y), finite_value(s[3].x), finite_value(s[3].y), user_data);
+                }
             }
+            if (sink->close_path)
+                sink->close_path(user_data);
         }
-        if (sink->close_path)
-            sink->close_path(user_data);
-    }
-    return 1;
+        return 1;
+    });
 }
 
 int gm_outline_bounds(const gm_outline_t *outline, double *xmin, double *ymin, double *xmax, double *ymax) {
-    clear_error();
-    if (!outline)
-        return set_error("null outline", 0);
-    try {
+    return invoke<int>([&]() -> int {
+        if (!outline)
+            return set_error("null outline", 0);
         const auto b = glyphometry::bounds(outline->outline);
         if (!b)
-            return 0;
-        if (xmin) *xmin = b->xmin.convert_to<double>();
-        if (ymin) *ymin = b->ymin.convert_to<double>();
-        if (xmax) *xmax = b->xmax.convert_to<double>();
-        if (ymax) *ymax = b->ymax.convert_to<double>();
+            return set_error("outline has no bounds", 0);
+        const double x0 = outward(b->xmin, false), y0 = outward(b->ymin, false);
+        const double x1 = outward(b->xmax, true), y1 = outward(b->ymax, true);
+        if (xmin)
+            *xmin = x0;
+        if (ymin)
+            *ymin = y0;
+        if (xmax)
+            *xmax = x1;
+        if (ymax)
+            *ymax = y1;
         return 1;
-    } catch (const std::exception &e) {
-        return catch_error(e, 0);
-    }
+    });
 }
 
 int gm_outline_area(const gm_outline_t *outline, double *out_area) {
-    clear_error();
-    if (!outline || !out_area)
-        return set_error("null argument to gm_outline_area", 0);
-    try {
+    return invoke<int>([&]() -> int {
+        if (!outline || !out_area)
+            return set_error("null argument to gm_outline_area", 0);
         const auto m = glyphometry::mass_properties(outline->outline);
         if (!m)
-            return 0;
-        *out_area = m->area.convert_to<double>();
+            return set_error("empty or unresolved fill", 0);
+        *out_area = finite_value(m->area);
         return 1;
-    } catch (const std::exception &e) {
-        return catch_error(e, 0);
-    }
+    });
 }
 
 int gm_outline_perimeter(const gm_outline_t *outline, double tolerance, double *out_lower, double *out_upper) {
-    clear_error();
-    if (!outline)
-        return set_error("null outline", 0);
-    try {
-        const auto l = glyphometry::arc_length(outline->outline, positive_tol(tolerance, glyphometry::Rational(1, 1024)));
-        if (out_lower) *out_lower = l.lower.convert_to<double>();
-        if (out_upper) *out_upper = l.upper.convert_to<double>();
+    return invoke<int>([&]() -> int {
+        if (!outline)
+            return set_error("null outline", 0);
+        const auto l =
+            glyphometry::arc_length(outline->outline, positive_tol(tolerance, glyphometry::Rational(1, 1024)));
+        write_interval(l, out_lower, out_upper);
         return 1;
-    } catch (const std::exception &e) {
-        return catch_error(e, 0);
-    }
+    });
 }
 
 gm_outline_t *gm_outline_transform(const gm_outline_t *outline, double xx, double xy, double yx, double yy,
                                    double dx, double dy) {
-    clear_error();
-    if (!outline || !finite_point(xx, xy) || !finite_point(yx, yy) || !finite_point(dx, dy))
-        return set_error<gm_outline_t *>("invalid transform argument", nullptr);
-    try {
+    return invoke<gm_outline_t *>([&]() -> gm_outline_t * {
+        if (!outline || !finite_point(xx, xy) || !finite_point(yx, yy) || !finite_point(dx, dy))
+            return set_error<gm_outline_t *>("invalid transform argument", nullptr);
         const glyphometry::Affine a{glyphometry::Rational(xx), glyphometry::Rational(xy),
                                     glyphometry::Rational(yx), glyphometry::Rational(yy),
                                     glyphometry::Rational(dx), glyphometry::Rational(dy)};
         return new gm_outline(glyphometry::transformed(outline->outline, a));
-    } catch (const std::exception &e) {
-        return catch_error<gm_outline_t *>(e, nullptr);
-    }
+    });
 }
 
 gm_outline_t *gm_outline_with_direction(const gm_outline_t *outline, gm_direction_t direction) {
-    clear_error();
-    if (!outline)
-        return set_error<gm_outline_t *>("null outline", nullptr);
-    try {
+    return invoke<gm_outline_t *>([&]() -> gm_outline_t * {
+        if (!outline)
+            return set_error<gm_outline_t *>("null outline", nullptr);
         auto r = glyphometry::with_direction(outline->outline, to_dir(direction));
-        return r ? new gm_outline(std::move(*r)) : nullptr;
-    } catch (const std::exception &e) {
-        return catch_error<gm_outline_t *>(e, nullptr);
-    }
+        if (!r)
+            return set_error<gm_outline_t *>("outline operation could not be completed", nullptr);
+        return new gm_outline(std::move(*r));
+    });
 }
 
 gm_outline_t *gm_outline_remove_overlaps(const gm_outline_t *outline, gm_direction_t direction, double tolerance) {
-    clear_error();
-    if (!outline)
-        return set_error<gm_outline_t *>("null outline", nullptr);
-    try {
+    return invoke<gm_outline_t *>([&]() -> gm_outline_t * {
+        if (!outline)
+            return set_error<gm_outline_t *>("null outline", nullptr);
         auto r = glyphometry::remove_overlaps(outline->outline, to_dir(direction),
                                               positive_tol(tolerance, glyphometry::Rational(1, 1024)));
-        return r ? new gm_outline(std::move(*r)) : nullptr;
-    } catch (const std::exception &e) {
-        return catch_error<gm_outline_t *>(e, nullptr);
-    }
+        if (!r)
+            return set_error<gm_outline_t *>("outline operation could not be completed", nullptr);
+        return new gm_outline(std::move(*r));
+    });
 }
 
 gm_outline_t *gm_outline_combine(const gm_outline_t *a, const gm_outline_t *b, gm_boolean_op_t op,
                                  gm_direction_t direction, double tolerance) {
-    clear_error();
-    if (!a || !b)
-        return set_error<gm_outline_t *>("null outline", nullptr);
-    try {
+    return invoke<gm_outline_t *>([&]() -> gm_outline_t * {
+        if (!a || !b)
+            return set_error<gm_outline_t *>("null outline", nullptr);
         auto r = glyphometry::combine(a->outline, b->outline, to_op(op), to_dir(direction),
                                       positive_tol(tolerance, glyphometry::Rational(1, 1024)));
-        return r ? new gm_outline(std::move(*r)) : nullptr;
-    } catch (const std::exception &e) {
-        return catch_error<gm_outline_t *>(e, nullptr);
-    }
+        if (!r)
+            return set_error<gm_outline_t *>("outline operation could not be completed", nullptr);
+        return new gm_outline(std::move(*r));
+    });
 }
 
 gm_outline_t *gm_outline_offset(const gm_outline_t *outline, double distance, gm_offset_join_t join,
                                 gm_direction_t direction, double tolerance, double miter_limit) {
-    clear_error();
-    if (!outline || !std::isfinite(distance))
-        return set_error<gm_outline_t *>("invalid offset argument", nullptr);
-    try {
+    return invoke<gm_outline_t *>([&]() -> gm_outline_t * {
+        if (!outline || !std::isfinite(distance))
+            return set_error<gm_outline_t *>("invalid offset argument", nullptr);
         const glyphometry::Rational ml = (!std::isfinite(miter_limit) || miter_limit < 1.0)
                                              ? glyphometry::Rational(4)
                                              : glyphometry::Rational(miter_limit);
         auto r = glyphometry::offset_outline(outline->outline, glyphometry::Rational(distance), to_join(join),
-                                             to_dir(direction), positive_tol(tolerance, glyphometry::Rational(1, 64)),
-                                             ml);
-        return r ? new gm_outline(std::move(*r)) : nullptr;
-    } catch (const std::exception &e) {
-        return catch_error<gm_outline_t *>(e, nullptr);
-    }
+                                             to_dir(direction),
+                                             positive_tol(tolerance, glyphometry::Rational(1, 64)), ml);
+        if (!r)
+            return set_error<gm_outline_t *>("outline operation could not be completed", nullptr);
+        return new gm_outline(std::move(*r));
+    });
 }
 
 gm_outline_t *gm_outline_to_quadratics(const gm_outline_t *outline, double tolerance, int preserve_tangents) {
-    clear_error();
-    if (!outline)
-        return set_error<gm_outline_t *>("null outline", nullptr);
-    try {
+    return invoke<gm_outline_t *>([&]() -> gm_outline_t * {
+        if (!outline)
+            return set_error<gm_outline_t *>("null outline", nullptr);
         const auto tol = positive_tol(tolerance, glyphometry::Rational(1, 2));
         auto r = preserve_tangents ? glyphometry::to_smooth_quadratics(outline->outline, tol)
                                    : glyphometry::to_quadratics(outline->outline, tol);
-        return r ? new gm_outline(std::move(*r)) : nullptr;
-    } catch (const std::exception &e) {
-        return catch_error<gm_outline_t *>(e, nullptr);
-    }
+        if (!r)
+            return set_error<gm_outline_t *>("outline operation could not be completed", nullptr);
+        return new gm_outline(std::move(*r));
+    });
 }
 
-int gm_curve_distance(const gm_outline_t *a, const gm_outline_t *b, double tolerance,
-                      double *out_lower, double *out_upper) {
-    clear_error();
-    if (!a || !b)
-        return set_error("null outline", 0);
-    try {
+int gm_curve_distance(const gm_outline_t *a, const gm_outline_t *b, double tolerance, double *out_lower,
+                      double *out_upper) {
+    return invoke<int>([&]() -> int {
+        if (!a || !b)
+            return set_error("null outline", 0);
         const auto d = glyphometry::curve_distance(a->outline, b->outline,
                                                    positive_tol(tolerance, glyphometry::Rational(1, 1024)));
         if (!d)
-            return 0;
-        if (out_lower) *out_lower = d->lower.convert_to<double>();
-        if (out_upper) *out_upper = d->upper.convert_to<double>();
+            return set_error("distance is undefined for these outlines", 0);
+        write_interval(*d, out_lower, out_upper);
         return 1;
-    } catch (const std::exception &e) {
-        return catch_error(e, 0);
-    }
+    });
 }
 
-int gm_fill_distance(const gm_outline_t *a, const gm_outline_t *b, double tolerance,
-                     double *out_lower, double *out_upper, int *out_overlapping) {
-    clear_error();
-    if (!a || !b)
-        return set_error("null outline", 0);
-    try {
+int gm_fill_distance(const gm_outline_t *a, const gm_outline_t *b, double tolerance, double *out_lower,
+                     double *out_upper, int *out_overlapping) {
+    return invoke<int>([&]() -> int {
+        if (!a || !b)
+            return set_error("null outline", 0);
         const auto d = glyphometry::fill_distance(a->outline, b->outline,
                                                   positive_tol(tolerance, glyphometry::Rational(1, 1024)));
         if (!d)
-            return 0;
-        if (out_lower) *out_lower = d->lower.convert_to<double>();
-        if (out_upper) *out_upper = d->upper.convert_to<double>();
-        if (out_overlapping) *out_overlapping = d->overlapping ? 1 : 0;
+            return set_error("distance is undefined for these outlines", 0);
+        write_interval(*d, out_lower, out_upper);
+        if (out_overlapping)
+            *out_overlapping = d->overlapping ? 1 : 0;
         return 1;
-    } catch (const std::exception &e) {
-        return catch_error(e, 0);
-    }
+    });
 }
 
 int gm_horizontal_distance(const gm_outline_t *left, const gm_outline_t *right, double tolerance,
                            double *out_lower, double *out_upper, double *out_y) {
-    clear_error();
-    if (!left || !right)
-        return set_error("null outline", 0);
-    try {
+    return invoke<int>([&]() -> int {
+        if (!left || !right)
+            return set_error("null outline", 0);
         const auto d = glyphometry::horizontal_distance(left->outline, right->outline,
                                                         positive_tol(tolerance, glyphometry::Rational(1, 1024)));
         if (!d)
-            return 0;
-        if (out_lower) *out_lower = d->lower.convert_to<double>();
-        if (out_upper) *out_upper = d->upper.convert_to<double>();
-        if (out_y) *out_y = d->y.convert_to<double>();
+            return set_error("distance is undefined for these outlines", 0);
+        const double y = finite_value(d->y);
+        write_interval(*d, out_lower, out_upper);
+        if (out_y)
+            *out_y = y;
         return 1;
-    } catch (const std::exception &e) {
-        return catch_error(e, 0);
-    }
+    });
 }
 
-int gm_hausdorff_distance(const gm_outline_t *a, const gm_outline_t *b, double tolerance,
-                          double *out_lower, double *out_upper) {
-    clear_error();
-    if (!a || !b)
-        return set_error("null outline", 0);
-    try {
+int gm_hausdorff_distance(const gm_outline_t *a, const gm_outline_t *b, double tolerance, double *out_lower,
+                          double *out_upper) {
+    return invoke<int>([&]() -> int {
+        if (!a || !b)
+            return set_error("null outline", 0);
         const auto d = glyphometry::hausdorff_distance(a->outline, b->outline,
                                                        positive_tol(tolerance, glyphometry::Rational(1, 1024)));
         if (!d)
-            return 0;
-        if (out_lower) *out_lower = d->lower.convert_to<double>();
-        if (out_upper) *out_upper = d->upper.convert_to<double>();
+            return set_error("distance is undefined for these outlines", 0);
+        write_interval(*d, out_lower, out_upper);
         return 1;
-    } catch (const std::exception &e) {
-        return catch_error(e, 0);
-    }
+    });
 }
 
 gm_fast_outline_t *gm_fast_outline_new(const gm_outline_t *outline) {
-    clear_error();
-    if (!outline)
-        return set_error<gm_fast_outline_t *>("null outline", nullptr);
-    try {
+    return invoke<gm_fast_outline_t *>([&]() -> gm_fast_outline_t * {
+        if (!outline)
+            return set_error<gm_fast_outline_t *>("null outline", nullptr);
         return new gm_fast_outline(outline->outline);
-    } catch (const std::exception &e) {
-        return catch_error<gm_fast_outline_t *>(e, nullptr);
-    }
+    });
 }
 
-void gm_fast_outline_free(gm_fast_outline_t *fast) { delete fast; }
+void gm_fast_outline_free(gm_fast_outline_t *fast) {
+    delete fast;
+}
 
 int gm_fast_contains(const gm_fast_outline_t *fast, double x, double y) {
-    return fast && fast->fast.contains(x, y) ? 1 : 0;
+    return invoke<int>([&]() -> int {
+        if (!fast || !finite_point(x, y))
+            return set_error("invalid containment query", 0);
+        return fast->fast.contains(x, y) ? 1 : 0;
+    });
 }
 
-int gm_fast_nearest(const gm_fast_outline_t *fast, double x, double y,
-                    double *out_dist, double *out_x, double *out_y) {
-    clear_error();
-    if (!fast)
-        return set_error("null fast outline", 0);
-    const auto n = fast->fast.nearest(x, y);
-    if (!n)
-        return 0;
-    if (out_dist) *out_dist = n->distance;
-    if (out_x) *out_x = n->point.x;
-    if (out_y) *out_y = n->point.y;
-    return 1;
+int gm_fast_nearest(const gm_fast_outline_t *fast, double x, double y, double *out_dist, double *out_x,
+                    double *out_y) {
+    return invoke<int>([&]() -> int {
+        if (!fast || !finite_point(x, y))
+            return set_error("invalid nearest point query", 0);
+        const auto n = fast->fast.nearest(x, y);
+        if (!n)
+            return set_error("nearest point unavailable", 0);
+        if (out_dist)
+            *out_dist = n->distance;
+        if (out_x)
+            *out_x = n->point.x;
+        if (out_y)
+            *out_y = n->point.y;
+        return 1;
+    });
 }
 
 int gm_fast_signed_distance(const gm_fast_outline_t *fast, double x, double y, double *out_sd) {
-    clear_error();
-    if (!fast || !out_sd)
-        return set_error("null argument to gm_fast_signed_distance", 0);
-    const auto sd = fast->fast.signed_distance(x, y);
-    if (!sd)
-        return 0;
-    *out_sd = *sd;
-    return 1;
+    return invoke<int>([&]() -> int {
+        if (!fast || !out_sd || !finite_point(x, y))
+            return set_error("invalid argument to gm_fast_signed_distance", 0);
+        const auto sd = fast->fast.signed_distance(x, y);
+        if (!sd)
+            return set_error("signed distance unavailable", 0);
+        *out_sd = *sd;
+        return 1;
+    });
 }
 
 int gm_fast_render_sdf(const gm_fast_outline_t *fast, double xmin, double ymin, double xmax, double ymax,
                        int width, int height, float *out_pixels) {
-    clear_error();
-    if (!fast || !out_pixels)
-        return set_error("invalid SDF render arguments", 0);
-    const auto pixels = fast->fast.render_sdf(xmin, ymin, xmax, ymax, width, height);
-    if (pixels.empty())
-        return set_error("invalid SDF render arguments or empty outline", 0);
-    std::copy(pixels.begin(), pixels.end(), out_pixels);
-    return 1;
+    return gm_fast_render_sdf_into(fast, xmin, ymin, xmax, ymax, width, height, out_pixels,
+                                   std::numeric_limits<size_t>::max());
+}
+
+int gm_fast_render_sdf_into(const gm_fast_outline_t *fast, double xmin, double ymin, double xmax, double ymax,
+                            int width, int height, float *out_pixels, size_t capacity) {
+    return invoke<int>([&]() -> int {
+        if (!fast || !out_pixels || width <= 0 || height <= 0)
+            return set_error("invalid SDF render arguments", 0);
+        if (static_cast<size_t>(width) > capacity / static_cast<size_t>(height))
+            return set_error("SDF output buffer too small", 0);
+        const auto pixels = fast->fast.render_sdf(xmin, ymin, xmax, ymax, width, height);
+        if (pixels.empty())
+            return set_error("invalid SDF render arguments or empty outline", 0);
+        std::copy(pixels.begin(), pixels.end(), out_pixels);
+        return 1;
+    });
 }
 
 } // extern "C"

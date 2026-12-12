@@ -16,7 +16,8 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "BUILD_TESTING": "ON",
-        "GLYPHOMETRY_BUILD_EXPERIMENTS": "ON"
+        "GLYPHOMETRY_BUILD_EXPERIMENTS": "ON",
+        "GLYPHOMETRY_BUILD_SHARED_C_API": "ON"
       }
     },
     {
@@ -25,6 +26,8 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "GLYPHOMETRY_BUILD_SHARED_C_API": "ON",
+        "CMAKE_C_FLAGS_RELWITHDEBINFO": "-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer",
         "CMAKE_CXX_FLAGS_RELWITHDEBINFO": "-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer",
         "BUILD_TESTING": "ON"
       }

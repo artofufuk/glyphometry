@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.20)
+project(glyphometry_c_consumer LANGUAGES C)
+find_package(glyphometry CONFIG REQUIRED COMPONENTS c_api PATHS "${TEST_INSTALL_PREFIX}" NO_DEFAULT_PATH)
+add_executable(c_consumer ../../unit/c_api_test.c)
+target_link_libraries(c_consumer PRIVATE glyphometry::c_api)
+set_target_properties(c_consumer PROPERTIES C_STANDARD 11 C_EXTENSIONS OFF)
+enable_testing()
+add_test(NAME installed_c_api COMMAND c_consumer "${CMAKE_CURRENT_LIST_DIR}/../../../fixtures/historical/DejaVuSans-2.35.ttf")

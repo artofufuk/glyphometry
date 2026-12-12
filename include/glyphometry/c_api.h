@@ -87,7 +87,8 @@ GM_API int gm_outline_quad_to(gm_outline_t *outline, double cx, double cy, doubl
 GM_API int gm_outline_cubic_to(gm_outline_t *outline, double c1x, double c1y, double c2x, double c2y, double x, double y);
 GM_API int gm_outline_close(gm_outline_t *outline);
 
-/* Emits every contour of outline to sink. Returns 1 on success, 0 on error. */
+/* Emits closed contours. Keep the outline and sink alive and unchanged
+ * throughout the visit. Returns 1 on success, 0 on error. */
 GM_API int gm_outline_visit(const gm_outline_t *outline, const gm_path_sink_t *sink, void *user_data);
 
 /* Geometry measurements and outline transformations. */
@@ -127,10 +128,16 @@ GM_API int gm_fast_signed_distance(const gm_fast_outline_t *fast, double x, doub
  * Renders an exact-sign signed distance field into out_pixels[width * height].
  * Row 0 corresponds to the top edge (ymax) and row (height - 1) to ymin,
  * sampled at pixel centers. Negative values lie inside the nonzero fill.
+ * Limit: 16,777,216 pixels. For the original entry point the caller must
+ * supply width * height floats. Prefer gm_fast_render_sdf_into for new code.
  * Returns 1 on success, 0 on invalid arguments or empty outline.
  */
 GM_API int gm_fast_render_sdf(const gm_fast_outline_t *fast, double xmin, double ymin, double xmax, double ymax,
                               int width, int height, float *out_pixels);
+
+/* capacity is measured in floats. On failure no pixels are written. */
+GM_API int gm_fast_render_sdf_into(const gm_fast_outline_t *fast, double xmin, double ymin, double xmax, double ymax,
+                                   int width, int height, float *out_pixels, size_t capacity);
 
 #ifdef __cplusplus
 }

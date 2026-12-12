@@ -42,7 +42,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
     get_property(glyphometry_local_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
     foreach(target IN LISTS glyphometry_local_targets)
         get_target_property(kind ${target} TYPE)
-        if(kind STREQUAL "STATIC_LIBRARY" OR kind STREQUAL "EXECUTABLE")
+        if(kind MATCHES "^(STATIC_LIBRARY|SHARED_LIBRARY|EXECUTABLE)$")
             target_compile_options(${target} PRIVATE
                 "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=."
                 "-ffile-prefix-map=${CMAKE_CURRENT_BINARY_DIR}=./build")

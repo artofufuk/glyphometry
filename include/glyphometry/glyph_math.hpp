@@ -272,8 +272,8 @@ std::optional<Outline> combine(const Outline &a, const Outline &b, BooleanOp op,
 
 // Arc length enclosed between the chord and the control polygon length of
 // adaptive subdivisions, with square roots bounded by rationals. The width is
-// at most tolerance unless the depth limit is reached; the interval is valid
-// either way.
+// targeted at tolerance. Depth 24, 65,536 splits per query and square
+// root rounding may leave a wider enclosure. Both bounds stay valid.
 struct LengthInterval {
     Rational lower{}, upper{};
 };
@@ -479,20 +479,20 @@ std::vector<VerticalSpan> vertical_spans(const Outline &outline, const Rational 
 
 // Certified inverse arc-length: encloses the parameter t in [0,1] where the
 // arc length of subsegment(segment, 0, t) equals target_length, within an
-// interval of width at most tolerance. Returns nothing when target_length < 0
-// or target_length exceeds the segment's upper arc-length bound.
+// interval of width at most tolerance. Returns nothing for an out-of-range
+// target or if existence or the requested width cannot be certified.
 std::optional<std::array<Rational, 2>> parameter_at_arc_length(const Segment &segment,
                                                                const Rational &target_length,
                                                                const Rational &tolerance = Rational(1, 1024));
 
-// Samples count points uniformly spaced by true arc length along a closed
+// Samples approximately uniform arc-length positions along a closed
 // contour, starting at contour.front().front().
 std::vector<Point> sample_by_arc_length(const Contour &contour, std::size_t count,
                                         const Rational &tolerance = Rational(1, 1024));
 
-// Exact fill-overlap metrics between two outlines via boolean intersection and
-// exact nonzero-fill area: individual areas, intersection, union, symmetric
-// difference, Jaccard IoU, and Sorensen-Dice coefficient.
+// Rational fill measures of the inputs and the constructed intersection.
+// Curved intersections inherit combine's approximation. Missing when a
+// measure is unresolved or the frames disagree. Two empty fills score 1.
 struct OverlapMetrics {
     Rational area_a{}, area_b{};
     Rational intersection_area{}, union_area{}, symmetric_difference_area{};
