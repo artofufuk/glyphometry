@@ -29,7 +29,7 @@ endif()
 file(MAKE_DIRECTORY "${stage}/${name}")
 file(COPY "${PREFIX}/" DESTINATION "${stage}/${name}")
 set(data "${stage}/${name}/share/glyphometry")
-foreach(group components measure atkinson historical bangers)
+foreach(group components measure atkinson historical bangers raleway)
     file(COPY "${root}/fixtures/${group}" DESTINATION "${data}/fixtures")
 endforeach()
 file(COPY "${root}/evidence/deep/representation" DESTINATION "${data}/examples")
@@ -39,12 +39,19 @@ file(ARCHIVE_EXTRACT INPUT "${root}/evidence/natural-corpus/difference-replay.zi
     PATTERNS "bangers/494-505.inputs.json" "bangers/494-505.proof.json")
 file(COPY "${root}/LICENSE" "${root}/VALIDATION.md" DESTINATION "${stage}/${name}")
 file(COPY "${root}/docs/ink.md" "${root}/docs/shapes.md" "${root}/docs/sweep.md"
-    "${root}/docs/contact.md" "${root}/docs/area.md" "${root}/docs/joins.md" DESTINATION "${stage}/${name}/docs")
+    "${root}/docs/contact.md" "${root}/docs/area.md" "${root}/docs/joins.md"
+    "${root}/docs/variable.md" "${root}/docs/support.md" DESTINATION "${stage}/${name}/docs")
 file(WRITE "${stage}/${name}/START.txt" "glyphometry ${GLYPHOMETRY_VERSION} for macos arm64\n" [=[
 
 run from the package directory
 
 bin/glyphometry --version
+vf=share/glyphometry/fixtures/raleway/source/Raleway.ttf
+bin/glyphometry axes "$vf"
+bin/glyphometry fit "$vf" U+0041 U+0056 U+0041 --axis wght=100:900 --target 2028:2030
+bin/glyphometry instance "$vf" U+0041 --at wght=650 --json
+bin/glyphometry deviation "$vf" U+0041 --axis wght=100:900 --threshold 1
+bin/glyphometry plan "$vf" --all --axis wght=100:900 --threshold 1
 old=share/glyphometry/fixtures/historical/DejaVuSans-2.35.ttf
 new=share/glyphometry/fixtures/historical/DejaVuSans-2.36.ttf
 bin/glyphometry find "$old" U+0041

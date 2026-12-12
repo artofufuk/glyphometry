@@ -4,7 +4,7 @@ function(glyphometry_program target output)
     install(TARGETS ${target} RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 endfunction()
 
-glyphometry_program(glyphometry_cli glyphometry apps/scan/main.cpp apps/scan/scan.cpp)
+glyphometry_program(glyphometry_cli glyphometry apps/scan/main.cpp apps/scan/scan.cpp apps/scan/variation.cpp)
 target_link_libraries(glyphometry_cli PRIVATE glyphometry_app_common)
 target_compile_definitions(glyphometry_cli PRIVATE GLYPHOMETRY_VERSION_STRING="${PROJECT_VERSION}")
 glyphometry_program(glyphometry_explain glyphometry-explain apps/explain/main.cpp)

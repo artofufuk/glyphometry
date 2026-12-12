@@ -1,8 +1,8 @@
 # glyphometry
 
-C++20 library for measuring and comparing glyph outlines. It reads static
-TrueType and supported CFF1 outlines, works in rational design coordinates
-and provides a separate verifier for geometric certificates.
+C++20 library for measuring and comparing glyph outlines in rational
+design coordinates. It reads static and variable TrueType fonts and a
+subset of static CFF1. A separate verifier replays geometric certificates.
 
 ## build
 
@@ -18,7 +18,7 @@ cmake --install build --prefix "$PWD/install"
 ## use with cmake
 
 ```cmake
-find_package(glyphometry 0.18 CONFIG REQUIRED COMPONENTS core)
+find_package(glyphometry 0.19 CONFIG REQUIRED COMPONENTS core)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry)
 ```
 
@@ -47,9 +47,25 @@ With `fixtures/historical/DejaVuSans-2.35.ttf`, this returns 0. The one
 exact map from A to ∀ is `(x, 1493 - y)`. Each match includes a matrix
 and a partition of both input paths into corresponding Bézier pieces.
 
+## variable fonts
+
+Use the bundled Raleway font to find all weights where the unpositioned
+advances of A, V and A add up to 2028 through 2030 font units.
+
+```sh
+vf=fixtures/raleway/source/Raleway.ttf
+build/glyphometry fit "$vf" U+0041 U+0056 U+0041 --axis wght=100:900 --target 2028:2030
+```
+
+There are two weight ranges. The advance reaches a maximum at 500.
+The [C++ example](docs/variable.md) also checks how far an interpolated
+outline can move if the intermediate drawing is omitted.
+
 ## reference
 
 - [C++ geometry and C11 interface](docs/library.md)
+- [Variable outlines, width fitting and interpolation error](docs/variable.md)
+- [Directional extrema and projected widths](docs/support.md)
 - [Tangent continuity and new corners across two design axes](docs/joins.md)
 - [Signed area and orientation across two design axes](docs/area.md)
 - [Minimum clearance](docs/sweep.md) and [first contact along an interpolation axis](docs/contact.md)

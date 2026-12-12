@@ -1,4 +1,130 @@
-# glyphometry 0.18.0 validation
+# glyphometry 0.19.0 validation
+
+## intermediate drawings
+
+The [variable font reader](docs/variable.md) was tested on six TrueType
+variable fonts. For each glyph, replace all interior variation regions
+on the indicated slice by a multilinear blend of the outer drawings.
+The last column counts glyphs whose maximum corresponding curve-point
+displacement exceeds one font unit. Other axes stay at their defaults.
+
+```text
+font            user ranges                       glyphs     above
+Roboto          wght 400-900   wdth 75-100          1326      1288
+Archivo         wght 600-900   wdth 62-100           834         0
+Recursive       wght 300-1000                       1304      1287
+Roboto Flex     wght 400-1000  opsz 14-144           948       415
+Source Sans 3   wght 200-900                        2478       457
+Raleway         wght 100-900                        1071       985
+total                                               7961      4432
+```
+
+The counts describe the approximation. They do not indicate broken
+glyphs. Each threshold uses the font's own units. A one-unit change
+does not have a common physical size across fonts.
+
+Recursive U+0031 (gid 540) reaches about 115.96618 units at contour 0,
+segment 19. U+0041 (gid 7) reaches about 94.92492 at contour 1,
+segment 30. Both witnesses have normalized weight 2481/4096, which
+maps back to 3276825/4096 in user coordinates. At that position all
+237 controls from the two glyphs matched FreeType in both test modes.
+The one-axis plan for all 1304 glyphs at tolerance 1 retains that
+intermediate knot and both endpoints. Its remaining error is zero.
+
+## widths and curves
+
+Raleway has 132 glyphs whose advance at weight 500 lies strictly
+outside the span of the endpoint advances. For every glyph, the
+mean of the three values was used as an exact target. The test
+re-evaluated both ends of all 1137 returned solution intervals.
+It also evaluated each original segment independently using de
+Casteljau at five parameter values at weight 500. All 138275 squared
+displacements were inside the reported upper bounds. The control
+maximum agreed with a direct evaluation for every glyph.
+
+The synthetic two-axis font places a peak at weight 800 and width
+112.5. Moving one off-curve point by 60 units displaces its quadratic
+by at most 30. A second test reconstructs 338 simple and composite
+instances and checks the points and signed area against formulas.
+All 1340 proper byte prefixes of the fixture were rejected. Other
+tests cover cycles, implied points, sparse and repeated deltas,
+attachment to stored points, active and inactive discontinuities,
+HVAR row formats, plateau inverses and stopped queries.
+
+An independent Sturm implementation counts roots of the squared
+distance margin instead of locating stationary points. All 3987
+decisions agreed. For the axis planner, tests enumerated subsets of
+a nine-knot profile to check the minimum cost for 512 prefixes across
+64 generated fonts. Direct integer tests checked rejected spans.
+An additional 4505 width evaluations compared a sum of individually
+queried advances with the slope sweep and its inverse intervals.
+
+For [directional support](docs/support.md), the DejaVu Sans 2.35
+inventory contained 6241 glyphs, 63 empty. Three directions gave
+18534 nonempty queries. The test replayed 63607 reported locations
+including 3692 interior extrema and 20843 flat segments.
+
+## reference engines
+
+FreeType 2.15.0 agreed on 24 axes, 128 stored instances and all 24024
+fixed-point coordinate conversions. The coordinate test samples 1001
+values per axis and compares normalized 2.14 values. Across six
+positions per glyph, 14961 of 47766 horizontal advances were fractional.
+None differed from the integer advance of FreeType or HarfBuzz 15.2.0
+by more than half a font unit.
+
+The outline test used 51 font and location pairs, covering 59750 glyph
+instances per loading mode. Both modes had zero unsupported glyphs and
+zero contour, segment or degree mismatches. With hinting disabled at
+units-per-em size, 2387326 of 3286082 control positions matched
+exactly. The largest single-coordinate difference was 74073/78640
+font units, in Raleway gid 12 at normalized weight 7/16. The native
+model keeps rational positions. These results do not establish
+coordinate identity with a rasterizer.
+
+The previous Archivo U+20A9 measurement used `FT_LOAD_NO_SCALE`.
+At normalized weight 1/2 and width -1 this rounded output gives a
+tangent of 269/6267. The native program and FreeType's unhinted
+26.6 output at units-per-em size agree on all 76 control positions
+and give 10/641. That is the earlier four-corner prediction.
+[FreeType documents the rounding](https://freetype.org/freetype2/docs/reference/ft2-glyph_retrieval.html#ft_glyphslotrec).
+This particular discrepancy is explained by coordinate rounding.
+
+## reproduction
+
+The offline tests include Raleway. The following separate experiment
+downloads five pinned fonts from Google Fonts, verifies SHA-256
+digests and keeps results under the specified work directory. The
+three probes require FreeType. The advance probe also uses HarfBuzz
+when pkg-config finds version 2.8.2 or later. No downloads run during
+the normal build or tests.
+
+```sh
+cmake --preset release
+cmake --build --preset release --parallel 4
+cmake --build --preset release --parallel 4 --target glyphometry-variable-coordinates glyphometry-variable-differential glyphometry-variable-advances
+cmake -DBIN="$PWD/out/build/release" -DWORK="$PWD/out/variation" -P experiments/variation/reproduce.cmake
+out/build/release/glyphometry plan out/variation/recursive.ttf --all --axis wght=300:1000 --threshold 1 --json
+```
+
+The differential probe's `--at` uses normalized coordinates. The
+public CLI uses user coordinates. See the [input revisions and
+expected counts](experiments/variation/reproduce.cmake).
+
+## build and regression
+
+The 0.18.0 baseline passed 58 tests. All 69 tests of 0.19.0 passed
+locally on macOS arm64 in Release with warnings treated as errors
+and with Clang AddressSanitizer and UndefinedBehaviorSanitizer.
+The six JSON Lines inventories were byte-identical between builds.
+All 52 C11 declarations matched the shared exports. The installed
+C11 and C++ consumers, core-only build and 646 archived verifier
+verdicts passed. The static reader matched FreeType on 13687 glyphs.
+The shape catalog verified 3109 affine maps and the ink inventory
+verified 7200 pairs. The archived verifier results concern older
+certificates. Variable font reports have no separate verifier.
+
+## glyphometry 0.18.0 validation
 
 ## joins across two axes
 

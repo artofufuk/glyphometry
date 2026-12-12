@@ -1,4 +1,5 @@
 #include "report.hpp"
+#include "variation.hpp"
 #include <glyphometry/joins.hpp>
 #ifdef GLYPHOMETRY_CLI_SHAPES
 #include "shapes.hpp"
@@ -6,7 +7,6 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <fstream>
 #include <iostream>
 #include <optional>
@@ -29,7 +29,12 @@ Usage:
   glyphometry shapes FONT [--json]
 )"
 #endif
-    R"(  glyphometry joins GLYPH P00 P10 P01 P11 [--tangent RATIONAL] [--json] [--ci]
+    R"(  glyphometry axes FONT [--json]
+  glyphometry instance FONT GLYPH [--at TAG=VALUE] [--json]
+  glyphometry deviation FONT GLYPH|--all --axis TAG=MIN:MAX [options]
+  glyphometry fit FONT GLYPH... --target MIN:MAX --axis TAG=MIN:MAX [options]
+  glyphometry plan FONT GLYPH|--all --axis TAG=MIN:MAX [options]
+  glyphometry joins GLYPH P00 P10 P01 P11 [--tangent RATIONAL] [--json] [--ci]
   glyphometry joins --paths P00.json P10.json P01.json P11.json [options]
   glyphometry scan OLD NEW [-o REPORT.json] [--ci]
   glyphometry --glyph NAME OLD NEW [--witness X Y]
@@ -64,29 +69,6 @@ Scan all glyphs and preferred Unicode mappings in two font builds.
                       changes, 2 for an input/output error, and 3 when only
                       inconclusive or unpaired entries remain.
 )";
-
-GlyphId select_glyph(const Font &font, const std::string &name) {
-    if (name.starts_with("U+")) {
-        std::string_view value(name.data() + 2, name.size() - 2);
-        std::uint32_t scalar{};
-        auto parsed = std::from_chars(value.data(), value.data() + value.size(), scalar, 16);
-        if (value.empty() || value.size() > 6 || parsed.ec != std::errc{} ||
-            parsed.ptr != value.data() + value.size() || scalar > 0x10ffff ||
-            (scalar >= 0xd800 && scalar <= 0xdfff))
-            throw std::invalid_argument("Invalid Unicode value: " + name);
-        auto it = font.mappings().find({scalar});
-        if (it == font.mappings().end())
-            throw std::invalid_argument("No mapping for " + name);
-        return it->second;
-    }
-    auto it = std::find(font.names().begin(), font.names().end(), name);
-    if (it == font.names().end())
-        throw std::invalid_argument("Unknown glyph: " + name);
-    if (std::find(it + 1, font.names().end(), name) != font.names().end()) {
-        throw std::invalid_argument("Ambiguous glyph name: " + name);
-    }
-    return static_cast<GlyphId>(it - font.names().begin());
-}
 
 Outline read_glyph(const fs::path &path, const std::string &name) {
     Font font(path);
@@ -345,6 +327,9 @@ int single(const Options &opts) {
 int main(int argc, char **argv) {
     try {
         std::vector<std::string> args(argv + 1, argv + argc);
+        if (!args.empty() && (args[0] == "axes" || args[0] == "instance" ||
+                              args[0] == "deviation" || args[0] == "plan" || args[0] == "fit"))
+            return variation(args);
         if (!args.empty() && args.front() == "joins")
             return joins(args);
 #ifdef GLYPHOMETRY_CLI_SHAPES

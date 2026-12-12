@@ -1,5 +1,21 @@
 changes
 
+0.19.0
+
+- read [variable TrueType outlines](variable.md) and horizontal advances
+  directly from the font. expose axes, normalization, instances and
+  advances through C++20 and C11.
+- find every interval along one axis where a fixed run of glyphs has
+  an advance in the requested band. include isolated points, plateaus
+  and disjoint solutions.
+- bound continuous outline error when replacing intermediate variation
+  regions with a corner blend. choose a smallest common set of knots
+  on one axis for a glyph selection and an error tolerance.
+- compute [directional extrema](support.md) and compare projected widths
+  exactly for lines, quadratics and cubics, including tied extrema.
+- add `axes`, `instance`, `fit`, `deviation` and `plan` commands. reproduce
+  the six-font comparisons with FreeType and optional HarfBuzz.
+
 0.18.0
 
 - [audit joins](joins.md) across a bilinear cell in C++20, C11 or

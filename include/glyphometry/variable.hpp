@@ -1,0 +1,90 @@
+#pragma once
+
+#include <glyphometry/axes.hpp>
+#include <glyphometry/font.hpp>
+#include <glyphometry/representation.hpp>
+
+namespace glyphometry {
+
+// A compiled glyph owns its tuple deltas and can outlive its source font.
+// Calls are independent and do not mutate a global variation location.
+class VariableGlyph {
+public:
+    [[nodiscard]] GlyphId glyph_id() const noexcept;
+    [[nodiscard]] std::size_t axis_count() const noexcept;
+    // Number of stored point, component and tuple entries visited by at().
+    [[nodiscard]] std::size_t evaluation_work() const noexcept;
+
+    // Coordinates are normalized, post-avar and in fvar axis order.
+    // Keep exact unhinted control positions and stored point identities.
+    [[nodiscard]] Outline at(std::span<const Rational> normalized) const;
+
+    // Sorted unique knots of all contributing component programs, including
+    // zero and the reachable endpoints of the selected normalized axis.
+    [[nodiscard]] std::vector<Rational> breaks(std::size_t axis) const;
+
+    // Split a normalized box at active tuple knots. Each axis is sorted.
+    // A fixed axis has one entry. Reject any active one-sided jump.
+    [[nodiscard]] std::vector<std::vector<Rational>> partition(std::span<const MeasureInterval> box) const;
+
+    // Conservative check on every tuple on one axis. A false result can
+    // come from a tuple that is inactive on a more restricted slice.
+    [[nodiscard]] bool continuous(std::size_t axis, const Rational &lower, const Rational &upper) const;
+
+private:
+    struct Impl;
+    std::shared_ptr<const Impl> impl_;
+    explicit VariableGlyph(std::shared_ptr<const Impl> impl);
+    friend class VariableFont;
+};
+
+struct AdvanceFitOptions {
+    std::string axis;                         // fvar tag
+    MeasureInterval range;                    // closed user coordinate interval
+    MeasureInterval target;                   // closed advance interval in font units
+    std::map<std::string, Rational> fixed;     // other axes in user coordinates
+};
+
+struct AdvanceKnot {
+    Rational normalized, advance;
+};
+
+struct AdvanceFit {
+    MeasureInterval extent;                   // attained minimum and maximum advance
+    std::vector<AdvanceKnot> profile;          // linear between successive normalized positions
+    std::vector<MeasureInterval> solutions;    // maximal closed intervals in user coordinates
+};
+
+struct AdvanceFitResult {
+    std::optional<AdvanceFit> fit;
+    StopReason stop_reason = StopReason::none;
+    WorkStats stats{};
+};
+
+class VariableFont {
+public:
+    explicit VariableFont(const std::filesystem::path &path);
+    explicit VariableFont(std::span<const std::uint8_t> bytes);
+    explicit VariableFont(const Font &font);
+
+    [[nodiscard]] const Font &font() const noexcept;
+    [[nodiscard]] const AxisSpace &space() const noexcept;
+    [[nodiscard]] VariableGlyph glyph(GlyphId id) const;
+
+    // User coordinates by axis tag. Missing axes take their defaults.
+    [[nodiscard]] Outline outline(GlyphId id, const std::map<std::string, Rational> &coordinates = {}) const;
+    // Horizontal advance from HVAR if present, otherwise from gvar phantom points.
+    [[nodiscard]] Rational advance(GlyphId id, const std::map<std::string, Rational> &coordinates = {}) const;
+    [[nodiscard]] Rational advance_at(GlyphId id, std::span<const Rational> normalized) const;
+
+    // Solve for every axis position at which the sum of unpositioned
+    // advances is in target. Glyph IDs remain fixed. No shaping or GPOS.
+    [[nodiscard]] AdvanceFitResult fit_advances(std::span<const GlyphId> run, const AdvanceFitOptions &options,
+                                                 const ComparisonLimits &limits = {}, std::stop_token stop = {}) const;
+
+private:
+    struct Impl;
+    std::shared_ptr<const Impl> impl_;
+};
+
+} // namespace glyphometry

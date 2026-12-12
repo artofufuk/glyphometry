@@ -1,0 +1,265 @@
+#include "gvar.hpp"
+#include <glyphometry/font.hpp>
+
+#include <algorithm>
+#include <stdexcept>
+#include <utility>
+
+namespace glyphometry::sfnt {
+namespace {
+
+constexpr unsigned shared_points = 0x8000;
+constexpr unsigned embedded_peak = 0x8000;
+constexpr unsigned intermediate = 0x4000;
+constexpr unsigned private_points = 0x2000;
+constexpr unsigned low_bits = 0x0fff;
+constexpr unsigned phantoms = 4;
+
+Bytes take(Cursor &cursor, std::size_t length) {
+    const auto part = cursor.bytes.slice(cursor.pos, length);
+    cursor.pos += length;
+    return part;
+}
+
+std::vector<TupleAxis> read_support(Cursor &headers, unsigned flags, unsigned axes, Bytes shared) {
+    const std::size_t length = 2 * axes;
+    const auto peak = (flags & embedded_peak) ? take(headers, length)
+                                               : shared.slice((flags & low_bits) * length, length);
+    const bool explicit_extent = (flags & intermediate) != 0;
+    const auto start = explicit_extent ? take(headers, length) : Bytes{};
+    const auto end = explicit_extent ? take(headers, length) : Bytes{};
+    std::vector<TupleAxis> result(axes);
+    for (unsigned i = 0; i < axes; ++i) {
+        const int p = peak.i16(2 * i);
+        if (!p)
+            continue;
+        const int a = explicit_extent ? start.i16(2 * i) : std::min(0, p);
+        const int b = explicit_extent ? end.i16(2 * i) : std::max(0, p);
+        TupleAxis axis{Rational(a, 16384), Rational(p, 16384), Rational(b, 16384)};
+        // The OpenType interpolation rule ignores an invalid axis, not
+        // the whole region. Canonicalize it before partitioning a cell.
+        if (!axis.inactive())
+            result[i] = std::move(axis);
+    }
+    return result;
+}
+
+// Only the one-byte zero count denotes the full sequence. Other lists
+// are nondecreasing, with repeated indices permitted by OpenType.
+std::vector<unsigned> read_points(Cursor &data, std::size_t size) {
+    unsigned count = data.u8();
+    if (!count)
+        return {};
+    if (count & 0x80)
+        count = ((count & 0x7f) << 8) | data.u8();
+    if (!count)
+        invalid("empty extended gvar point list");
+
+    std::vector<unsigned> result;
+    result.reserve(count);
+    unsigned index = 0;
+    while (result.size() < count) {
+        const auto control = data.u8();
+        const unsigned run = 1 + (control & 0x7f);
+        if (run > count - result.size())
+            invalid("oversized gvar point run");
+        for (unsigned i = 0; i < run; ++i) {
+            index += (control & 0x80) ? data.u16() : data.u8();
+            if (index >= size)
+                invalid("gvar point index outside glyph");
+            result.push_back(index);
+        }
+    }
+    return result;
+}
+
+void read_deltas(Cursor &data, std::span<const unsigned> points, std::span<Point> deltas, Rational Point::*axis) {
+    const auto count = points.empty() ? deltas.size() : points.size();
+    for (std::size_t at = 0; at < count;) {
+        const auto control = data.u8();
+        const unsigned run = 1 + (control & 0x3f);
+        if (run > count - at)
+            invalid("oversized gvar delta run");
+        const auto mode = control & 0xc0;
+        if (mode == 0x80) {
+            at += run;
+            continue;
+        }
+        for (unsigned i = 0; i < run; ++i, ++at) {
+            const auto index = points.empty() ? at : points[at];
+            // Repeated references accumulate before interpolation. The
+            // combined flag pattern is the 32-bit packed-delta extension.
+            auto &value = deltas[index].*axis;
+            if (mode == 0xc0)
+                value += static_cast<std::int32_t>(take(data, 4).u32(0));
+            else if (mode == 0x40)
+                value += data.i16();
+            else
+                value += data.i8();
+        }
+    }
+}
+
+Rational inferred(const Rational &x, const Rational &a, const Rational &b, const Rational &da,
+                  const Rational &db) {
+    if (da == db)
+        return da;
+    if (a == b)
+        return 0;
+    if (x <= std::min(a, b))
+        return a < b ? da : db;
+    if (x >= std::max(a, b))
+        return a < b ? db : da;
+    return da + (x - a) * (db - da) / (b - a);
+}
+
+// Walk the explicit points in contour order, including the closing gap.
+// Only stored outline points participate. Each gap uses the original
+// coordinates, never a position adjusted by a previous tuple.
+void interpolate_deltas(std::span<const Point> base, std::span<const unsigned> ends,
+                        std::span<const unsigned> points, std::span<Point> deltas) {
+    const auto fill = [&](unsigned left, unsigned right, unsigned begin, unsigned end) {
+        for (unsigned i = begin; i < end; ++i) {
+            for (auto axis : {&Point::x, &Point::y})
+                deltas[i].*axis = inferred(base[i].*axis, base[left].*axis, base[right].*axis,
+                                           deltas[left].*axis, deltas[right].*axis);
+        }
+    };
+    std::size_t at = 0;
+    unsigned begin = 0;
+    for (const auto end : ends) {
+        if (at < points.size() && points[at] <= end) {
+            const auto first = points[at++];
+            auto prev = first;
+            while (at < points.size() && points[at] <= end) {
+                const auto next = points[at++];
+                fill(prev, next, prev + 1, next);
+                prev = next;
+            }
+            fill(prev, first, prev + 1, end + 1);
+            fill(prev, first, begin, first);
+        }
+        begin = end + 1;
+    }
+}
+
+void check_layout(std::size_t count, std::span<const unsigned> ends, bool composite) {
+    if (count > 65536)
+        invalid("gvar glyph exceeds point capacity");
+    if (composite && !ends.empty())
+        invalid("gvar component list has contour ends");
+    std::size_t start = 0;
+    for (const auto end : ends) {
+        if (end < start || end >= count)
+            invalid("invalid gvar contour endpoint");
+        start = end + 1;
+    }
+    if (!composite && start != count)
+        invalid("gvar contour ends do not cover glyph");
+}
+
+} // namespace
+
+Rational tuple_scalar(std::span<const TupleAxis> support, std::span<const Rational> normalized) {
+    if (support.size() != normalized.size())
+        throw std::invalid_argument("Expected one normalized coordinate per variation axis");
+    Rational scalar = 1;
+    for (std::size_t i = 0; i < support.size(); ++i) {
+        const auto &axis = support[i];
+        const auto &x = normalized[i];
+        if (axis.inactive() || x == axis.peak)
+            continue;
+        if (x <= axis.start || x >= axis.end)
+            return 0;
+        if (x < axis.peak)
+            scalar *= (x - axis.start) / (axis.peak - axis.start);
+        else
+            scalar *= (axis.end - x) / (axis.end - axis.peak);
+    }
+    return scalar;
+}
+
+Gvar::Gvar(Bytes table, unsigned axes, unsigned glyph_count) : axes_(axes) {
+    if (table.u32(0) != 0x00010000)
+        throw Unsupported("Unsupported gvar version");
+    if (!axes || axes != table.u16(4) || !glyph_count || glyph_count != table.u16(12))
+        invalid("gvar axis or glyph count mismatch");
+    const unsigned shared_count = table.u16(6), flags = table.u16(14);
+    if (shared_count > 4096 || flags > 1)
+        invalid("invalid gvar header");
+    const std::size_t first_record = 20 + (glyph_count + 1) * (flags ? 4u : 2u);
+    const std::size_t data = table.u32(16);
+    if (data < first_record)
+        invalid("gvar data overlaps offset array");
+    glyphs_ = table.tail(data);
+    offsets_.reserve(glyph_count + 1);
+    for (unsigned i = 0; i <= glyph_count; ++i) {
+        const auto offset = flags ? table.u32(20 + 4 * i) : 2u * table.u16(20 + 2 * i);
+        if (offset > glyphs_.size() || (i && offset < offsets_.back()))
+            invalid("invalid gvar data offset");
+        offsets_.push_back(offset);
+    }
+    if (shared_count) {
+        const std::size_t pos = table.u32(8);
+        peaks_ = table.slice(pos, shared_count * 2u * axes);
+        if (pos < first_record || (pos < data + offsets_.back() && pos + peaks_.size() > data + offsets_.front()))
+            invalid("overlapping gvar shared tuples");
+    }
+}
+
+std::vector<VariationTuple> Gvar::decode(unsigned gid, std::span<const Point> base, std::span<const unsigned> ends,
+                                          bool composite, std::size_t &remaining) const {
+    if (gid >= offsets_.size() - 1)
+        throw std::out_of_range("Glyph ID outside gvar inventory");
+    check_layout(base.size(), ends, composite);
+    const auto glyph = glyphs_.slice(offsets_[gid], offsets_[gid + 1] - offsets_[gid]);
+    if (!glyph.size())
+        return {};
+
+    const auto packed = glyph.u16(0);
+    const unsigned count = packed & low_bits;
+    const auto offset = glyph.u16(2);
+    if (!count || (packed & 0x7000) || offset < 4 + 4 * count)
+        invalid("invalid gvar tuple header");
+    Cursor headers{glyph.slice(0, offset), 4}, data{glyph.tail(offset)};
+    const auto size = base.size() + phantoms;
+    const auto cost = size + axes_;
+    if (count > remaining / cost)
+        throw Unsupported("Expanded glyph exceeds variation budget");
+    std::size_t available = remaining - count * cost;
+    std::vector<unsigned> shared;
+    if (packed & shared_points)
+        shared = read_points(data, size);
+
+    std::vector<VariationTuple> result;
+    result.reserve(count);
+    for (unsigned i = 0; i < count; ++i) {
+        const auto length = headers.u16(), flags = headers.u16();
+        if ((flags & 0x1000) || (!(flags & private_points) && !(packed & shared_points)))
+            invalid("invalid gvar tuple flags");
+        auto support = read_support(headers, flags, axes_, peaks_);
+        Cursor tuple{take(data, length)};
+        std::vector<unsigned> local;
+        if (flags & private_points)
+            local = read_points(tuple, size);
+        const auto &points = (flags & private_points) ? local : shared;
+        if (points.size() > size) {
+            const auto extra = points.size() - size;
+            if (extra > available)
+                throw Unsupported("Expanded glyph exceeds variation budget");
+            available -= extra;
+        }
+        std::vector<Point> deltas(size);
+        read_deltas(tuple, points, deltas, &Point::x);
+        read_deltas(tuple, points, deltas, &Point::y);
+        if (tuple.pos != length)
+            invalid("unexpected trailing gvar tuple data");
+        if (!composite && !points.empty())
+            interpolate_deltas(base, ends, points, deltas);
+        result.push_back({std::move(support), std::move(deltas)});
+    }
+    remaining = available;
+    return result;
+}
+
+} // namespace glyphometry::sfnt

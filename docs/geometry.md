@@ -10,11 +10,13 @@ conversion or affine transform before comparing differently prepared inputs.
 
 ## inputs and component evidence
 
-the file reader accepts one uncompressed static sfnt of up to 128 mebibytes with
-upm from 16 to 16,384. it expands truetype outlines and a subset of
-non-cid cff1 type 2 outlines with a upm-compatible font matrix. a variable
-font requires a static instance. point-attached truetype components, layered
-color, bitmap, cff2 and legacy cff composite `endchar` are unsupported.
+the file reader accepts one uncompressed sfnt of up to 128 mebibytes with
+upm from 16 to 16,384. the static interface expands truetype outlines
+and a subset of non-cid cff1 type 2 outlines with a upm-compatible
+font matrix. it rejects point-attached truetype components.
+[variablefont](variable.md) reads variable truetype outlines and supports
+attachment between stored points. layered color, bitmap, cff2 and
+legacy cff composite `endchar` are unsupported.
 for a version zero [svg table](https://learn.microsoft.com/en-us/typography/opentype/spec/svg)
 the reader checks the document list, offsets and ordered glyph ranges.
 it rejects individual glyphs in those ranges and leaves other outlines

@@ -74,6 +74,37 @@ GM_API size_t gm_font_glyph_count(const gm_font_t *font);
 GM_API int gm_font_lookup(const gm_font_t *font, uint32_t codepoint, uint32_t *out_gid);
 GM_API gm_outline_t *gm_font_outline(const gm_font_t *font, uint32_t gid);
 
+/* Variable TrueType outlines. Axis indices and coordinate arrays follow
+ * fvar order. The four-byte tag includes any trailing spaces and a final NUL.
+ * Axis bounds and defaults are in user units. */
+typedef struct gm_axis {
+    char tag[5];
+    double minimum, default_value, maximum;
+    unsigned name_id;
+    int hidden;
+} gm_axis_t;
+
+/* A static font has zero axes and leaves gm_last_error() empty. An
+ * unsupported or invalid variation model returns zero with a diagnostic.
+ * gm_font_axis uses a zero-based index and leaves *out unchanged on error. */
+GM_API size_t gm_font_axis_count(const gm_font_t *font);
+GM_API int gm_font_axis(const gm_font_t *font, size_t index, gm_axis_t *out);
+
+/* Supply one finite user coordinate per axis. These calls clamp values to
+ * the axis ranges and apply avar using the exact binary64 inputs.
+ * gm_font_normalize writes count normalized doubles in [-1, 1], rounded
+ * only on output. Input and output may coincide. Failure leaves out intact.
+ * gm_font_outline_at takes user coordinates directly and returns a new,
+ * unhinted outline owned by the caller. Release it with gm_outline_free. */
+GM_API int gm_font_normalize(const gm_font_t *font, const double *coordinates, size_t count, double *out);
+GM_API gm_outline_t *gm_font_outline_at(const gm_font_t *font, uint32_t gid,
+                                        const double *coordinates, size_t count);
+
+/* Unpositioned advance width in font units. Returns 1 on
+ * success. On error returns zero and leaves *out unchanged. */
+GM_API int gm_font_advance_at(const gm_font_t *font, uint32_t gid, const double *coordinates,
+                              size_t count, double *out);
+
 /* Outline lifecycle, builder and path emission. */
 GM_API gm_outline_t *gm_outline_new(unsigned units_per_em);
 GM_API gm_outline_t *gm_outline_clone(const gm_outline_t *outline);

@@ -1,6 +1,8 @@
 #include "report.hpp"
 #include "sha256.hpp"
 
+#include <algorithm>
+#include <charconv>
 #include <cstdint>
 #include <fstream>
 #include <stdexcept>
@@ -35,6 +37,29 @@ Rational coordinate(const json::value &v) {
     throw std::invalid_argument("Use an integer or exact coordinate string");
 }
 
+}
+
+GlyphId select_glyph(const Font &font, const std::string &name) {
+    if (name.starts_with("U+")) {
+        std::string_view value(name.data() + 2, name.size() - 2);
+        std::uint32_t scalar{};
+        auto parsed = std::from_chars(value.data(), value.data() + value.size(), scalar, 16);
+        if (value.empty() || value.size() > 6 || parsed.ec != std::errc{} ||
+            parsed.ptr != value.data() + value.size() || scalar > 0x10ffff ||
+            (scalar >= 0xd800 && scalar <= 0xdfff))
+            throw std::invalid_argument("Invalid Unicode value: " + name);
+        auto it = font.mappings().find({scalar});
+        if (it == font.mappings().end())
+            throw std::invalid_argument("No mapping for " + name);
+        return it->second;
+    }
+    auto it = std::find(font.names().begin(), font.names().end(), name);
+    if (it == font.names().end())
+        throw std::invalid_argument("Unknown glyph: " + name);
+    if (std::find(it + 1, font.names().end(), name) != font.names().end()) {
+        throw std::invalid_argument("Ambiguous glyph name: " + name);
+    }
+    return static_cast<GlyphId>(it - font.names().begin());
 }
 
 Rational parse_rational(std::string_view token) {

@@ -10,6 +10,12 @@ set_target_properties(glyphometry_support PROPERTIES
 add_library(glyphometry STATIC
     src/font/cff.cpp
     src/font/font.cpp
+    src/font/axes.cpp
+    src/font/glyf.cpp
+    src/font/gvar.cpp
+    src/font/hvar.cpp
+    src/font/variable.cpp
+    src/font/advance_fit.cpp
     src/font/sfnt_cmap.cpp
     src/geometry/gaps.cpp
     src/geometry/paired_clearance.cpp
@@ -28,6 +34,9 @@ add_library(glyphometry STATIC
     src/geometry/area.cpp
     src/geometry/area_level.cpp
     src/geometry/joins.cpp
+    src/geometry/support.cpp
+    src/geometry/deviation.cpp
+    src/geometry/deviation_curve.cpp
     src/geometry/glyph_tools.cpp
     src/geometry/master_hazards.cpp
     src/geometry/self_intersection.cpp

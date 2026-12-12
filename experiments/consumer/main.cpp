@@ -1,4 +1,6 @@
 #include <glyphometry/area.hpp>
+#include <glyphometry/deviation.hpp>
+#include <glyphometry/support.hpp>
 #include <glyphometry/joins.hpp>
 #include <glyphometry/measure.hpp>
 #include <glyphometry/ink.hpp>
@@ -24,6 +26,9 @@ int main() {
   Outline box;
   box.contours = {{{a, b}, {b, c}, {c, d}, {d, a}}};
   const AreaCell cell{box, box, box, box};
+  const auto support = directional_support(box, {1, -1});
+  if (!support.range || support.range->compare_width(4) != 0)
+    return 1;
   const auto nodes = audit_joins(cell);
   if (!nodes.audit || nodes.audit->outside_corners != 4 || !nodes.audit->findings.empty())
     return 1;

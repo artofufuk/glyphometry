@@ -1,0 +1,401 @@
+#include <glyphometry/variable.hpp>
+#include "advance_fit.hpp"
+#include "axes.hpp"
+#include "comparison_limits.hpp"
+#include "glyf.hpp"
+#include "gvar.hpp"
+#include "hvar.hpp"
+#include "variable_tables.hpp"
+
+#include <algorithm>
+#include <iterator>
+#include <utility>
+
+namespace glyphometry {
+namespace {
+
+using sfnt::invalid;
+
+struct Program {
+    int origin_shift{};
+    sfnt::SimpleGlyph simple;
+    std::vector<sfnt::Component> components;
+    std::vector<Program> children;
+    std::vector<sfnt::VariationTuple> tuples;
+};
+
+constexpr std::size_t tuple_budget = 524288;
+
+struct Compiler {
+    const sfnt::VariableTables &tables;
+    const sfnt::Gvar &gvar;
+    std::vector<GlyphId> ancestors{};
+    std::size_t visits{}, points{}, remaining = tuple_budget;
+
+    Program compile(GlyphId id) {
+        if (id >= tables.bearings.size())
+            invalid("variable component glyph id");
+        if (++visits > 4096 || ancestors.size() > 32)
+            throw Unsupported("Expanded glyph exceeds component budget");
+        if (std::find(ancestors.begin(), ancestors.end(), id) != ancestors.end())
+            invalid("cyclic component");
+
+        const auto pos = tables.offsets[id];
+        const auto glyph = tables.glyf.slice(pos, tables.offsets[id + 1] - pos);
+        Program program;
+        if (glyph.size())
+            glyph.require(0, 10);
+        const int count = glyph.size() ? glyph.i16(0) : 0;
+        program.origin_shift = tables.bearings[id] - (glyph.size() ? glyph.i16(2) : 0);
+        if (count >= 0) {
+            auto &simple = program.simple;
+            simple = sfnt::read_simple(glyph, static_cast<unsigned>(count), points);
+            program.tuples = gvar.decode(id, simple.points, simple.ends, false, remaining);
+            return program;
+        }
+        if (count != -1)
+            invalid("unknown variable glyph contour count");
+
+        sfnt::Cursor cursor{glyph, 10};
+        ancestors.push_back(id);
+        bool instructions = false;
+        std::vector<Point> offsets;
+        do {
+            const auto part = sfnt::read_component(cursor);
+            instructions |= (part.flags & 0x100) != 0;
+            offsets.push_back(part.encoded_offset);
+            program.components.push_back(part);
+            program.children.push_back(compile(part.id));
+        } while (program.components.back().flags & 0x20);
+        if (instructions)
+            cursor.skip(cursor.u16());
+        ancestors.pop_back();
+        program.tuples = gvar.decode(id, offsets, {}, true, remaining);
+        return program;
+    }
+};
+
+template <class F>
+void for_tuples(const Program &program, const F &visit) {
+    for (const auto &tuple : program.tuples)
+        visit(tuple.support);
+    for (const auto &child : program.children)
+        for_tuples(child, visit);
+}
+
+void check_precision(const Point &point) {
+    if (detail::bit_size(point.x) > 16384 || detail::bit_size(point.y) > 16384)
+        throw Unsupported("Variation arithmetic exceeds precision budget");
+}
+
+// Accumulate in the stored frame. Components never inherit their child's
+// origin translation unless USE_MY_METRICS explicitly selects it.
+Rational expand(const Program &program, std::span<const Rational> location, sfnt::SimpleGlyph &out) {
+    const auto first = out.points.size();
+    const auto &base = program.simple;
+    const bool composite = !program.components.empty();
+    const auto count = composite ? program.components.size() : base.points.size();
+    std::vector<Point> varied = composite ? std::vector<Point>(count) : base.points;
+    Rational shift = program.origin_shift;
+    for (const auto &tuple : program.tuples) {
+        const Rational scalar = sfnt::tuple_scalar(tuple.support, location);
+        if (scalar == 0)
+            continue;
+        shift -= scalar * tuple.deltas[count].x;
+        if (detail::bit_size(shift) > 16384)
+            throw Unsupported("Variation origin exceeds precision budget");
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto &d = tuple.deltas[i];
+            if (d.x != 0)
+                varied[i].x += scalar * d.x;
+            if (d.y != 0)
+                varied[i].y += scalar * d.y;
+            check_precision(varied[i]);
+        }
+    }
+    if (!composite) {
+        out.points.insert(out.points.end(), std::make_move_iterator(varied.begin()), std::make_move_iterator(varied.end()));
+        out.flags.insert(out.flags.end(), base.flags.begin(), base.flags.end());
+        for (auto end : base.ends)
+            out.ends.push_back(static_cast<unsigned>(first) + end);
+        return shift;
+    }
+
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto &part = program.components[i];
+        const auto start = out.points.size();
+        const auto child_shift = expand(program.children[i], location, out);
+        if (part.flags & 0x200)
+            shift = child_shift;
+        Affine t;
+        if (part.flags & 2) {
+            t = part.placed(varied[i]);
+        } else {
+            // With point attachment the component delta is ignored. Match
+            // the transformed child point to an earlier point in this parent.
+            if (part.parent_point >= start - first || part.child_point >= out.points.size() - start)
+                throw Unsupported("Point attachment outside stored outline points");
+            t = part.transform;
+            const auto &parent = out.points[first + part.parent_point];
+            const auto child = t.apply(out.points[start + part.child_point]);
+            t.dx = parent.x - child.x;
+            t.dy = parent.y - child.y;
+        }
+        for (std::size_t p = start; p < out.points.size(); ++p) {
+            out.points[p] = t.apply(out.points[p]);
+            check_precision(out.points[p]);
+        }
+    }
+    return shift;
+}
+
+struct Domain {
+    int lo, hi;
+
+    void validate(const Rational &x) const {
+        if (x < lo || x > hi)
+            throw std::invalid_argument("Coordinate outside the normalized axis range");
+    }
+};
+
+} // namespace
+
+struct VariableFont::Impl {
+    Font source;
+    sfnt::VariableTables tables;
+    AxisSpace space;
+    sfnt::Gvar gvar;
+    std::optional<sfnt::Hvar> advances;
+    std::vector<Domain> domains;
+
+    explicit Impl(const Font &font)
+        : source(font), tables(sfnt::VariableReader::open(source)), space(sfnt::read_axes(tables.fvar, tables.avar)),
+          gvar(tables.gvar, static_cast<unsigned>(space.axes().size()), static_cast<unsigned>(source.glyph_count())) {
+        if (tables.hvar)
+            advances.emplace(*tables.hvar, static_cast<unsigned>(space.axes().size()));
+        for (const auto &a : space.axes())
+            domains.push_back({a.minimum < a.default_value ? -1 : 0, a.default_value < a.maximum ? 1 : 0});
+    }
+};
+
+struct VariableGlyph::Impl {
+    GlyphId id;
+    unsigned upem;
+    std::vector<Domain> domains;
+    Program root;
+    std::size_t point_count, work;
+};
+
+VariableFont::VariableFont(const std::filesystem::path &path) : VariableFont(Font(path)) {}
+VariableFont::VariableFont(std::span<const std::uint8_t> bytes) : VariableFont(Font(bytes)) {}
+VariableFont::VariableFont(const Font &font) : impl_(std::make_shared<Impl>(font)) {}
+const Font &VariableFont::font() const noexcept { return impl_->source; }
+const AxisSpace &VariableFont::space() const noexcept { return impl_->space; }
+
+VariableGlyph VariableFont::glyph(GlyphId id) const {
+    if (id >= font().glyph_count())
+        throw std::out_of_range("Glyph ID is outside the font inventory");
+    Compiler compiler{impl_->tables, impl_->gvar};
+    auto result = std::make_shared<VariableGlyph::Impl>();
+    result->id = id;
+    result->upem = font().units_per_em();
+    result->domains = impl_->domains;
+    result->root = compiler.compile(id);
+    result->point_count = compiler.points;
+    result->work = compiler.visits + compiler.points + (tuple_budget - compiler.remaining);
+    return VariableGlyph(std::move(result));
+}
+
+Outline VariableFont::outline(GlyphId id, const std::map<std::string, Rational> &coordinates) const {
+    return glyph(id).at(space().normalize_tags(coordinates));
+}
+
+VariableGlyph::VariableGlyph(std::shared_ptr<const Impl> impl) : impl_(std::move(impl)) {}
+GlyphId VariableGlyph::glyph_id() const noexcept { return impl_->id; }
+std::size_t VariableGlyph::axis_count() const noexcept { return impl_->domains.size(); }
+
+std::size_t VariableGlyph::evaluation_work() const noexcept { return impl_->work; }
+
+namespace {
+
+void check_location(std::span<const Domain> domains, std::span<const Rational> normalized) {
+    if (normalized.size() != domains.size())
+        throw std::invalid_argument("Expected one normalized coordinate per variation axis");
+    std::size_t bits = 0;
+    for (std::size_t i = 0; i < normalized.size(); ++i) {
+        const auto size = detail::bit_size(normalized[i]);
+        if (size > 512 || (bits += size) > 8192)
+            throw Unsupported("Normalized coordinates exceed precision budget");
+        domains[i].validate(normalized[i]);
+    }
+}
+
+// Only one chain of USE_MY_METRICS components can supply the advance.
+// Phantom deltas are independent of interpolation on the real points.
+template <class Visitor>
+Rational phantom_advance(const Font &font, GlyphId id, const Program &program, const Visitor &visit) {
+    for (std::size_t i = program.components.size(); i > 0; --i) {
+        const auto &part = program.components[i - 1];
+        if (part.flags & 0x200)
+            return phantom_advance(font, part.id, program.children[i - 1], visit);
+    }
+    for (const auto &tuple : program.tuples) {
+        const auto left = tuple.deltas.size() - 4;
+        visit(tuple.support, tuple.deltas[left + 1].x - tuple.deltas[left].x);
+    }
+    return font.default_advance(id);
+}
+
+} // namespace
+
+Rational VariableFont::advance(GlyphId id, const std::map<std::string, Rational> &coordinates) const {
+    return advance_at(id, space().normalize_tags(coordinates));
+}
+
+Rational VariableFont::advance_at(GlyphId id, std::span<const Rational> normalized) const {
+    check_location(impl_->domains, normalized);
+    if (impl_->advances)
+        return font().default_advance(id) + impl_->advances->advance_delta(id, normalized);
+    Rational delta = 0;
+    const auto base = phantom_advance(font(), id, glyph(id).impl_->root, [&](const auto &support, const Rational &d) {
+        delta += sfnt::tuple_scalar(support, normalized) * d;
+        if (detail::bit_size(delta) > 16384)
+            throw Unsupported("Variation advance exceeds precision budget");
+    });
+    return base + delta;
+}
+
+AdvanceFitResult VariableFont::fit_advances(std::span<const GlyphId> run, const AdvanceFitOptions &options,
+                                            const ComparisonLimits &limits, std::stop_token stop) const {
+    AdvanceFitResult result;
+    const detail::ComparisonBudget budget{limits, stop, result.stats};
+    try {
+        budget.visit();
+        sfnt::AdvanceSweep sweep(space(), options, budget);
+        std::map<GlyphId, std::size_t> counts;
+        for (const auto id : run) {
+            budget.visit();
+            if (id >= font().glyph_count())
+                throw std::out_of_range("Glyph ID outside the font inventory");
+            ++counts[id];
+        }
+        for (const auto &[id, count] : counts) {
+            budget.visit();
+            const auto add = [&](std::span<const sfnt::TupleAxis> support, const Rational &delta) {
+                sweep.delta(support, delta * count);
+            };
+            if (impl_->advances) {
+                sweep.baseline(Rational(font().default_advance(id)) * count);
+                impl_->advances->visit_deltas(id, add);
+            } else {
+                const auto compiled = glyph(id);
+                budget.visit(compiled.evaluation_work());
+                sweep.baseline(phantom_advance(font(), id, compiled.impl_->root, add) * count);
+            }
+        }
+        auto fit = sweep.solve();
+        budget.visit();
+        result.stats.certificate_pieces = fit.profile.size();
+        result.fit = std::move(fit);
+    } catch (StopReason reason) {
+        result.stop_reason = reason;
+    }
+    return result;
+}
+
+Outline VariableGlyph::at(std::span<const Rational> normalized) const {
+    check_location(impl_->domains, normalized);
+    sfnt::SimpleGlyph drawing;
+    drawing.points.reserve(impl_->point_count);
+    drawing.flags.reserve(impl_->point_count);
+    const auto shift = expand(impl_->root, normalized, drawing);
+    if (shift != 0)
+        for (auto &point : drawing.points)
+            point.x += shift;
+    Outline result;
+    result.units_per_em = impl_->upem;
+    sfnt::append_contours(drawing, result.contours, true);
+    return result;
+}
+
+std::vector<Rational> VariableGlyph::breaks(std::size_t axis) const {
+    const auto domain = impl_->domains.at(axis);
+    std::vector<Rational> result{domain.lo, 0, domain.hi};
+    for_tuples(impl_->root, [&](const auto &support) {
+        const auto &a = support[axis];
+        if (!a.peak)
+            return;
+        for (const auto *value : {&a.start, &a.peak, &a.end})
+            if (*value > domain.lo && *value < domain.hi)
+                result.push_back(*value);
+    });
+    std::sort(result.begin(), result.end());
+    result.erase(std::unique(result.begin(), result.end()), result.end());
+    return result;
+}
+
+std::vector<std::vector<Rational>> VariableGlyph::partition(std::span<const MeasureInterval> box) const {
+    if (box.size() != axis_count())
+        throw std::invalid_argument("Expected one interval per variation axis");
+    std::vector<std::vector<Rational>> knots(axis_count());
+    for (std::size_t i = 0; i < axis_count(); ++i) {
+        const auto &[lo, hi] = box[i];
+        impl_->domains[i].validate(lo);
+        impl_->domains[i].validate(hi);
+        if (lo > hi)
+            throw std::invalid_argument("Reversed axis interval");
+        knots[i].push_back(lo);
+        if (lo < 0 && hi > 0)
+            knots[i].push_back(0);
+        if (lo < hi)
+            knots[i].push_back(hi);
+    }
+    for_tuples(impl_->root, [&](const auto &support) {
+        // A tuple whose weight vanishes on even one axis has no effect
+        // anywhere on this slice, including at the other axes' jumps.
+        for (std::size_t i = 0; i < box.size(); ++i) {
+            const auto &a = support[i];
+            const auto &[lo, hi] = box[i];
+            if (a.peak != 0 && ((hi <= a.start && hi != a.peak) || (lo >= a.end && lo != a.peak)))
+                return;
+        }
+        for (std::size_t i = 0; i < box.size(); ++i) {
+            const auto &a = support[i];
+            const auto &[lo, hi] = box[i];
+            if (a.peak == 0 || lo == hi)
+                continue;
+            if ((a.start == a.peak && lo < a.peak && a.peak <= hi) ||
+                (a.end == a.peak && lo <= a.peak && a.peak < hi))
+                throw Unsupported("A one-sided variation support is discontinuous on the requested range");
+            for (const auto *value : {&a.start, &a.peak, &a.end})
+                if (lo < *value && *value < hi)
+                    knots[i].push_back(*value);
+        }
+    });
+    for (auto &axis : knots) {
+        std::sort(axis.begin(), axis.end());
+        axis.erase(std::unique(axis.begin(), axis.end()), axis.end());
+    }
+    return knots;
+}
+
+bool VariableGlyph::continuous(std::size_t axis, const Rational &lower, const Rational &upper) const {
+    const auto domain = impl_->domains.at(axis);
+    domain.validate(lower);
+    domain.validate(upper);
+    if (lower > upper)
+        throw std::invalid_argument("Reversed axis interval");
+    bool continuous = true;
+    for_tuples(impl_->root, [&](const auto &support) {
+        const auto &a = support[axis];
+        if (!a.peak)
+            return;
+        if (a.start == a.peak && lower < a.peak && a.peak <= upper)
+            continuous = false;
+        if (a.peak == a.end && lower <= a.peak && a.peak < upper)
+            continuous = false;
+    });
+    return continuous;
+}
+
+} // namespace glyphometry

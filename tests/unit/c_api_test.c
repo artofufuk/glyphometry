@@ -38,6 +38,68 @@ static void on_close(void *ud) {
     ((visit_counts_t *)ud)->closes++;
 }
 
+static void check_variable_font(const char *path) {
+    gm_font_t *font = gm_font_open(path);
+    require(font && gm_font_axis_count(font) == 2 && !*gm_last_error(), "open variable font");
+    gm_axis_t axis;
+    require(gm_font_axis(font, 0, &axis) && strcmp(axis.tag, "wght") == 0 && !axis.hidden && axis.name_id == 256 &&
+            axis.minimum == 100 && axis.default_value == 400 && axis.maximum == 1000, "weight axis");
+    require(gm_font_axis(font, 1, &axis) && strcmp(axis.tag, "wdth") == 0 && !axis.hidden && axis.name_id == 257 &&
+            axis.minimum == 75 && axis.default_value == 100 && axis.maximum == 125, "width axis");
+    require(!gm_font_axis(font, 0, NULL) && !gm_font_axis(NULL, 0, &axis) &&
+            !gm_font_axis(font, SIZE_MAX, &axis) && *gm_last_error() &&
+            strcmp(axis.tag, "wdth") == 0 && axis.maximum == 125, "axis errors preserve output");
+
+    double location[] = {700, 100};
+    require(gm_font_normalize(font, location, 2, location) && location[0] == 0.25 && location[1] == 0,
+            "normalize in place with avar");
+    const double fractional[] = {600, 81};
+    require(gm_font_normalize(font, fractional, 2, location) &&
+            location[0] == 1.0 / 6 && location[1] == -19.0 / 25, "no intermediate grid rounding");
+    const double clipped[] = {-10, 200}, invalid[] = {400, NAN}, infinite[] = {INFINITY, 100};
+    require(gm_font_normalize(font, clipped, 2, location) && location[0] == -1 && location[1] == 1,
+            "clamp to axis bounds");
+    require(!gm_font_normalize(font, clipped, 2, NULL) && !gm_font_normalize(NULL, clipped, 2, location) &&
+            !gm_font_normalize(font, NULL, 2, location) && !gm_font_normalize(font, clipped, 1, location) &&
+            !gm_font_normalize(font, clipped, SIZE_MAX, location) &&
+            !gm_font_normalize(font, infinite, 2, location) && !gm_font_normalize(font, invalid, 2, location) &&
+            *gm_last_error() && location[0] == -1 && location[1] == 1, "normalization errors preserve output");
+
+    uint32_t gid = 0;
+    require(gm_font_lookup(font, 0x49, &gid) && gid == 1 && !gm_font_outline(font, gid) &&
+            *gm_last_error(), "variable glyph requires a location");
+    const double origin[] = {400, 100}, peak[] = {800, 112.5}, low[] = {0, 50};
+    double advance = 0;
+    require(gm_font_advance_at(font, gid, peak, 2, &advance) && advance == 470, "unhinted advance");
+    require(!gm_font_advance_at(NULL, gid, peak, 2, &advance) &&
+            !gm_font_advance_at(font, gid, peak, 2, NULL) &&
+            !gm_font_advance_at(font, gid, peak, 1, &advance) &&
+            !gm_font_advance_at(font, UINT32_MAX, peak, 2, &advance) &&
+            !gm_font_advance_at(font, gid, invalid, 2, &advance) &&
+            *gm_last_error() && advance == 470, "preserve advance on failure");
+    require(!gm_font_outline_at(NULL, gid, peak, 2) && !gm_font_outline_at(font, UINT32_MAX, peak, 2) &&
+            !gm_font_outline_at(font, gid, NULL, 2) && !gm_font_outline_at(font, gid, peak, 1) &&
+            !gm_font_outline_at(font, gid, invalid, 2) && *gm_last_error(), "reject invalid instance inputs");
+    gm_outline_t *base = gm_font_outline_at(font, gid, origin, 2);
+    gm_outline_t *tent = gm_font_outline_at(font, gid, peak, 2);
+    gm_outline_t *shifted = gm_font_outline_at(font, gid, low, 2);
+    gm_outline_t *pair = gm_font_outline_at(font, 2, peak, 2);
+    gm_font_free(font);
+    double xmin, xmax, ymax;
+    require(gm_outline_bounds(base, &xmin, NULL, &xmax, &ymax) && xmin == 40 && xmax == 240 && ymax == 500,
+            "default outline survives font release");
+    require(gm_outline_bounds(tent, &xmin, NULL, &xmax, &ymax) && xmin == 40 && xmax == 310 && ymax == 560,
+            "intermediate tuple peak");
+    require(gm_outline_bounds(shifted, &xmin, NULL, &xmax, &ymax) && xmin == 52 && xmax == 252 && ymax == 500,
+            "clamped phantom shift");
+    require(gm_outline_bounds(pair, &xmin, NULL, &xmax, &ymax) && xmin == 44 && xmax == 854 && ymax == 570,
+            "varied composite");
+    gm_outline_free(pair);
+    gm_outline_free(shifted);
+    gm_outline_free(tent);
+    gm_outline_free(base);
+}
+
 static gm_outline_t *master(double x, double y) {
     gm_outline_t *m = gm_outline_new(1000);
     require(m && gm_outline_move_to(m, 0, 0) && gm_outline_line_to(m, 1, x + y) &&
@@ -222,6 +284,10 @@ int main(int argc, char **argv) {
         gm_font_t *font = gm_font_open(argv[1]);
         require(font != NULL, "open font");
         require(gm_font_units_per_em(font) == 2048 && gm_font_glyph_count(font) > 1000, "font header");
+        require(gm_font_axis_count(NULL) == 0 && *gm_last_error() &&
+                gm_font_axis_count(font) == 0 && !*gm_last_error(), "static font has no variation axes");
+        const double weight = 400;
+        require(!gm_font_outline_at(font, 0, &weight, 1) && *gm_last_error(), "reject static variation request");
         uint32_t gid = 0;
         require(gm_font_lookup(font, 0x00D6u, &gid) && gid == 152, "lookup Ö");
         gm_outline_t *o = gm_font_outline(font, gid);
@@ -234,5 +300,7 @@ int main(int argc, char **argv) {
         gm_outline_free(o);
         gm_font_free(font);
     }
+    if (argc > 2)
+        check_variable_font(argv[2]);
     return 0;
 }

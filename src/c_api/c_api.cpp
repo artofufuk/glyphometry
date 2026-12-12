@@ -7,6 +7,7 @@
 #include <glyphometry/joins.hpp>
 #include <glyphometry/shape.hpp>
 #include <glyphometry/sweep.hpp>
+#include <glyphometry/variable.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -15,6 +16,8 @@
 #include <stdexcept>
 #include <filesystem>
 #include <memory>
+#include <mutex>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -23,6 +26,17 @@
 struct gm_font {
     glyphometry::Font font;
     explicit gm_font(glyphometry::Font f) : font(std::move(f)) {}
+
+    // Keep static queries independent of the variation tables. The first
+    // variable query shares the original font data and prepares the axes.
+    const glyphometry::VariableFont &variable() const {
+        std::call_once(initialized, [this] { model.emplace(font); });
+        return *model;
+    }
+
+private:
+    mutable std::once_flag initialized;
+    mutable std::optional<glyphometry::VariableFont> model;
 };
 
 struct gm_outline {
@@ -71,6 +85,20 @@ double finite_value(const glyphometry::Rational &value) {
     if (!std::isfinite(v))
         throw std::range_error("measurement exceeds binary64 range");
     return v;
+}
+
+std::vector<glyphometry::Rational> normalized(const glyphometry::VariableFont &model,
+                                             const double *coordinates, size_t count) {
+    if (!coordinates || count != model.space().axes().size())
+        throw std::invalid_argument("expected one user coordinate per axis");
+    std::vector<glyphometry::Rational> values;
+    values.reserve(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        if (!std::isfinite(coordinates[i]))
+            throw std::invalid_argument("nonfinite axis coordinate");
+        values.emplace_back(coordinates[i]);
+    }
+    return model.space().normalize(values);
 }
 
 // A nearest binary64 value can point into a rational enclosure. Move one
@@ -231,6 +259,74 @@ gm_outline_t *gm_font_outline(const gm_font_t *font, uint32_t gid) {
         if (gid >= font->font.glyph_count())
             return set_error<gm_outline_t *>("glyph ID outside font inventory", nullptr);
         return new gm_outline(font->font.outline(static_cast<glyphometry::GlyphId>(gid)));
+    });
+}
+
+size_t gm_font_axis_count(const gm_font_t *font) {
+    return invoke<size_t>([&]() -> size_t {
+        if (!font)
+            return set_error<size_t>("null font", 0);
+        return font->font.is_variable() ? font->variable().space().axes().size() : 0;
+    });
+}
+
+int gm_font_axis(const gm_font_t *font, size_t index, gm_axis_t *out) {
+    return invoke<int>([&] {
+        if (!font || !out)
+            return set_error("null argument to gm_font_axis", 0);
+        const auto &axes = font->variable().space().axes();
+        if (index >= axes.size())
+            return set_error("axis index outside font inventory", 0);
+        const auto &axis = axes[index];
+        if (axis.tag.size() != 4)
+            return set_error("invalid axis tag length", 0);
+        gm_axis_t result{};
+        std::copy(axis.tag.begin(), axis.tag.end(), result.tag);
+        result.minimum = finite_value(axis.minimum);
+        result.default_value = finite_value(axis.default_value);
+        result.maximum = finite_value(axis.maximum);
+        result.name_id = axis.name_id;
+        result.hidden = axis.hidden;
+        *out = result;
+        return 1;
+    });
+}
+
+int gm_font_normalize(const gm_font_t *font, const double *coordinates, size_t count, double *out) {
+    return invoke<int>([&] {
+        if (!font || !out)
+            return set_error("null argument to gm_font_normalize", 0);
+        const auto location = normalized(font->variable(), coordinates, count);
+        std::vector<double> result(location.size());
+        std::transform(location.begin(), location.end(), result.begin(), finite_value);
+        std::copy(result.begin(), result.end(), out);
+        return 1;
+    });
+}
+
+gm_outline_t *gm_font_outline_at(const gm_font_t *font, uint32_t gid, const double *coordinates, size_t count) {
+    return invoke<gm_outline_t *>([&]() -> gm_outline_t * {
+        if (!font)
+            return set_error<gm_outline_t *>("null font", nullptr);
+        if (gid >= font->font.glyph_count())
+            return set_error<gm_outline_t *>("glyph ID outside font inventory", nullptr);
+        const auto &model = font->variable();
+        const auto location = normalized(model, coordinates, count);
+        return new gm_outline(model.glyph(static_cast<glyphometry::GlyphId>(gid)).at(location));
+    });
+}
+
+int gm_font_advance_at(const gm_font_t *font, uint32_t gid, const double *coordinates,
+                       size_t count, double *out) {
+    return invoke<int>([&] {
+        if (!font || !out)
+            return set_error("null argument to gm_font_advance_at", 0);
+        if (gid >= font->font.glyph_count())
+            return set_error("glyph ID outside font inventory", 0);
+        const auto &model = font->variable();
+        const auto location = normalized(model, coordinates, count);
+        *out = finite_value(model.advance_at(static_cast<glyphometry::GlyphId>(gid), location));
+        return 1;
     });
 }
 

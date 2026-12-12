@@ -1,5 +1,7 @@
 #include <glyphometry/font.hpp>
 #include "cff.hpp"
+#include "glyf.hpp"
+#include "variable_tables.hpp"
 #include "sfnt_cmap.hpp"
 #include "sha256.hpp"
 
@@ -120,90 +122,7 @@ std::vector<std::string> post_names(Bytes b, unsigned n) {
     return names;
 }
 
-struct Node { Point point; bool on; };
-
-Point middle(const Point& a, const Point& b) { return {(a.x + b.x) / 2, (a.y + b.y) / 2}; }
-
-Contour quadratic_contour(std::span<const Node> nodes) {
-    const std::size_t n = nodes.size();
-    std::size_t start = 0;
-    Point current;
-    if (nodes.front().on) {
-        start = 1;
-        current = nodes.front().point;
-    } else if (nodes.back().on) {
-        current = nodes.back().point;
-    } else {
-        current = middle(nodes.back().point, nodes.front().point);
-    }
-    Point initial = current;
-    std::optional<Point> pending;
-    Contour segments;
-    for (std::size_t i = start; i < n; ++i) {
-        const auto& node = nodes[i];
-        if (node.on) {
-            if (pending) segments.push_back({current, *pending, node.point});
-            else if (current != node.point) segments.push_back({current, node.point});
-            current = node.point;
-            pending.reset();
-        } else {
-            if (pending) {
-                auto implied = middle(*pending, node.point);
-                segments.push_back({current, *pending, implied});
-                current = implied;
-            }
-            pending = node.point;
-        }
-    }
-    if (pending) segments.push_back({current, *pending, initial});
-    else if (current != initial) segments.push_back({current, initial});
-    return segments;
-}
-
 struct Budget { unsigned glyphs = 0; std::size_t points = 0; };
-
-void simple_outline(Bytes glyph, unsigned count, Budget& budget, std::vector<Contour>& result) {
-    Cursor cursor{glyph, 10};
-    std::vector<unsigned> ends(count);
-    for (unsigned i = 0; i < count; ++i) {
-        ends[i] = cursor.u16();
-        if (i && ends[i] <= ends[i-1]) invalid("invalid contour endpoints");
-    }
-    if (!count) return;
-    const auto n = ends.back() + 1;
-    budget.points += n;
-    if (budget.points > 200000) throw Unsupported("Expanded glyph exceeds point budget");
-    cursor.skip(cursor.u16());
-    std::vector<std::uint8_t> flags;
-    flags.reserve(n);
-    while (flags.size() < n) {
-        auto value = cursor.u8();
-        if (value & 0x80) throw Unsupported("Cubic glyf flag is unsupported");
-        unsigned run = 1 + ((value & 8) ? cursor.u8() : 0);
-        if (run > n - flags.size()) invalid("oversized point flag run");
-        flags.insert(flags.end(), run, value);
-    }
-    std::vector<Node> nodes(n);
-    for (unsigned axis = 0; axis < 2; ++axis) {
-        const auto short_bit = 2u << axis, same_bit = 16u << axis;
-        std::int64_t coordinate = 0;
-        for (unsigned i = 0; i < n; ++i) {
-            auto flag = flags[i];
-            if (flag & short_bit) {
-                int step = cursor.u8();
-                coordinate += (flag & same_bit) ? step : -step;
-            } else if (!(flag & same_bit)) coordinate += cursor.i16();
-            nodes[i].on = flag & 1;
-            (axis == 0 ? nodes[i].point.x : nodes[i].point.y) = coordinate;
-        }
-    }
-    std::size_t start = 0;
-    for (auto last : ends) {
-        auto c = quadratic_contour(std::span(nodes).subspan(start, last + 1 - start));
-        if (!c.empty()) result.push_back(std::move(c));
-        start = last + 1;
-    }
-}
 
 }
 
@@ -214,7 +133,7 @@ struct Font::Impl {
     std::string digest, limited;
     std::map<Mapping, GlyphId> mapping;
     std::vector<std::string> names;
-    bool stored = false;
+    bool stored = false, variable = false;
     std::optional<detail::Cff> cff;
     std::vector<std::uint32_t> offsets;
     std::vector<std::int16_t> bearings;
@@ -238,7 +157,12 @@ struct Font::Impl {
         upem = head.u16(18);
         if (!count || upem < 16 || upem > 16384) invalid("invalid glyph count or units per em");
         if (tables.contains("cmap")) mapping = sfnt::read_cmap(table("cmap"), count);
-        if (tables.contains("fvar")) limited = "Supply a static instance with fixed axes";
+        if (tables.contains("fvar")) {
+            const auto fvar = table("fvar");
+            // An empty axis array in fvar 1.0 makes this a static font.
+            variable = fvar.size() < 16 || fvar.u32(0) != 0x00010000 || fvar.u16(8) != 0;
+        }
+        if (variable) limited = "Supply a static instance with fixed axes";
         else if (tables.contains("COLR") ||
                  tables.contains("sbix") || tables.contains("CBDT") || tables.contains("EBDT"))
             limited = "Color, bitmap and layered fonts are unsupported";
@@ -297,7 +221,7 @@ struct Font::Impl {
             graph->evidence = contours < 0 ? GraphEvidence::stored_components : GraphEvidence::simple_glyph;
         }
         if (contours >= 0) {
-            simple_outline(g, contours, budget, out);
+            sfnt::append_contours(sfnt::read_simple(g, contours, budget.points), out, false);
             return origin_shift;
         }
         if (contours != -1) invalid("unknown glyph contour count");
@@ -306,27 +230,11 @@ struct Font::Impl {
         unsigned flags, ordinal = 0;
         bool instructions = false;
         do {
-            flags = cursor.u16();
-            auto child = cursor.u16();
+            const auto component = sfnt::read_component(cursor);
+            flags = component.flags;
+            const auto child = component.id;
             if (!(flags & 2)) throw Unsupported("TrueType point-attached component");
-            Affine t;
-            bool words = flags & 1;
-            t.dx = words ? cursor.i16() : cursor.i8();
-            t.dy = words ? cursor.i16() : cursor.i8();
-            Point encoded_offset{t.dx, t.dy};
-            const auto scale = [&]() -> Rational { return Rational(cursor.i16()) / 16384; };
-            unsigned modes = ((flags & 8) != 0) + ((flags & 0x40) != 0) + ((flags & 0x80) != 0);
-            if (modes > 1 || ((flags & 0x1800) == 0x1800)) invalid("component transform flags");
-            if (flags & 8) t.xx = t.yy = scale();
-            else if (flags & 0x40) { t.xx = scale(); t.yy = scale(); }
-            else if (flags & 0x80) { t.xx = scale(); t.xy = scale(); t.yx = scale(); t.yy = scale(); }
-            if ((flags & 0x200) && (t.xy != 0 || t.yx != 0 || t.xx <= 0 || t.yy <= 0))
-                throw Unsupported("Inherited metrics with rotation, shear, reflection or collapse");
-            if (flags & 0x0800) {
-                Rational x = t.xx*t.dx + t.yx*t.dy;
-                Rational y = t.xy*t.dx + t.yy*t.dy;
-                t.dx = std::move(x); t.dy = std::move(y);
-            }
+            const auto t = component.placed();
             auto start = out.size();
             std::optional<std::size_t> node;
             if (graph) {
@@ -338,7 +246,7 @@ struct Font::Impl {
                 instance.placed = compose(parent ? graph->instances[*parent].placed : graph->root_placement, t);
                 instance.contour_begin = start;
                 instance.flags = flags;
-                instance.encoded_offset = encoded_offset;
+                instance.encoded_offset = component.encoded_offset;
                 node = graph->instances.size();
                 graph->instances.push_back(std::move(instance));
             }
@@ -376,12 +284,38 @@ struct Font::Impl {
     }
 };
 
+sfnt::VariableTables sfnt::VariableReader::open(const Font &font) {
+    const auto &source = *font.impl_;
+    if (!font.is_variable() || !source.tables.contains("glyf") || !source.tables.contains("gvar"))
+        throw Unsupported("Expected a variable TrueType font with fvar, glyf and gvar");
+    for (const auto *tag : {"COLR", "CBDT", "EBDT", "sbix", "SVG ", "VARC"})
+        if (source.tables.contains(tag))
+            throw Unsupported("Color, bitmap, SVG and VARC variable fonts are unsupported");
+    VariableTables tables{source.table("fvar"), source.table("gvar"), source.table("glyf"),
+                          std::nullopt, std::nullopt, source.offsets, source.bearings};
+    if (source.tables.contains("avar"))
+        tables.avar = source.table("avar");
+    if (source.tables.contains("HVAR"))
+        tables.hvar = source.table("HVAR");
+    return tables;
+}
+
+unsigned Font::default_advance(GlyphId id) const {
+    if (id >= glyph_count())
+        throw std::out_of_range("Glyph ID is outside the font inventory");
+    const unsigned count = impl_->table("hhea").u16(34);
+    if (!count || count > glyph_count())
+        invalid("hhea numberOfHMetrics");
+    return impl_->table("hmtx").u16(4 * std::min<unsigned>(id, count - 1));
+}
+
 Font::Font(const std::filesystem::path& path) : impl_(std::make_shared<Impl>(load(path))) {}
 Font::Font(std::span<const std::uint8_t> bytes) : impl_(std::make_shared<Impl>(copy_font(bytes))) {}
 unsigned Font::units_per_em() const { return impl_->upem; }
 std::size_t Font::glyph_count() const { return impl_->count; }
 const std::map<Mapping, GlyphId>& Font::mappings() const { return impl_->mapping; }
 const std::vector<std::string>& Font::names() const { return impl_->names; }
+bool Font::is_variable() const noexcept { return impl_->variable; }
 bool Font::has_stored_names() const { return impl_->stored; }
 const std::string& Font::limitation() const { return impl_->limited; }
 const std::string& Font::sha256() const { return impl_->digest; }
