@@ -1,4 +1,48 @@
-# glyphometry 0.15.0 validation
+# glyphometry 0.16.0 validation
+
+## first contact
+
+A direct interval calculation for 256 pairs of translating rectangles
+gave 111 contacts and 145 separated pairs. Applying the same invertible
+affine transformation to both rectangles preserves their times of
+contact. The solver recovered every exact entry time and every clear
+decision with curve subdivision disabled. The verifier checked the
+prefix and each reported witness independently.
+
+Additional cases cover initial and final contact, a double root, an
+irrational entry, multiple contours, axis reversal and a rotating edge.
+The tests check that a truncated proof, a later hit substituted for the
+first one, a different threshold or changed masters fail verification.
+The C11 checks exercise outward rounding and output preservation on error.
+
+In the DejaVu Sans 2.35 U+00D6 control, the left dot moves 391 units to
+the right over the stationary body. At 150 units of clearance the first
+entry lies in [0.03729332305, 0.03729332316] on the normalized axis.
+The 194-node proof passed replay. An independent test uses a supporting
+tangent of the explicit quadratic cap to exclude all earlier positions
+and a point on that arc to confirm the upper bound. The 146-unit query
+proved separation over the full axis.
+
+## build and replay
+
+All 52 tests passed on macOS arm64 with Apple Clang 17 in Release and
+with Clang 22.1.8 under AddressSanitizer and UndefinedBehaviorSanitizer.
+The shared library exported all 44 functions declared in the C11 header.
+The core-only, full C++ and relocated C11 consumer checks passed.
+The reader, production fixtures and affine inventory passed. A separate
+run reproduced all 646 archived verifier verdicts.
+
+```sh
+cmake --preset release
+cmake --build --preset release --parallel 4
+ctest --preset release --parallel 3 --timeout 300
+ctest --test-dir out/build/release -R first_contact -V
+cmake --build --preset release --target check_reader shape_study check_production_cases
+```
+
+See [first contact](docs/contact.md) for the API and mathematical limits.
+
+## glyphometry 0.15.0 validation
 
 ## continuous clearance
 

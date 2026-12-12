@@ -73,7 +73,8 @@ alive for the duration of the calls.
 A nested contour can have positive boundary clearance while the filled
 regions overlap. This calculation covers one synchronized interpolation
 interval and gives a global minimum. It does not enumerate times of
-impact or promise a unique minimizer. For piecewise linear motion,
+impact or promise a unique minimizer. Use [first contact](contact.md) for
+the earliest crossing of a distance threshold. For piecewise linear motion,
 split the axis at every breakpoint of either trajectory.
 
 The C11 entry point `gm_sweep_clearance` exposes outward binary64

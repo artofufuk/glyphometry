@@ -36,8 +36,17 @@ struct SweepWitness {
 // A preorder forest, one root per ordered segment pair, left major.
 // A support leaf indexes two corners of the restricted difference net.
 // A Bernstein leaf minimizes the squared-distance coefficients in time.
+// Contact queries also use perpendiculars to chord directions.
 // A zero leaf gives the unconditional lower bound zero.
-enum class SweepStep : std::uint8_t { zero, support, bernstein, split_left, split_right, split_axis };
+enum class SweepStep : std::uint8_t {
+    zero,
+    support,
+    bernstein,
+    split_left,
+    split_right,
+    split_axis,
+    perpendicular
+};
 struct SweepNode {
     SweepStep step{};
     std::uint8_t first{}, second{};
@@ -67,6 +76,42 @@ struct SweepResult {
 // wider enclosure. Cancellation and hard work stops return no proof.
 [[nodiscard]] SweepResult sweep_clearance(OutlineMotion left, OutlineMotion right,
                                           const SweepOptions &options = {}, const ComparisonLimits &limits = {},
+                                          std::stop_token stop = {});
+
+struct ContactOptions {
+    Rational axis_tolerance{1, 65536}; // Width in normalized axis coordinates.
+    unsigned max_depth = 72;           // Bisections of the two curve parameters.
+};
+
+struct ContactCertificate {
+    std::array<std::string, 4> hashes;
+    std::vector<SweepNode> partition;
+    Rational clearance{};
+    // Every time in [0, safe_before) is strictly clear. A clear decision
+    // also covers the endpoint 1. Only an attained hit has a witness.
+    Rational safe_before{};
+    SweepDecision decision = SweepDecision::undecided;
+    std::optional<SweepWitness> witness;
+
+    [[nodiscard]] std::optional<MeasureInterval> first_axis() const {
+        if (decision != SweepDecision::within || !witness)
+            return std::nullopt;
+        return MeasureInterval{safe_before, witness->axis};
+    }
+};
+
+struct ContactResult {
+    SweepStatus status = SweepStatus::invalid_input;
+    std::optional<ContactCertificate> certificate;
+    bool target_met{};
+    WorkStats stats{};
+};
+
+// Earliest shared axis at which the boundary distance is <= clearance.
+// An undecided certificate proves only a safe prefix. Absence of a witness
+// does not establish separation. Use clearance zero for boundary contact.
+[[nodiscard]] ContactResult first_contact(OutlineMotion left, OutlineMotion right, const Rational &clearance = 0,
+                                          const ContactOptions &options = {}, const ComparisonLimits &limits = {},
                                           std::stop_token stop = {});
 
 } // namespace glyphometry

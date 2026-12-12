@@ -511,6 +511,38 @@ int gm_sweep_clearance(const gm_outline_t *left_start, const gm_outline_t *left_
     });
 }
 
+int gm_first_contact(const gm_outline_t *left_start, const gm_outline_t *left_end,
+                     const gm_outline_t *right_start, const gm_outline_t *right_end,
+                     double clearance, double axis_tolerance, gm_contact_result_t *out) {
+    return invoke<int>([&]() {
+        using namespace glyphometry;
+        if (!out || !std::isfinite(clearance) || clearance < 0 || !std::isfinite(axis_tolerance) ||
+            axis_tolerance < 0 || axis_tolerance > 1)
+            return set_error("invalid clearance, axis tolerance or output", 0);
+        for (const auto *outline : {left_start, left_end, right_start, right_end})
+            if (!outline || outline->open_contour)
+                return set_error("expected four closed outlines", 0);
+
+        const auto result = first_contact({left_start->outline, left_end->outline},
+                                          {right_start->outline, right_end->outline},
+                                          Rational(clearance), {Rational(axis_tolerance)});
+        if (!result.certificate)
+            return set_error("invalid masters or contact limit reached", 0);
+        const auto &proof = *result.certificate;
+        gm_contact_result_t value{};
+        value.target_met = result.target_met;
+        value.safe_before = outward(proof.safe_before, false);
+        if (const auto time = proof.first_axis()) {
+            value.decision = GM_CONTACT_WITHIN;
+            value.first_axis = {value.safe_before, outward(time->upper, true)};
+        } else {
+            value.decision = proof.decision == SweepDecision::clear ? GM_CONTACT_CLEAR : GM_CONTACT_UNDECIDED;
+        }
+        *out = value;
+        return 1;
+    });
+}
+
 int gm_compare_ink(const gm_outline_t *a, const gm_outline_t *b, const gm_ink_window_t *window,
                    double max_area_width, gm_ink_result_t *out) {
     return invoke<int>([&]() {

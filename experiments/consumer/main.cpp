@@ -26,6 +26,10 @@ int main() {
   const auto sweep = sweep_clearance({box, box}, {box, box});
   if (!sweep.certificate || sweep.certificate->compare(0) != SweepDecision::within)
     return 1;
+  const auto contact = first_contact({box, box}, {box, box});
+  if (!contact.certificate || !contact.target_met ||
+      contact.certificate->first_axis() != MeasureInterval{0, 0})
+    return 1;
   const auto ink = compare_ink(box, box);
   if (!ink.certificate || !ink.target_met || ink.certificate->shared != 4)
     return 1;
@@ -41,6 +45,8 @@ int main() {
   if (!verification::verify_shape(box, box, shapes.matches.front()).accepted)
     return 1;
   if (!verification::verify_sweep({box, box}, {box, box}, *sweep.certificate).accepted)
+    return 1;
+  if (!verification::verify_contact({box, box}, {box, box}, 0, *contact.certificate).accepted)
     return 1;
   verification::Inputs in;
   in.left.raw = box;

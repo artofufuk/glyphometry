@@ -18,7 +18,7 @@ cmake --install build --prefix "$PWD/install"
 ## use with cmake
 
 ```cmake
-find_package(glyphometry 0.15 CONFIG REQUIRED COMPONENTS core)
+find_package(glyphometry 0.16 CONFIG REQUIRED COMPONENTS core)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry)
 ```
 
@@ -50,7 +50,7 @@ and a partition of both input paths into corresponding Bézier pieces.
 ## reference
 
 - [C++ geometry and C11 interface](docs/library.md)
-- [Minimum clearance over a continuous interpolation axis](docs/sweep.md)
+- [Minimum clearance](docs/sweep.md) and [first contact along an interpolation axis](docs/contact.md)
 - [Affine equivalence and outline indexing](docs/shapes.md)
 - [Area, overlap and ink changes](docs/ink.md)
 - [Font comparisons and mark placement](docs/examples.md)

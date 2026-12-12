@@ -1,7 +1,8 @@
 outline math for font tools
 
 For two moving boundaries over one design axis, see
-[continuous clearance](sweep.md) and the C11 function `gm_sweep_clearance`.
+[continuous clearance](sweep.md) and [first contact](contact.md).
+The C11 functions are `gm_sweep_clearance` and `gm_first_contact`.
 
 See [affine shape search](shapes.md) for `shape_key`, `index_shapes`,
 `match_shapes`, independent replay and the C11 shape interface.
@@ -474,6 +475,6 @@ passing `-DGLYPHOMETRY_BUILD_SHARED_C_API=ON` to cmake installs the shared
 library. a c11 project can link it with the following two commands.
 
 ```cmake
-find_package(glyphometry 0.15 CONFIG REQUIRED COMPONENTS c_api)
+find_package(glyphometry 0.16 CONFIG REQUIRED COMPONENTS c_api)
 target_link_libraries(my_program PRIVATE glyphometry::c_api)
 ```

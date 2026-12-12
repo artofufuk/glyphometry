@@ -76,6 +76,18 @@ int main(int argc, char **argv) {
     require(start && end && gm_sweep_clearance(sq1, sq1, start, end, 0, &sweep) && sweep.target_met &&
                 sweep.distance.upper == 0 && sweep.witness_axis.lower == 1.0 / 3.0 &&
                 sweep.witness_axis.upper == nextafter(1.0 / 3.0, INFINITY), "isolated contact");
+    gm_contact_result_t contact;
+    require(gm_first_contact(sq1, sq1, start, end, 0, 0, &contact) && contact.target_met &&
+                contact.decision == GM_CONTACT_WITHIN && contact.safe_before == 1.0 / 3.0 &&
+                contact.first_axis.upper == nextafter(1.0 / 3.0, INFINITY), "first contact rounding");
+    require(gm_first_contact(sq1, sq1, sq2, sq2, 2, 0, &contact) && contact.target_met &&
+                contact.decision == GM_CONTACT_CLEAR && contact.safe_before == 1, "separated throughout");
+    require(!gm_first_contact(sq1, sq1, sq2, sq2, NAN, 0, &contact) &&
+                !gm_first_contact(sq1, sq1, sq2, sq2, -1, 0, &contact) &&
+                !gm_first_contact(sq1, sq1, sq2, sq2, 0, INFINITY, &contact) &&
+                !gm_first_contact(NULL, sq1, sq2, sq2, 0, 0, &contact) &&
+                !gm_first_contact(sq1, sq1, sq2, sq2, 0, 0, NULL) && contact.decision == GM_CONTACT_CLEAR,
+            "invalid first contact preserves output");
     gm_outline_free(start);
     gm_outline_free(end);
     gm_ink_result_t ink;

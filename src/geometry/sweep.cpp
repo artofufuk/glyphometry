@@ -1,18 +1,7 @@
-#include <glyphometry/sweep.hpp>
-#include <glyphometry/verifier.hpp>
-
+#include "sweep_internal.hpp"
 #include "bezier_split.hpp"
-#include "comparison_limits.hpp"
 
-#include <algorithm>
-#include <queue>
-#include <utility>
-
-namespace glyphometry {
-namespace {
-
-using detail::ComparisonBudget;
-using Curves = std::array<Segment, 2>;
+namespace glyphometry::sweep_detail {
 
 Point difference(const Point &p, const Point &q) {
     return {p.x - q.x, p.y - q.y};
@@ -94,12 +83,6 @@ std::vector<Vertex> hull(const Curves &a, const Curves &b, const ComparisonBudge
     return boundary;
 }
 
-struct Projection {
-    SweepNode support;
-    Rational lower{};
-    std::array<Rational, 2> parameters{};
-};
-
 // Convex weights on control differences give trial curve parameters.
 // Only evaluation on the actual curves can certify the upper bound.
 Projection project(const Curves &a, const Curves &b, const ComparisonBudget &budget) {
@@ -127,6 +110,7 @@ Projection project(const Curves &a, const Curves &b, const ComparisonBudget &bud
         if (i && d2 >= result.lower)
             continue;
         result.lower = d2;
+        result.closest = mix(p.p, q.p, t);
         result.support = d2 == 0 ? SweepNode{} : SweepNode{SweepStep::support, p.id, q.id};
         for (unsigned d = 0; d < 2; ++d)
             result.parameters[d] =
@@ -142,18 +126,7 @@ Rational dot(const Point &p, const Point &q) {
 // Each Bernstein coefficient of ||A(u,t) - B(v,t)||^2 in u,v is a
 // quadratic in t. Accumulate its power coefficients before minimizing
 // on [0,1]. The sum of product weights supplies the normalization.
-struct Quadratic {
-    Rational c{}, b{}, a{};
-    unsigned weight{};
-
-    Rational minimum() const {
-        if (b < 0 && 2 * a + b > 0)
-            return (c - b * b / (4 * a)) / weight;
-        return (a + b < 0 ? Rational(a + b + c) : c) / weight;
-    }
-};
-
-Rational coefficient_bound(const Curves &a, const Curves &b, const ComparisonBudget &budget) {
+std::vector<Quadratic> coefficient_net(const Curves &a, const Curves &b, const ComparisonBudget &budget) {
     struct Term {
         Point origin, velocity;
         std::size_t index;
@@ -184,31 +157,16 @@ Rational coefficient_bound(const Curves &a, const Curves &b, const ComparisonBud
             c.a = budget.bounded(c.a + w * dot(p.velocity, q.velocity));
         }
     }
+    return coefficients;
+}
+
+Rational coefficient_bound(const Curves &a, const Curves &b, const ComparisonBudget &budget) {
+    const auto coefficients = coefficient_net(a, b, budget);
     Rational bound = budget.bounded(coefficients.front().minimum());
     for (const auto &c : coefficients)
         bound = std::min(bound, budget.bounded(c.minimum()));
     return bound;
 }
-
-struct Domain {
-    Rational lo{}, hi{1};
-    Rational at(const Rational &t) const { return lo + (hi - lo) * t; }
-};
-
-struct Cell {
-    Curves a, b;
-    SweepPosition left, right;
-    std::array<Domain, 3> spans{};
-    unsigned depth{};
-    std::size_t tree{};
-    Rational lower{};
-
-    bool operator<(const Cell &other) const {
-        if (lower != other.lower)
-            return lower > other.lower;
-        return tree > other.tree;
-    }
-};
 
 SweepWitness sample(const Cell &cell, const std::array<Rational, 2> &uv, const ComparisonBudget &budget) {
     std::array<Point, 2> a, b;
@@ -226,18 +184,18 @@ SweepWitness sample(const Cell &cell, const std::array<Rational, 2> &uv, const C
     return witness;
 }
 
-// Bounds on the three partial derivatives in the local unit cube.
-// Common translation cancels before choosing the subdivision direction.
+Rational curve_variation(const Curves &curves) {
+    const auto degree = curves[0].size() - 1;
+    Rational d2{};
+    for (const auto &c : curves)
+        for (std::size_t i = 1; i < c.size(); ++i)
+            d2 = std::max(d2, square(difference(c[i], c[i - 1])));
+    return d2 * degree * degree;
+}
+
+// Common translation cancels in the bound on the axis derivative.
 unsigned longest(const Cell &cell, const ComparisonBudget &budget) {
-    auto derivative = [](const Curves &curves) {
-        const auto degree = curves[0].size() - 1;
-        Rational d2{};
-        for (const auto &c : curves)
-            for (std::size_t i = 1; i < c.size(); ++i)
-                d2 = std::max(d2, square(difference(c[i], c[i - 1])));
-        return Rational(d2 * degree * degree);
-    };
-    std::array<Rational, 3> d{derivative(cell.a), derivative(cell.b), 0};
+    std::array<Rational, 3> d{curve_variation(cell.a), curve_variation(cell.b), 0};
     for (std::size_t i = 0; i < cell.a[0].size(); ++i) {
         const auto p = difference(cell.a[1][i], cell.a[0][i]);
         for (std::size_t j = 0; j < cell.b[0].size(); ++j) {
@@ -279,15 +237,48 @@ bool narrow(const MeasureInterval &d2, const Rational &tolerance) {
     return rest <= 0 || rest * rest <= 4 * t2 * d2.lower;
 }
 
-struct Branch {
-    SweepNode node{};
-    std::size_t children{};
-};
+Cell Forest::root(OutlineMotion a, OutlineMotion b, std::size_t i, std::size_t j, std::size_t k, std::size_t l) {
+    const auto index = branches.size();
+    branches.emplace_back();
+    Cell cell{{a.start.contours[i][j], a.end.contours[i][j]},
+              {b.start.contours[k][l], b.end.contours[k][l]},
+              {i, j, 0},
+              {k, l, 0}};
+    cell.tree = index;
+    return cell;
+}
+
+Cell Forest::split(Cell &low, unsigned axis) {
+    const SweepStep cuts[]{SweepStep::split_left, SweepStep::split_right, SweepStep::split_axis};
+    branches[low.tree] = {{cuts[axis], 0, 0}, branches.size()};
+    low.tree = branches.size();
+    branches.resize(branches.size() + 2);
+    Cell high = low;
+    ++high.tree;
+    bisect(low, high, axis);
+    return high;
+}
+
+void Forest::emit(std::size_t index, std::vector<SweepNode> &out) const {
+    const auto &branch = branches[index];
+    out.push_back(branch.node);
+    if (branch.children) {
+        emit(branch.children, out);
+        emit(branch.children + 1, out);
+    }
+}
+
+std::vector<SweepNode> Forest::partition(std::size_t roots) const {
+    std::vector<SweepNode> out;
+    out.reserve(branches.size());
+    for (std::size_t i = 0; i < roots; ++i)
+        emit(i, out);
+    return out;
+}
 
 class Search {
     const SweepOptions &options;
     ComparisonBudget &budget;
-    std::vector<Branch> branches;
     std::priority_queue<Cell> pending;
     std::optional<Rational> frozen;
     SweepCertificate proof;
@@ -303,6 +294,13 @@ class Search {
         }
     }
 
+  public:
+    Forest forest;
+    Search(const SweepOptions &options, ComparisonBudget &budget) : options(options), budget(budget) {}
+    bool met(const SweepCertificate &certificate) const {
+        return narrow(certificate.distance2, options.tolerance);
+    }
+
     void visit(Cell cell) {
         budget.visit();
         if (sampled && proof.distance2.upper == 0) {
@@ -310,7 +308,7 @@ class Search {
             return;
         }
         const auto projection = project(cell.a, cell.b, budget);
-        branches[cell.tree].node = projection.support;
+        forest.leaf(cell) = projection.support;
         cell.lower = projection.lower;
         if (!sampled || cell.lower < proof.distance2.upper) {
             consider(cell, projection.parameters);
@@ -323,31 +321,8 @@ class Search {
             frozen = cell.lower;
     }
 
-    void emit(std::size_t index) {
-        const auto &branch = branches[index];
-        proof.partition.push_back(branch.node);
-        if (branch.children) {
-            emit(branch.children);
-            emit(branch.children + 1);
-        }
-    }
-
-  public:
-    Search(const SweepOptions &options, ComparisonBudget &budget) : options(options), budget(budget) {}
-
-    void root(OutlineMotion a, OutlineMotion b, std::size_t i, std::size_t j, std::size_t k, std::size_t l) {
-        const auto index = branches.size();
-        branches.emplace_back();
-        Cell cell{{a.start.contours[i][j], a.end.contours[i][j]},
-                  {b.start.contours[k][l], b.end.contours[k][l]},
-                  {i, j, 0},
-                  {k, l, 0}};
-        cell.tree = index;
-        visit(std::move(cell));
-    }
-
     SweepCertificate refine() {
-        const auto roots = branches.size();
+        const auto roots = forest.size();
         auto &leaves = budget.stats.certificate_pieces;
         leaves = roots;
         while (true) {
@@ -361,30 +336,22 @@ class Search {
             pending.pop();
             // Pay for the polynomial test only at the front of the queue.
             // A stronger lower bound can retire a cell without a split.
-            if (branches[low.tree].node.step != SweepStep::bernstein) {
+            if (forest.leaf(low).step != SweepStep::bernstein) {
                 const auto bound = coefficient_bound(low.a, low.b, budget);
                 if (bound > low.lower) {
                     low.lower = bound;
-                    branches[low.tree].node = {SweepStep::bernstein};
+                    forest.leaf(low) = {SweepStep::bernstein};
                     pending.push(std::move(low));
                     continue;
                 }
             }
             const auto axis = longest(low, budget);
-            const SweepStep cuts[]{SweepStep::split_left, SweepStep::split_right, SweepStep::split_axis};
-            branches[low.tree] = {{cuts[axis], 0, 0}, branches.size()};
-            low.tree = branches.size();
-            branches.resize(branches.size() + 2);
-            Cell high = low;
-            ++high.tree;
-            bisect(low, high, axis);
+            auto high = forest.split(low, axis);
             visit(std::move(low));
             visit(std::move(high));
             ++leaves;
         }
-        proof.partition.reserve(branches.size());
-        for (std::size_t i = 0; i < roots; ++i)
-            emit(i);
+        proof.partition = forest.partition(roots);
         return std::move(proof);
     }
 };
@@ -403,54 +370,37 @@ bool compatible(OutlineMotion motion) {
     return true;
 }
 
-} // namespace
+void validate(OutlineMotion a, OutlineMotion b, ComparisonBudget &budget) {
+    const std::array inputs{&a.start, &a.end, &b.start, &b.end};
+    std::array<std::size_t, 4> counts{};
+    for (std::size_t i = 0; i < inputs.size(); ++i) {
+        counts[i] = budget.validate_input(*inputs[i]);
+        if (inputs[i]->frame != a.start.frame || inputs[i]->units_per_em != a.start.units_per_em)
+            throw SweepStatus::incompatible_masters;
+    }
+    if (!compatible(a) || !compatible(b))
+        throw SweepStatus::incompatible_masters;
+    if (!counts[0] || !counts[2])
+        throw SweepStatus::empty;
+    if (counts[0] > budget.limits.max_certificate_pieces / counts[2])
+        throw SweepStatus::limit;
+    budget.stats.left_segments = counts[0];
+    budget.stats.right_segments = counts[2];
+}
+
+} // namespace glyphometry::sweep_detail
+
+namespace glyphometry {
 
 SweepResult sweep_clearance(OutlineMotion a, OutlineMotion b, const SweepOptions &options,
                             const ComparisonLimits &limits, std::stop_token stop) {
-    SweepResult result;
-    ComparisonBudget budget{limits, stop, result.stats};
-    try {
-        if (options.tolerance < 0 || options.max_depth > 96)
-            return result;
-        const std::array inputs{&a.start, &a.end, &b.start, &b.end};
-        std::array<std::size_t, 4> counts{};
-        for (std::size_t i = 0; i < inputs.size(); ++i) {
-            counts[i] = budget.validate_input(*inputs[i]);
-            if (inputs[i]->frame != a.start.frame || inputs[i]->units_per_em != a.start.units_per_em)
-                throw SweepStatus::incompatible_masters;
-        }
-        if (!compatible(a) || !compatible(b))
-            throw SweepStatus::incompatible_masters;
-        if (!counts[0] || !counts[2])
-            throw SweepStatus::empty;
-        if (counts[0] > limits.max_certificate_pieces / counts[2] ||
-            detail::bit_size(options.tolerance) > limits.max_coordinate_bits)
+    if (options.tolerance < 0 || options.max_depth > 96)
+        return {};
+    return sweep_detail::run<SweepResult>(a, b, limits, stop, [&](detail::ComparisonBudget &budget) {
+        if (detail::bit_size(options.tolerance) > limits.max_coordinate_bits)
             throw SweepStatus::limit;
-        result.stats.left_segments = counts[0];
-        result.stats.right_segments = counts[2];
-        Search search(options, budget);
-        for (std::size_t i = 0; i < a.start.contours.size(); ++i)
-            for (std::size_t j = 0; j < a.start.contours[i].size(); ++j)
-                for (std::size_t k = 0; k < b.start.contours.size(); ++k)
-                    for (std::size_t l = 0; l < b.start.contours[k].size(); ++l)
-                        search.root(a, b, i, j, k, l);
-        auto proof = search.refine();
-        for (std::size_t i = 0; i < inputs.size(); ++i)
-            proof.hashes[i] = verification::canonical_outline_hash(*inputs[i]);
-        budget.visit(0);
-        result.target_met = narrow(proof.distance2, options.tolerance);
-        result.certificate = std::move(proof);
-        result.status = SweepStatus::bounded;
-    } catch (SweepStatus status) {
-        result.status = status;
-    } catch (StopReason reason) {
-        result.status = reason == StopReason::cancelled         ? SweepStatus::cancelled
-                        : reason == StopReason::invalid_outline ? SweepStatus::invalid_input
-                                                                : SweepStatus::limit;
-    }
-    if (!result.certificate)
-        result.stats.certificate_pieces = 0;
-    return result;
+        return sweep_detail::Search(options, budget);
+    });
 }
 
 } // namespace glyphometry

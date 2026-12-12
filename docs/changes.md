@@ -1,5 +1,16 @@
 changes
 
+0.16.0
+
+- find the earliest time two interpolating outline boundaries reach a
+  clearance threshold with `first_contact` or `gm_first_contact`.
+- retain exact rational times, including double roots. return a proved
+  clear prefix and an attained witness for bounded entries.
+- independently check each prefix with `verify_contact`. distinguish
+  complete separation from an unresolved interval.
+- share the sweep partition, input checks and work budgets between
+  minimum distance and first contact.
+
 0.15.0
 
 - bound the minimum distance between moving outline boundaries along

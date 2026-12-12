@@ -58,9 +58,7 @@ Point corner(const Ends &a, const Ends &b, unsigned id) {
     return minus(a[k][i], b[k][j]);
 }
 
-// A support w proves ||D|| >= ||w|| when w.D >= w.w everywhere.
-// The convex combination property reduces this to the two finite nets.
-Rational support(const Ends &a, const Ends &b, const SweepNode &node, const ComparisonBudget &budget) {
+Point normal(const Ends &a, const Ends &b, const SweepNode &node) {
     const Point p = corner(a, b, node.first), q = corner(a, b, node.second);
     const Point d = minus(q, p);
     const Rational norm = dot(d, d);
@@ -69,6 +67,13 @@ Rational support(const Ends &a, const Ends &b, const SweepNode &node, const Comp
         const Rational r = std::clamp<Rational>(-dot(p, d) / norm, 0, 1);
         w = {p.x + r * d.x, p.y + r * d.y};
     }
+    return w;
+}
+
+// A support w proves ||D|| >= ||w|| when w.D >= w.w everywhere.
+// The convex combination property reduces this to the two finite nets.
+Rational support(const Ends &a, const Ends &b, const SweepNode &node, const ComparisonBudget &budget) {
+    const auto w = normal(a, b, node);
     const Rational bound = budget.bounded(dot(w, w));
     require(bound > 0, "Degenerate support");
     for (unsigned k = 0; k < 2; ++k)
@@ -110,7 +115,8 @@ Rational coefficient(const Term &a, const Term &b) {
     return a.square + b.square - 2 * dot(a.position, b.position);
 }
 
-Rational check_coefficients(const Ends &a, const Ends &b, const ComparisonBudget &budget) {
+Rational check_coefficients(const Ends &a, const Ends &b, const ComparisonBudget &budget,
+                            const std::optional<Rational> &open_end = {}) {
     auto at_endpoints = [](const Ends &curves) {
         return std::array{elevate_norm(curves[0]), elevate_norm(restrict_axis(curves, false)[1]),
                           elevate_norm(curves[1])};
@@ -127,16 +133,71 @@ Rational check_coefficients(const Ends &a, const Ends &b, const ComparisonBudget
             if (mid < value)
                 value = (left * right - mid * mid) / (left + right - 2 * mid);
             value = budget.bounded(value);
+            if (open_end && value == *open_end)
+                require(left > value && right == value, "Equality before the safe prefix ends");
             if (!bound || value < *bound)
                 bound = std::move(value);
         }
-    require(*bound > 0, "Nonpositive coefficient certificate");
+    require(open_end ? *bound >= *open_end : *bound > 0, "Insufficient coefficient bound");
     return *bound;
+}
+
+Ends prefix(const Ends &net, const Rational &t) {
+    Ends restricted = net;
+    for (std::size_t i = 0; i < net[0].size(); ++i) {
+        const Point &p = net[0][i], &q = net[1][i];
+        restricted[1][i] = {(1 - t) * p.x + t * q.x, (1 - t) * p.y + t * q.y};
+    }
+    return restricted;
+}
+
+// Prove strict separation over [0,t), or [0,1] for a clear result.
+// Restriction and sign checks avoid solving the producer's root equations.
+void check_prefix(const Ends &a, const Ends &b, const SweepNode &node, const ComparisonBudget &budget,
+                  const ContactCertificate &contact) {
+    const auto &t = contact.safe_before;
+    if (node.step == SweepStep::perpendicular)
+        require(node.first < 2 && node.second < 2, "Invalid chord selector");
+    if (t == 0) {
+        if (node.step == SweepStep::support)
+            (void)normal(a, b, node);
+        return;
+    }
+    const bool closed = contact.decision == SweepDecision::clear;
+    const auto r2 = budget.bounded(contact.clearance * contact.clearance);
+    const auto left = prefix(a, t), right = prefix(b, t);
+    if (node.step == SweepStep::bernstein) {
+        if (closed)
+            require(check_coefficients(left, right, budget) > r2, "Contact in a clear interval");
+        else
+            (void)check_coefficients(left, right, budget, r2);
+        return;
+    }
+    Point w;
+    if (node.step == SweepStep::perpendicular) {
+        const auto &row = node.first == 0 ? a[0] : b[0];
+        const auto edge = node.second == 0 ? minus(row.back(), row.front()) : minus(row.front(), row.back());
+        w = {-edge.y, edge.x};
+    } else {
+        require(node.step == SweepStep::support, "Missing separation bound");
+        w = normal(a, b, node);
+    }
+    const auto threshold = budget.bounded(dot(w, w) * r2);
+    for (unsigned k = 0; k < 2; ++k)
+        for (const auto &p : left[k])
+            for (const auto &q : right[k]) {
+                const auto projected = budget.bounded(dot(w, minus(p, q)));
+                const auto square = budget.bounded(projected * projected);
+                const bool strict = closed || k == 0;
+                require(projected >= 0 && (strict ? square > threshold : square >= threshold),
+                        "Invalid separating direction");
+            }
 }
 
 struct Replay {
     const std::vector<SweepNode> &nodes;
     const ComparisonBudget &budget;
+    const ContactCertificate *contact{};
     std::size_t cursor{};
     std::optional<Rational> minimum{};
 
@@ -144,7 +205,7 @@ struct Replay {
         budget.visit();
         require(cursor < nodes.size() && depth <= 96, "Truncated or overdeep partition");
         const auto &node = nodes[cursor++];
-        if (node.step != SweepStep::support)
+        if (node.step != SweepStep::support && node.step != SweepStep::perpendicular)
             require(!node.first && !node.second, "Unexpected support indices");
         switch (node.step) {
         case SweepStep::split_left:
@@ -156,9 +217,13 @@ struct Replay {
             visit(a, restrict_half(b, true), depth + 1);
             return;
         case SweepStep::split_axis:
+            require(!contact, "Unexpected time subdivision");
             visit(restrict_axis(a, false), restrict_axis(b, false), depth + 1);
             visit(restrict_axis(a, true), restrict_axis(b, true), depth + 1);
             return;
+        case SweepStep::perpendicular:
+            require(contact != nullptr, "Unexpected chord support");
+            break;
         case SweepStep::zero:
         case SweepStep::bernstein:
         case SweepStep::support:
@@ -167,6 +232,10 @@ struct Replay {
             throw std::invalid_argument("Invalid partition step");
         }
         require(++budget.stats.certificate_pieces <= budget.limits.max_certificate_pieces, "Too many leaves");
+        if (contact) {
+            check_prefix(a, b, node, budget, *contact);
+            return;
+        }
         Rational bound{};
         if (node.step == SweepStep::support)
             bound = support(a, b, node, budget);
@@ -204,49 +273,91 @@ void validate_pair(const OutlineMotion &motion) {
     }
 }
 
-} // namespace
+void validate_inputs(OutlineMotion a, OutlineMotion b, const std::array<std::string, 4> &hashes,
+                     const ComparisonBudget &budget) {
+    const std::array inputs{&a.start, &a.end, &b.start, &b.end};
+    for (std::size_t i = 0; i < inputs.size(); ++i) {
+        const auto &input = *inputs[i];
+        require(budget.validate_input(input) > 0, "Empty outline");
+        require(input.units_per_em == a.start.units_per_em && input.frame == a.start.frame, "Grid mismatch");
+        require(canonical_outline_hash(input) == hashes[i], "Outline digest mismatch");
+    }
+    validate_pair(a);
+    validate_pair(b);
+}
 
-Verdict verify_sweep(OutlineMotion a, OutlineMotion b, const SweepCertificate &proof,
-                     const ComparisonLimits &limits, std::stop_token stop) {
+Rational witness_distance(OutlineMotion a, OutlineMotion b, const SweepWitness &w,
+                          const ComparisonBudget &budget) {
+    const auto t = budget.bounded(w.axis);
+    require(t >= 0 && t <= 1, "Axis outside the unit interval");
+    const auto left = at(a, w.left, t, budget), right = at(b, w.right, t, budget);
+    require(left == w.point_left && right == w.point_right, "Witness point mismatch");
+    const auto delta = minus(left, right);
+
+    return budget.bounded(dot(delta, delta));
+}
+
+void replay_partition(OutlineMotion a, OutlineMotion b, Replay &replay) {
+    for (std::size_t i = 0; i < a.start.contours.size(); ++i)
+        for (std::size_t j = 0; j < a.start.contours[i].size(); ++j) {
+            const Ends first{a.start.contours[i][j], a.end.contours[i][j]};
+            for (std::size_t k = 0; k < b.start.contours.size(); ++k)
+                for (std::size_t l = 0; l < b.start.contours[k].size(); ++l)
+                    replay.visit(first, {b.start.contours[k][l], b.end.contours[k][l]});
+        }
+    replay.budget.visit(0);
+    require(replay.cursor == replay.nodes.size(), "Trailing partition nodes");
+}
+
+template <class Check> Verdict verify(const ComparisonLimits &limits, std::stop_token stop, Check check) {
     WorkStats stats{};
     ComparisonBudget budget{limits, stop, stats};
     try {
-        const std::array inputs{&a.start, &a.end, &b.start, &b.end};
-        for (std::size_t i = 0; i < inputs.size(); ++i) {
-            const auto &input = *inputs[i];
-            require(budget.validate_input(input) > 0, "Empty outline");
-            require(input.units_per_em == a.start.units_per_em && input.frame == a.start.frame, "Grid mismatch");
-            require(canonical_outline_hash(input) == proof.hashes[i], "Outline digest mismatch");
-        }
-        validate_pair(a);
-        validate_pair(b);
-        const auto &w = proof.witness;
-        const auto t = budget.bounded(w.axis);
-        require(t >= 0 && t <= 1, "Axis outside the unit interval");
-        const auto left = at(a, w.left, t, budget), right = at(b, w.right, t, budget);
-        require(left == w.point_left && right == w.point_right, "Witness point mismatch");
-        const auto delta = minus(left, right);
-        require(budget.bounded(dot(delta, delta)) == proof.distance2.upper, "Wrong upper bound");
-
-        Replay replay{proof.partition, budget};
-        for (std::size_t i = 0; i < a.start.contours.size(); ++i)
-            for (std::size_t j = 0; j < a.start.contours[i].size(); ++j) {
-                const Ends first{a.start.contours[i][j], a.end.contours[i][j]};
-                for (std::size_t k = 0; k < b.start.contours.size(); ++k)
-                    for (std::size_t l = 0; l < b.start.contours[k].size(); ++l)
-                        replay.visit(first, {b.start.contours[k][l], b.end.contours[k][l]});
-            }
-        budget.visit(0);
-        require(replay.cursor == proof.partition.size(), "Trailing partition nodes");
-        require(replay.minimum && *replay.minimum == proof.distance2.lower &&
-                    *replay.minimum <= proof.distance2.upper,
-                "Wrong lower bound");
-        return {true, "verified sweep"};
+        return check(budget);
     } catch (StopReason reason) {
         return {false, reason == StopReason::cancelled ? "cancelled" : "invalid input or replay limit"};
     } catch (const std::exception &error) {
         return {false, error.what()};
     }
+}
+} // namespace
+
+Verdict verify_sweep(OutlineMotion a, OutlineMotion b, const SweepCertificate &proof,
+                     const ComparisonLimits &limits, std::stop_token stop) {
+    return verify(limits, stop, [&](const ComparisonBudget &budget) -> Verdict {
+        validate_inputs(a, b, proof.hashes, budget);
+        require(witness_distance(a, b, proof.witness, budget) == proof.distance2.upper, "Wrong upper bound");
+        Replay replay{proof.partition, budget};
+        replay_partition(a, b, replay);
+        require(replay.minimum && *replay.minimum == proof.distance2.lower &&
+                    *replay.minimum <= proof.distance2.upper,
+                "Wrong lower bound");
+        return {true, "verified sweep"};
+    });
+}
+
+Verdict verify_contact(OutlineMotion a, OutlineMotion b, const Rational &clearance,
+                       const ContactCertificate &proof, const ComparisonLimits &limits, std::stop_token stop) {
+    return verify(limits, stop, [&](const ComparisonBudget &budget) -> Verdict {
+        validate_inputs(a, b, proof.hashes, budget);
+        require(detail::bit_size(clearance) <= limits.max_coordinate_bits && clearance >= 0 &&
+                    clearance == proof.clearance,
+                "Unexpected clearance");
+        const auto t = budget.bounded(proof.safe_before);
+        require(t >= 0 && t <= 1, "Invalid prefix endpoint");
+        if (proof.decision == SweepDecision::within) {
+            require(proof.witness && proof.witness->axis >= t, "Missing or premature witness");
+            require(witness_distance(a, b, *proof.witness, budget) <= clearance * clearance,
+                    "Witness exceeds clearance");
+        } else {
+            require(!proof.witness && (proof.decision == SweepDecision::undecided ||
+                                       (proof.decision == SweepDecision::clear && t == 1)),
+                    "Inconsistent decision");
+        }
+        Replay replay{proof.partition, budget, &proof};
+        replay_partition(a, b, replay);
+        return {true, "verified first contact"};
+    });
 }
 
 } // namespace glyphometry::verification

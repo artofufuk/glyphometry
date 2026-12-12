@@ -131,6 +131,28 @@ GM_API int gm_sweep_clearance(const gm_outline_t *left_start, const gm_outline_t
                              const gm_outline_t *right_start, const gm_outline_t *right_end,
                              double tolerance, gm_sweep_result_t *out);
 
+typedef enum gm_contact_decision {
+    GM_CONTACT_UNDECIDED = 0,
+    GM_CONTACT_CLEAR = 1,
+    GM_CONTACT_WITHIN = 2
+} gm_contact_decision_t;
+
+typedef struct gm_contact_result {
+    gm_contact_decision_t decision;
+    double safe_before;
+    gm_interval_t first_axis;
+    int target_met;
+} gm_contact_result_t;
+
+/* First time the boundary distance is <= clearance. first_axis is valid
+ * only for GM_CONTACT_WITHIN. [0, safe_before) is strictly clear even for
+ * an undecided result. GM_CONTACT_CLEAR covers [0,1]. The requested width
+ * is in axis units and is tested before outward rounding. Returns 0
+ * without changing *out on failure. */
+GM_API int gm_first_contact(const gm_outline_t *left_start, const gm_outline_t *left_end,
+                           const gm_outline_t *right_start, const gm_outline_t *right_end,
+                           double clearance, double axis_tolerance, gm_contact_result_t *out);
+
 typedef struct gm_ink_window {
     double xmin, ymin, xmax, ymax;
 } gm_ink_window_t;

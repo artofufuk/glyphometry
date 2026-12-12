@@ -20,6 +20,7 @@ add_library(glyphometry STATIC
     src/geometry/section.cpp
     src/geometry/shape.cpp
     src/geometry/sweep.cpp
+    src/geometry/contact.cpp
     src/geometry/winding.cpp
     src/geometry/winding_moments.cpp
     src/geometry/fill_moments.cpp
