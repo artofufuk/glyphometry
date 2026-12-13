@@ -1,4 +1,122 @@
-# glyphometry 0.20.0 validation
+# glyphometry 0.21.0 validation
+
+## between variation knots
+
+The [lattice query](docs/variable.md#every-encoded-position-on-one-axis)
+checks all 16385 weight ticks on a default-to-extreme span. The comparison
+uses unhinted 26.6 outlines at one pixel per font unit. All other axes
+stay at their defaults. The threshold is strictly greater than one font
+unit of displacement from the blend of the two endpoint drawings.
+
+```text
+family           weight       glyphs    above    decisions differ    disjoint peaks
+Raleway          100..900       1071      987                   0                 0
+Source Sans 3    200..900       2478      504                   0                 0
+Fraunces         100..900        698        6                   0                 0
+```
+
+The earlier fixed-point knot grids found 985 crossings in Raleway and
+458 in Source Sans 3. Every one remains above the threshold. Another
+48 glyphs pass the knot check and fail on an interior tick. In Raleway
+these are glyphs 662 and 762. For glyph 662 the knot peak is about
+0.994678. One tick later the error is about 1.003248. This is a
+difference in coverage. The sampled reports still describe the
+positions they evaluated.
+
+The [independent replay](experiments/variation/check_samples.cpp)
+loads 69587095 glyph positions with FreeType 2.15.0. Neither the library
+nor its polynomial solver is linked into this checker. It computes
+displacements from the stored point lists and walks each closed contour
+cyclically. For a quadratic residual with controls a, b and c, the
+Bernstein coefficients of its squared norm are
+
+```text
+dot(a,a)  dot(a,b)  (dot(a,c) + 2 dot(b,b)) / 3  dot(b,c)  dot(c,c)
+```
+
+The largest coefficient bounds the curve from above. Endpoints give
+attained lower bounds. The checker subdivides unresolved arcs using
+rational arithmetic until the squared interval is at most 2^(-32) wide
+and the strict threshold decision is known. It requires overlap with
+the reported peak. For each nonzero result it also isolates the reported
+segment and restricts the curve to the reported parameter interval.
+The restricted upper bound must reach the claimed lower bound. A
+crossing needs an attained value above the threshold there. Changing
+only the reported tick of Raleway glyph 1 to 1/16384 caused rejection.
+
+## component placement and point rounding
+
+The 0.20.0 fixed-point reader disagreed with FreeType on 3 of 698 glyphs
+in Fraunces at post-avar ticks (opsz 0, wght -5861, SOFT 12013, WONK 0).
+There were 100 unequal controls out of 69369. The maximum absolute
+coordinate difference was 33541/16 font units. The sampled transforms
+had interchanged the two off-diagonal coefficients. Correcting the
+matrix order removed all 100 differences. The exact path already used
+the OpenType order.
+
+At the same location, binary32 drawings also exposed accumulation
+order in sparse and dense tuples, the starting offset of a component
+and the rounding of a shear product. The [callback comparison](experiments/variation/binary32_check.cpp)
+now agrees with HarfBuzz 15.2.0 at all 71176 reported positions for
+this font. The mixed-location run across all 18 pinned fonts compared
+1221869 positions and found no differences in coordinates or path
+commands. It uses one position per font. Floating-point contraction
+and different engine builds can affect these results.
+
+The [stored point comparison](experiments/variation/lattice_check.cpp)
+uses the [18 pinned revisions](experiments/variation/lattice-fonts.txt)
+at 1x and 16x units per em. The inventory pass covers every glyph at
+9 or 17 mixed positions per font. The second pass traverses every weight
+tick of 29 selected glyphs, including letters from nine non-Latin scripts.
+The two passes can visit the same position.
+
+```text
+pass                glyph instances     stored positions    differences
+inventory                    522072              23446584              0
+weight sweeps               1540154              72518402              0
+```
+
+The checks compare both point coordinates, on-curve flags and contour
+end indices. The 24 earlier reports on six fonts were regenerated and
+compared byte for byte with 0.20.0. These are finite experiments on
+specific inputs. They do not establish universal engine agreement,
+cover hint programs or rank unrelated font operations.
+
+## reproduce
+
+```sh
+cmake --preset release
+cmake --build --preset release --parallel 4
+ctest --preset release --parallel 4 --timeout 420
+cmake --build --preset release --parallel 4 --target check_lattice
+cmake -DBIN="$PWD/out/build/release" -DWORK="$PWD/out/lattice" \
+    -P experiments/variation/lattice.cmake
+```
+
+Add `-DOFFLINE=ON` before `-P` for the bundled Raleway replay and
+altered-witness test only. The full run downloads fonts with SHA-256
+checks. FreeType is required for the optional experiments. The binary32
+check runs when HarfBuzz 11.2 or later was found. The core library
+requires neither reference engine.
+
+The [benchmark](experiments/variation/lattice_benchmark.cpp) compares
+the same 16385 positions of Raleway glyph 662. Run each mode in a
+separate process. Each takes five measurements after font loading and
+glyph decoding. The timings include building either the sample list
+or the fixed program. Both modes must give the exact squared peak
+270182149/268435456 and a witness at weight tick 6555.
+
+```sh
+vf=fixtures/raleway/source/Raleway.ttf
+out/build/release/glyphometry-lattice-benchmark "$vf" sampled
+out/build/release/glyphometry-lattice-benchmark "$vf" lattice
+```
+
+The [release archive](https://github.com/artofufuk/glyphometry/releases/tag/v0.21.0)
+includes per-glyph reports, changed decisions, independent replay results,
+benchmark runs and test summaries in `glyphometry-0.21.0-validation.zip`.
+
+## glyphometry 0.20.0 validation
 
 ## rounding at variation knots
 

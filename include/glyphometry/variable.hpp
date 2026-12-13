@@ -51,6 +51,35 @@ private:
     std::shared_ptr<const Impl> impl_;
     explicit VariableGlyph(std::shared_ptr<const Impl> impl);
     friend class VariableFont;
+    friend class FixedGlyph;
+};
+
+struct FixedPoint {
+    std::int64_t x{}, y{};
+    bool operator==(const FixedPoint &) const = default;
+};
+
+// Repeated unhinted 26.6 evaluations on the post-avar F2DOT14 grid.
+// Coordinates are raw ticks in fvar order. Divide output by scale() for
+// font units. The immutable program owns its data and may be shared.
+class FixedGlyph {
+public:
+    explicit FixedGlyph(const VariableGlyph &glyph, unsigned ppem_scale = 1);
+    [[nodiscard]] GlyphId glyph_id() const noexcept;
+    [[nodiscard]] unsigned units_per_em() const noexcept;
+    [[nodiscard]] unsigned scale() const noexcept;
+    [[nodiscard]] std::size_t axis_count() const noexcept;
+    [[nodiscard]] std::size_t point_count() const noexcept;
+    [[nodiscard]] std::size_t evaluation_work() const noexcept;
+    // End indices are inclusive. Bit zero marks stored on-curve points.
+    [[nodiscard]] std::span<const unsigned> ends() const noexcept;
+    [[nodiscard]] std::span<const std::uint8_t> flags() const noexcept;
+    // Supply exactly point_count() positions. No allocation on success.
+    void evaluate(std::span<const std::int16_t> ticks, std::span<FixedPoint> output) const;
+
+private:
+    struct Impl;
+    std::shared_ptr<const Impl> impl_;
 };
 
 struct AdvanceFitOptions {

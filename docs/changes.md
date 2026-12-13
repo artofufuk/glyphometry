@@ -1,5 +1,17 @@
 changes
 
+0.21.0
+
+- correct the two off-diagonal coefficients of component transforms in
+  26.6 and binary32 outlines. the exact transform was already correct.
+- preserve the order of binary32 displacement accumulation, component
+  translation and matrix rounding for mixed variation tuples.
+- add [`FixedGlyph` and `lattice_deviation`](variable.md#every-encoded-position-on-one-axis)
+  for allocation-free point evaluation and exhaustive checks of a
+  single post-avar F2DOT14 interval with continuous curve parameters.
+- add `deviation --lattice`, independent FreeType replay and offline
+  regressions for rotations, rounding plateaus and missed crossings.
+
 0.20.0
 
 - reproduce the effect of fixed-point and binary32 arithmetic on

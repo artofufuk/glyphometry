@@ -19,6 +19,7 @@ struct VariationTuple {
     // Explicit references are needed to replay sparse interpolation after
     // scaling the tuple. An empty list denotes a dense tuple.
     std::vector<unsigned> references;
+    bool private_points{};
 };
 
 [[nodiscard]] Rational tuple_scalar(std::span<const TupleAxis> support, std::span<const Rational> normalized);

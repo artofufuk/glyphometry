@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -384,6 +385,186 @@ std::vector<Axis> axes_for(const Face &face, const boost::json::object &query) {
     return axes;
 }
 
+#ifndef HB_READER
+// Replay default-to-extreme reports independently. Traverse FreeType's
+// cyclic point lists directly. For a quadratic (a,b,c) the quartic
+// squared norm has Bernstein coefficients aa, ab, (ac+2bb)/3, bc, cc.
+// A coefficient test can discard an arc. All remaining arcs use the
+// rational subdivision above, without finding stationary points.
+struct TickReplay {
+    using I = std::int64_t;
+    struct P {
+        I x, y;
+        I dot(P q) const { return x * q.x + y * q.y; }
+        P plus(P q) const { return {x + q.x, y + q.y}; }
+    };
+    static constexpr int steps = 16384;
+    const Reader &reader;
+    unsigned axis;
+    int first;
+    I divisor;
+    TickReplay(const Reader &source, const std::vector<Axis> &axes)
+        : reader(source), axis(source.face.axis(axes.front().first)), first(axes.front().second > 0 ? 0 : -steps),
+          divisor(2LL * steps * 64 * source.scale) {
+        require(axes.size() == 1, "expected one axis for lattice replay");
+    }
+
+    void witness(const boost::json::value &item, const std::vector<P> &d, const std::vector<unsigned> &ends,
+                 const std::vector<int> &tags) const {
+        const auto &loc = item.at("location");
+        const auto contour = loc.at("contour").to_number<unsigned>();
+        const auto segment = loc.at("segment").to_number<unsigned>();
+        const auto &t = loc.at("t").as_array();
+        const auto l = rational(t.at(0)), h = rational(t.at(1));
+        require(t.size() == 2 && l >= 0 && l <= h && h <= 1, "invalid witness interval");
+
+        // Each off-curve control defines one arc. Each consecutive pair
+        // of on-curve points defines one line, including the closing edge.
+        unsigned first_point = 0, path = 0;
+        for (const auto last : ends) {
+            const auto start = first_point;
+            first_point = last + 1;
+            if (start == last && tags[start] == FT_CURVE_TAG_ON)
+                continue;
+            if (path++ != contour)
+                continue;
+            unsigned edge = 0;
+            for (unsigned j = start; j <= last; ++j) {
+                const unsigned i = tags[start] == FT_CURVE_TAG_ON ? (j == last ? start : j + 1) : j;
+                const auto prev = i == start ? last : i - 1;
+                const auto next = i == last ? start : i + 1;
+                const bool line = tags[i] == FT_CURVE_TAG_ON;
+                if ((line && tags[prev] != FT_CURVE_TAG_ON) || edge++ != segment)
+                    continue;
+                const auto point = [&](unsigned k) -> V {
+                    return {R(2 * d[k].x, divisor), R(2 * d[k].y, divisor)};
+                };
+                const auto endpoint = [&](unsigned k) {
+                    return tags[k] == FT_CURVE_TAG_ON ? point(k) : midpoint(point(k), point(i));
+                };
+                const auto a = endpoint(prev), c = line ? point(i) : endpoint(next);
+                const auto b = line ? midpoint(a, c) : point(i);
+                const auto lerp = [](const V &x, const V &y, const R &u) -> V {
+                    return {x.x + u * (y.x - x.x), x.y + u * (y.y - x.y)};
+                };
+                const auto blossom = [&](const R &u, const R &v) {
+                    return lerp(lerp(a, b, u), lerp(b, c, u), v);
+                };
+                Bounds local;
+                local.arc(blossom(l, l), blossom(l, h), blossom(h, h));
+                require(local.upper >= rational(item.at("peak_squared").at(0)), "witness misses reported lower bound");
+                if (item.at("relation").as_string() == "above")
+                    require(local.lower > 1, "witness fails to cross threshold");
+                return;
+            }
+        }
+        throw std::runtime_error("witness segment missing");
+    }
+
+    Bounds measure(unsigned gid, const boost::json::value &item) const {
+        const auto &location = item.at("location");
+        const auto &face = reader.face;
+        Location coords(face.vars->num_axis);
+        const auto load = [&](int k) -> const FT_Outline & {
+            coords[axis] = (first + k) * 4;
+            face.set(coords);
+            checked(FT_Load_Glyph(face.f, gid, FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP | FT_LOAD_IGNORE_TRANSFORM));
+            return face.f->glyph->outline;
+        };
+        const auto &shape = load(0);
+        std::vector<unsigned> ends;
+        std::vector<int> tags;
+        for (int i = 0; i < shape.n_contours; ++i)
+            ends.push_back(shape.contours[i]);
+        for (int i = 0; i < shape.n_points; ++i) {
+            tags.push_back(FT_CURVE_TAG(shape.tags[i]));
+            require(tags.back() == FT_CURVE_TAG_ON || tags.back() == FT_CURVE_TAG_CONIC, "unexpected outline tag");
+        }
+        const auto copy = [&](const FT_Outline &o, std::vector<P> &points) {
+            if (static_cast<std::size_t>(o.n_points) != tags.size() || static_cast<std::size_t>(o.n_contours) != ends.size())
+                throw std::runtime_error("inventory changed");
+            for (std::size_t i = 0; i < ends.size(); ++i)
+                if (static_cast<unsigned>(o.contours[i]) != ends[i])
+                    throw std::runtime_error("contour changed");
+            for (std::size_t i = 0; i < points.size(); ++i) {
+                const auto p = o.points[i];
+                if (FT_CURVE_TAG(o.tags[i]) != tags[i] || p.x < -2147483647 || p.x > 2147483647 ||
+                    p.y < -2147483647 || p.y > 2147483647)
+                    throw std::runtime_error("invalid stored point");
+                points[i] = {p.x, p.y};
+            }
+        };
+        std::vector<P> start(tags.size()), end(tags.size()), d(tags.size());
+        copy(shape, start);
+        copy(load(steps), end);
+        Bounds answer;
+        I floor = 0;
+        const auto rational_point = [&](P p) -> V { return {R(p.x, divisor), R(p.y, divisor)}; };
+        const auto sample = [&](int k) {
+            copy(load(k), d);
+            bool small = true;
+            for (std::size_t i = 0; i < d.size(); ++i) {
+                auto &p = d[i];
+                p = {steps * (p.x - start[i].x) + k * (start[i].x - end[i].x),
+                     steps * (p.y - start[i].y) + k * (start[i].y - end[i].y)};
+                small &= std::abs(p.x) < (1LL << 29) && std::abs(p.y) < (1LL << 29);
+            }
+            bool changed = false;
+            unsigned begin = 0;
+            for (const auto last : ends) {
+                for (unsigned i = begin; i <= last; ++i) {
+                    const auto b = d[i].plus(d[i]);
+                    if (tags[i] == FT_CURVE_TAG_ON) {
+                        if (last != begin && (!small || b.dot(b) > floor)) {
+                            answer.point(rational_point(b));
+                            changed = true;
+                        }
+                        continue;
+                    }
+                    const auto neighbor = [&](unsigned j) {
+                        return d[j].plus(tags[j] == FT_CURVE_TAG_ON ? d[j] : d[i]);
+                    };
+                    const auto a = neighbor(i == begin ? last : i - 1);
+                    const auto c = neighbor(i == last ? begin : i + 1);
+                    if (small && a.dot(a) <= floor && c.dot(c) <= floor && a.dot(b) <= floor &&
+                        b.dot(c) <= floor && a.dot(c) + 2 * b.dot(b) <= 3 * floor)
+                        continue;
+                    answer.arc(rational_point(a), rational_point(b), rational_point(c));
+                    changed = true;
+                }
+                begin = last + 1;
+            }
+            if (changed) {
+                const R scaled = answer.lower * divisor * divisor;
+                floor = std::min(scaled, R(1LL << 61)).convert_to<I>();
+            }
+        };
+        // Visit the claimed position first for pruning. Its value is
+        // recomputed from FreeType. All other ticks are still checked.
+        int seed = 0;
+        if (!location.is_null()) {
+            const auto &a = face.vars->axis[axis];
+            std::string tag;
+            for (int shift : {24, 16, 8, 0})
+                tag.push_back(static_cast<char>((a.tag >> shift) & 255));
+            const R k = rational(location.at("normalized").at(tag)) * steps - first;
+            require(k > 0 && k < steps && denominator(k) == 1, "witness off grid");
+            seed = k.convert_to<int>();
+            sample(seed);
+            witness(item, d, ends, tags);
+        } else {
+            require(rational(item.at("peak_squared").at(1)) == 0, "missing witness");
+        }
+        for (int k = 1; k < steps; ++k)
+            if (k != seed)
+                sample(k);
+        require(answer.upper - answer.lower <= Bounds::tolerance, "loose lattice enclosure");
+        require(answer.lower > 1 || answer.upper <= 1, "lattice threshold straddled");
+        return answer;
+    }
+};
+#endif
+
 int inspect(const Path &font, const Path &report, const std::string &digest) {
     Library library;
     Face face(library.lib, font);
@@ -400,14 +581,26 @@ int inspect(const Path &font, const Path &report, const std::string &digest) {
     const auto query = item.at("query").as_object();
     std::cout << report.filename() << " precision=" << precision;
     Reader reader(face, font, query);
-    Grid grid(face, axes_for(face, query), query.at("additional_normalized_knots").as_object());
+    const auto axes = axes_for(face, query);
+    const bool lattice = item.at("schema").as_string() == "glyphometry.lattice-deviation/1";
+    std::optional<Grid> grid;
+    if (lattice) {
+        require(query.at("ticks_per_unit").to_number<int>() == 16384 && std::string(precision) == "26.6",
+                "wrong lattice format");
+    } else {
+        grid.emplace(face, axes, query.at("additional_normalized_knots").as_object());
+    }
+    const auto vertices = lattice ? 16385u : grid->corners.size() + grid->vertices.size();
+    const auto schema = lattice ? "glyphometry.lattice-deviation/1" : "glyphometry.sampled-deviation/1";
+    const auto summary = lattice ? "glyphometry.lattice-deviation-summary/1" : "glyphometry.sampled-deviation-summary/1";
     const auto count = static_cast<unsigned>(face.f->num_glyphs);
     unsigned above = 0, reported = 0, conflicts = 0, disjoint = 0;
     for (unsigned id = 0; id < count; ++id) {
-        require(item.at("schema").as_string() == "glyphometry.sampled-deviation/1" &&
+        require(item.at("schema").as_string() == schema &&
                     item.at("gid").to_number<unsigned>() == id && item.at("query") == query &&
                     item.at("units_per_em").to_number<unsigned>() == face.f->units_per_EM &&
-                    item.at("vertices").to_number<std::size_t>() == grid.corners.size() + grid.vertices.size(),
+                    item.at("vertices").to_number<std::size_t>() == vertices &&
+                    (!lattice || item.at("cells").to_number<unsigned>() == 16384),
                 "inconsistent inventory row");
         const auto &peak = item.at("peak_squared").as_array();
         const R lo = rational(peak.at(0)), hi = rational(peak.at(1));
@@ -415,7 +608,13 @@ int inspect(const Path &font, const Path &report, const std::string &digest) {
         const auto &label = item.at("relation").as_string();
         require((label == "above" && lo >= 1 && hi > 1) || (label == "equal" && lo == 1 && hi == 1) ||
                     (label == "below" && hi <= 1 && lo < 1), "inconsistent threshold comparison");
-        const auto check = grid.measure(reader, id);
+        const auto check = [&] {
+#ifndef HB_READER
+            if (lattice)
+                return TickReplay(reader, axes).measure(id, item);
+#endif
+            return grid.value().measure(reader, id);
+        }();
         const bool mismatch = (check.lower > 1) != (label == "above");
         const bool apart = check.upper < lo || hi < check.lower;
         if (mismatch || apart)
@@ -427,7 +626,7 @@ int inspect(const Path &font, const Path &report, const std::string &digest) {
         disjoint += apart;
         item = row();
     }
-    require(item.at("schema").as_string() == "glyphometry.sampled-deviation-summary/1" &&
+    require(item.at("schema").as_string() == summary &&
                 item.at("query") == query && item.at("glyphs").to_number<unsigned>() == count &&
                 item.at("above").to_number<unsigned>() == reported && input.peek() == std::ifstream::traits_type::eof(),
             "invalid inventory summary");

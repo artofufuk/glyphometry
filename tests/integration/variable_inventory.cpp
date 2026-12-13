@@ -87,6 +87,14 @@ void inventory(const VariableFont &font) {
         }
     }
     require(above == 985, "unexpected Raleway inventory");
+    for (const auto &[id, tick] : {std::pair{662, 6555}, std::pair{762, 6559}}) {
+        const auto program = font.glyph(static_cast<GlyphId>(id));
+        const auto sampled = sampled_deviation(program, options, {OutlinePrecision::fixed_26_6}).report.value();
+        const auto full = lattice_deviation(FixedGlyph(program), {0, 0, 16384, {}, 1}).report.value();
+        require(sampled.relation == DeviationRelation::below && full.relation == DeviationRelation::above &&
+                full.location && full.location->normalized[0] == Rational(tick, 16384),
+                "missing between-knot crossing");
+    }
     std::cout << "samples=" << observations << " above=" << above << " nonmonotone=" << reversed
               << " advance_intervals=" << matches << '\n';
 }

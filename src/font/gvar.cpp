@@ -303,7 +303,7 @@ std::vector<VariationTuple> Gvar::decode(unsigned gid, std::span<const Point> ba
             invalid("unexpected trailing gvar tuple data");
         if (!composite && !points.empty())
             interpolate_deltas(base, ends, points, deltas, OutlinePrecision::exact);
-        result.push_back({std::move(support), std::move(deltas), points});
+        result.push_back({std::move(support), std::move(deltas), points, (flags & private_points) != 0});
     }
     remaining = available;
     return result;

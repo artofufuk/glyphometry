@@ -66,6 +66,21 @@ struct AxisSample {
                                                 OutlineSampling sampling, std::span<const AxisSample> additional = {},
                                                 const ComparisonLimits &limits = {}, std::stop_token stop = {});
 
+struct LatticeOptions {
+    std::size_t axis{};
+    std::int16_t first{}, last{}; // Inclusive post-avar ticks, 16384 per unit.
+    std::vector<std::int16_t> fixed; // Omit for zero. The varying entry is ignored.
+    Rational threshold{};
+    unsigned bits = 20;
+};
+
+// Compare every encoded tick to the linear blend of the two endpoint
+// drawings. The curve parameter remains continuous. No assumption of
+// continuity in the variation coordinate is needed.
+[[nodiscard]] DeviationResult lattice_deviation(const FixedGlyph &glyph, const LatticeOptions &options,
+                                                const ComparisonLimits &limits = {.max_work = 100'000'000},
+                                                std::stop_token stop = {});
+
 struct AxisPlanLimits {
     std::size_t max_work = 100'000'000;
     std::size_t max_candidates = 256;

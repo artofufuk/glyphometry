@@ -19,7 +19,8 @@ namespace {
 constexpr auto help = R"(glyphometry axes FONT [--json]
 glyphometry instance FONT GLYPH [--at TAG=VALUE] [--sampled 26.6|binary32] [--ppem-scale N] [--json]
 glyphometry deviation FONT GLYPH|--all --axis TAG=MIN:MAX [--at TAG=VALUE]
-                      [--sampled 26.6|binary32 [--normalized-knot TAG=VALUE] [--ppem-scale N]]
+                      [--lattice | --sampled 26.6|binary32 [--normalized-knot TAG=VALUE]]
+                      [--ppem-scale N]
                       [--threshold UNITS] [--json] [--ci]
 glyphometry fit FONT GLYPH... --target MIN:MAX --axis TAG=MIN:MAX [--at TAG=VALUE] [--json]
 glyphometry plan FONT GLYPH|--all --axis TAG=MIN:MAX [--at TAG=VALUE]
@@ -43,6 +44,8 @@ exceeds the threshold (default 0). Invalid or incomplete queries return 2.
 With --sampled, deviation checks only the glyph's active knots, endpoints
 and any extra --normalized-knot values in post-avar coordinates. This
 mode bounds the curves at those positions only. Instance advances stay exact.
+With --lattice, deviation checks every post-avar F2DOT14 tick on one
+axis at 26.6 precision. Endpoints and fixed values must map exactly to ticks.
 For 26.6 only, --ppem-scale selects an integer multiple of units per em.
 )";
 
@@ -55,7 +58,7 @@ struct Options {
     std::optional<MeasureInterval> target;
     OutlineSampling sampling{OutlinePrecision::exact};
     std::map<std::string, std::vector<Rational>> knots;
-    bool machine{}, ci{};
+    bool machine{}, ci{}, lattice{};
 };
 
 const char *precision_name(OutlinePrecision precision) {
@@ -88,6 +91,9 @@ Options parse(std::span<const std::string> args, bool deviation, bool fit = fals
         const auto &token = args[i];
         if (token == "--json" && !options.machine) {
             options.machine = true;
+        } else if (token == "--lattice" && deviation && !fit && options.sampling.precision == OutlinePrecision::exact) {
+            options.lattice = true;
+            options.sampling.precision = OutlinePrecision::fixed_26_6;
         } else if (token == "--sampled" && !fit && options.sampling.precision == OutlinePrecision::exact &&
                    i + 1 < args.size()) {
             const auto &value = args[++i];
@@ -137,10 +143,12 @@ Options parse(std::span<const std::string> args, bool deviation, bool fit = fals
     }
     if (deviation && options.intervals.empty())
         throw std::invalid_argument("Specify at least one --axis TAG=MIN:MAX");
+    if (options.lattice && (options.intervals.size() != 1 || !options.knots.empty()))
+        throw std::invalid_argument("--lattice requires one --axis and no extra knots");
     if (!options.knots.empty() && options.sampling.precision == OutlinePrecision::exact)
         throw std::invalid_argument("--normalized-knot requires --sampled");
     if (scale && options.sampling.precision != OutlinePrecision::fixed_26_6)
-        throw std::invalid_argument("--ppem-scale requires --sampled 26.6");
+        throw std::invalid_argument("--ppem-scale requires --sampled 26.6 or --lattice");
     return options;
 }
 
@@ -184,6 +192,10 @@ json::object query(const Options &options) {
         result["outline_precision"] = precision_name(options.sampling.precision);
         if (options.sampling.precision == OutlinePrecision::fixed_26_6)
             result["ppem_scale"] = options.sampling.ppem_scale;
+        if (options.lattice) {
+            result["ticks_per_unit"] = 16384;
+            return result;
+        }
         json::object knots;
         for (const auto &[tag, values] : options.knots) {
             json::array list;
@@ -279,6 +291,25 @@ DeviationOptions slice(const AxisSpace &space, const Options &options) {
     return result;
 }
 
+LatticeOptions lattice_slice(const DeviationOptions &model) {
+    const auto tick = [](const Rational &x) {
+        const Rational scaled = 16384 * x;
+        if (denominator(scaled) != 1)
+            throw std::invalid_argument("--lattice requires endpoints and fixed values on the post-avar F2DOT14 grid");
+        return scaled.convert_to<std::int16_t>();
+    };
+    const auto &range = model.ranges.at(0);
+    LatticeOptions result;
+    result.axis = range.axis;
+    result.first = tick(range.lower);
+    result.last = tick(range.upper);
+    result.threshold = model.threshold;
+    result.bits = model.bits;
+    for (const auto &x : model.fixed)
+        result.fixed.push_back(tick(x));
+    return result;
+}
+
 const char *relation(DeviationRelation value) {
     switch (value) {
     case DeviationRelation::below: return "below";
@@ -302,7 +333,8 @@ void print_deviation(const VariableFont &font, GlyphId id, const Options &option
     };
     if (!options.machine) {
         if (sampled)
-            std::cout << "sampled " << sampling_label(options.sampling) << "  vertices " << r.vertices << "  ";
+            std::cout << (options.lattice ? "lattice " : "sampled ") << sampling_label(options.sampling)
+                      << "  vertices " << r.vertices << "  ";
         std::cout << "gid " << id << "  peak " << display_range(peak) << "  "
                   << relation(r.relation) << ' ' << options.threshold << "  cells " << r.cells;
         if (r.location) {
@@ -318,7 +350,9 @@ void print_deviation(const VariableFont &font, GlyphId id, const Options &option
         std::cout << '\n';
         return;
     }
-    json::object report{{"schema", sampled ? "glyphometry.sampled-deviation/1" : "glyphometry.deviation/1"},
+    const auto schema = options.lattice ? "glyphometry.lattice-deviation/1" :
+                        sampled ? "glyphometry.sampled-deviation/1" : "glyphometry.deviation/1";
+    json::object report{{"schema", schema},
                         {"sha256", font.font().sha256()},
                         {"gid", id}, {"cells", r.cells}, {"vertices", r.vertices}, {"units_per_em", font.font().units_per_em()},
                         {"query", query(options)}, {"threshold", options.threshold.str()}, {"relation", relation(r.relation)},
@@ -427,6 +461,7 @@ void fit(const VariableFont &font, std::span<const std::string> args) {
 
 int deviations(const VariableFont &font, const std::string &selector, const Options &options) {
     const auto model = slice(font.space(), options);
+    const auto lattice = options.lattice ? lattice_slice(model) : LatticeOptions{};
     const bool sampled = options.sampling.precision != OutlinePrecision::exact;
     std::vector<AxisSample> additional;
     for (const auto &[tag, values] : options.knots) {
@@ -445,8 +480,13 @@ int deviations(const VariableFont &font, const std::string &selector, const Opti
     for (auto i = first; i < end; ++i) {
         const auto id = static_cast<GlyphId>(i);
         const auto glyph = font.glyph(id);
-        const auto result = sampled ? sampled_deviation(glyph, model, options.sampling, additional)
-                                    : interpolation_deviation(glyph, model);
+        const auto result = [&] {
+            if (options.lattice)
+                return lattice_deviation(FixedGlyph(glyph, options.sampling.ppem_scale), lattice);
+            if (sampled)
+                return sampled_deviation(glyph, model, options.sampling, additional);
+            return interpolation_deviation(glyph, model);
+        }();
         if (!result.report)
             throw Unsupported("Incomplete deviation query at glyph " + std::to_string(id));
         const bool failed = result.report->relation == DeviationRelation::above;
@@ -458,14 +498,15 @@ int deviations(const VariableFont &font, const std::string &selector, const Opti
     }
     if (all) {
         if (options.machine) {
-            const auto schema = sampled ? "glyphometry.sampled-deviation-summary/1" : "glyphometry.deviation-summary/1";
+            const auto schema = options.lattice ? "glyphometry.lattice-deviation-summary/1" :
+                                sampled ? "glyphometry.sampled-deviation-summary/1" : "glyphometry.deviation-summary/1";
             std::cout << json::serialize(json::object{{"schema", schema},
                                                       {"sha256", font.font().sha256()}, {"query", query(options)},
                                                       {"threshold", options.threshold.str()},
                                                       {"glyphs", end}, {"above", above}}) << '\n';
         } else {
             if (sampled)
-                std::cout << "sampled " << sampling_label(options.sampling) << "  ";
+                std::cout << (options.lattice ? "lattice " : "sampled ") << sampling_label(options.sampling) << "  ";
             std::cout << end << " glyphs  " << above << " above threshold\n";
         }
     }

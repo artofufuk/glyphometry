@@ -15,6 +15,7 @@ add_library(glyphometry STATIC
     src/font/gvar.cpp
     src/font/hvar.cpp
     src/font/variable.cpp
+    src/font/fixed.cpp
     src/font/advance_fit.cpp
     src/font/sfnt_cmap.cpp
     src/geometry/gaps.cpp
@@ -37,6 +38,7 @@ add_library(glyphometry STATIC
     src/geometry/support.cpp
     src/geometry/deviation.cpp
     src/geometry/deviation_curve.cpp
+    src/geometry/lattice.cpp
     src/geometry/glyph_tools.cpp
     src/geometry/master_hazards.cpp
     src/geometry/self_intersection.cpp

@@ -95,6 +95,32 @@ void composite() {
     check(position.contours.at(1).at(0).front() == Point{615, -25}, "round placement before translation");
 }
 
+void binary_accumulation() {
+    // At x=40 a binary32 step is 2^-18. One sparse displacement
+    // followed by a dense one adds up to a full step before translation.
+    Bytes stem;
+    words(stem, {2, 20, 6, 0xa000, 16384, 0, 5, 0xa000, 16384, 0});
+    stem.insert(stem.end(), {1, 0, 0, 0, 1, 0x80, 0, 0, 1, 0x87, 0x88, 0});
+    const auto glyph = fixture(stem).glyph(1);
+    const Location tiny{Rational(1, 524288), 0};
+    const auto sample = glyph.sample(tiny, floating_mode);
+    check(sample.contours.at(0).front().front().x == 40 + Rational(1, 262144), "lost buffered half steps");
+
+    // Shared dense tuples update the encoded component position in
+    // sequence. Each half step at x=500 rounds to the even position.
+    Bytes pair;
+    words(pair, {0x8003, 28, 5, 0x8000, 16384, 0, 5, 0x8000, 16384, 0, 5, 0x8000, 16384, 0});
+    pair.push_back(0);
+    for (int i = 0; i < 3; ++i)
+        pair.insert(pair.end(), {1, 0, 1, 0x83, 0x85});
+    const auto composite = fixture({}, pair).glyph(2);
+    const Location position{Rational(1, 65536), 0};
+    const auto original = composite.at(position);
+    const auto rounded = composite.sample(position, floating_mode);
+    check(original.contours.at(1).front().front().x == 540 + Rational(3, 65536) &&
+          rounded.contours.at(1).front().front().x == 540, "component accumulation frame");
+}
+
 void midpoints() {
     const auto glyph = VariableFont(fixtures::variable_font(fixtures::VariableCase::implied)).glyph(1);
     const auto x = [](const Outline &o) { return o.contours.at(0).at(0).back().x; };
@@ -163,6 +189,7 @@ int main() {
         simple(-49, -1, Rational(2051, 2048));
         simple(-6, 1, Rational(1031, 1024));
         composite();
+        binary_accumulation();
         midpoints();
         transformed_grid();
         sampling_contract();

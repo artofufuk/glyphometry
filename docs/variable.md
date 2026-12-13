@@ -247,8 +247,14 @@ fixed-point axis conversion in C++, use `normalize_f2dot14` first.
   products round to a grid of 1/(64 times the multiplier) in font units.
   Increasing the multiplier preserves the earlier point and offset grids.
 - `binary32` uses single precision for support products, scaled
-  deltas, point accumulation and component placement. Interpolation
-  between two explicit deltas uses a fused multiply-add. Implied
+  deltas, point accumulation and component placement. With private point
+  lists, dense tuples following a sparse tuple accumulate in its delta
+  buffer. A new sparse tuple flushes the buffer. Shared dense data can
+  update points directly. The encoded position of a component is the
+  starting value for these additions. Matrix rows round the y product
+  before a fused multiply-add with x. Scaled offsets translate the child
+  before the matrix is applied. Interpolation between two explicit
+  deltas uses a fused multiply-add. Implied
   midpoints round once more at drawing output. This mode requires
   IEEE binary32 and round-to-nearest.
 
@@ -274,6 +280,105 @@ Sampled JSON records the precision and extra positions in `query`.
 The schemas for sampled comparisons are
 `glyphometry.sampled-deviation/1` and
 `glyphometry.sampled-deviation-summary/1`.
+
+## every encoded position on one axis
+
+In the bundled Raleway, glyph 662 stays under one font unit of error
+at the weight endpoints and intermediate knot. One tick after that knot,
+the error exceeds one unit. To reproduce both decisions, run
+
+```sh
+vf=fixtures/raleway/source/Raleway.ttf
+build/glyphometry deviation "$vf" 662 --axis wght=100:900 --sampled 26.6 --threshold 1
+build/glyphometry deviation "$vf" 662 --axis wght=100:900 --lattice --threshold 1
+```
+
+The second query checks all 16385 positions from 0 to 1 after `avar`.
+Its maximum squared distance is 270182149/268435456 at normalized
+weight 6555/16384. The reported user interval is the exact inverse
+of this coordinate under the axis map. A renderer can quantize that
+user value during normalization. Use raw ticks to replay the result.
+
+```cpp
+#include <glyphometry/deviation.hpp>
+#include <array>
+#include <vector>
+
+int main(int argc, char **argv) {
+    using namespace glyphometry;
+    if (argc != 2) return 2;
+    const VariableFont font(argv[1]);
+    const FixedGlyph glyph(font.glyph(662));
+    LatticeOptions q;
+    q.axis = 0;
+    q.first = 0;
+    q.last = 16384;
+    q.threshold = 1;
+    const auto result = lattice_deviation(glyph, q);
+    if (!result.report) return 3;
+    if (result.report->relation != DeviationRelation::above) return 4;
+
+    std::vector<FixedPoint> points(glyph.point_count());
+    const std::array<std::int16_t, 1> at{6555};
+    glyph.evaluate(at, points);
+    return points.empty() ? 5 : 0;
+}
+```
+
+`FixedGlyph` owns a compiled 26.6 program. Keep it across queries.
+Supply one signed post-avar tick per axis in `fvar` order. Each unit
+has 16384 ticks. An axis whose default is its minimum has no negative
+side. A default at the maximum leaves no positive side. In a lattice
+query `fixed` may be empty for defaults, otherwise supply one tick
+per axis. The varying coordinate overrides its entry.
+
+`evaluate` writes to a caller-owned buffer of exactly `point_count()`
+stored points. Divide each coordinate by `scale()` to get font units.
+The scale is 64 times the optional ppem multiplier. Bit zero of
+`flags()[i]` identifies an on-curve point. Each entry in `ends()` is
+the inclusive last index of a contour. Phantom and implied points are
+absent from the buffer. Separate output buffers allow simultaneous
+evaluations. Discard a buffer if evaluation throws.
+
+### error bounds
+
+Let n be the span in ticks, k the offset from the first tick, and P(k)
+a stored position in scaled integers. For each corresponding control
+the numerator of the residual from the endpoint blend is
+
+```text
+R(k) = n P(k) - (n - k) P(0) - k P(n)
+```
+
+The common denominator is n times the point scale. Doubling the
+numerators and denominator also represents implied midpoints exactly.
+A first pass finds the largest control norm and an attained lower bound
+from the segment endpoints and quadratic midpoints. A second pass is
+needed only when those bounds differ. It discards a quadratic if its
+control hull, possibly after midpoint subdivision, fits inside the
+attained radius. Remaining curves use the same stationary-point and
+exact threshold tests as continuous interpolation. The subdivision
+depth limits pruning work. It never decides a doubtful comparison.
+
+This covers every tick in an inclusive one-axis slice and the entire
+continuous curve parameter at each tick. It makes no assertion about
+finer variation coordinates, other slices, hinting or raster coverage.
+No continuity across a tuple boundary is required. The algorithm
+stores endpoint and scratch buffers proportional to the glyph size.
+It never materializes the full list of drawings.
+
+The CLI takes user coordinates. Endpoints and fixed values must map
+exactly to ticks. Incompatible requests return status 2. The schemas
+are `glyphometry.lattice-deviation/1` and
+`glyphometry.lattice-deviation-summary/1`. Vertices count ticks and
+cells count adjacent tick pairs. The work budget defaults to 100000000
+visits. A stopped search returns no report. Coordinate bit limits count
+the unreduced tick and doubled point grids. The fixed program checks
+signed 32-bit source coordinates and explicit deltas, including sums
+of duplicate references. It bounds transformed coordinates to 2^45
+in scaled integers. The search requires magnitudes below 2^30 so
+the largest subdivided squared length fits in 128 bits. Exceeding
+these arithmetic ranges raises `Unsupported`.
 
 ## knot selection
 
@@ -309,7 +414,7 @@ The reader accepts uncompressed TrueType with `fvar`, `glyf` and
 offsets zero. Cross-axis mapping, CFF2, VARC, color, SVG and bitmap
 variable fonts are unsupported. It does not execute hint programs.
 
-The grid grows as a product of knot counts. Defaults limit a query
+The continuous and sampled grids grow as products of knot counts. Defaults limit each query
 to 4096 vertices and 262144 stored corner controls. Plans default to
 256 distinct candidates and 262144 stored knots. Comparison limits and
 stop tokens bound work. A stopped call omits its result. Invalid inputs
@@ -330,6 +435,10 @@ verifier. See [validation](../VALIDATION.md) for independent checks.
 
 ## references
 
+- Rida T. Farouki, [The Bernstein polynomial basis](https://doi.org/10.1016/j.cagd.2012.03.001),
+  reviews the Bernstein basis and subdivision used in the lattice bounds.
+- The OpenType [component transformation](https://learn.microsoft.com/en-us/typography/opentype/spec/glyf#composite-glyph-description)
+  defines the order of the image vectors of the two coordinate axes.
 - FreeType [glyph loading](https://freetype.org/freetype2/docs/reference/ft2-glyph_retrieval.html#ft_glyphslotrec),
   [variation deltas](https://github.com/freetype/freetype/blob/VER-2-15-0/src/truetype/ttgxvar.c)
   and [component placement](https://github.com/freetype/freetype/blob/VER-2-15-0/src/truetype/ttgload.c)

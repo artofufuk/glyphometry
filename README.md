@@ -18,7 +18,7 @@ cmake --install build --prefix "$PWD/install"
 ## use with cmake
 
 ```cmake
-find_package(glyphometry 0.20 CONFIG REQUIRED COMPONENTS core)
+find_package(glyphometry 0.21 CONFIG REQUIRED COMPONENTS core)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry)
 ```
 
@@ -62,6 +62,14 @@ The [C++ example](docs/variable.md) also checks how far an interpolated
 outline can move if the intermediate drawing is omitted. To examine
 rounding at individual variation knots, use
 [`sampled_deviation`](docs/variable.md#sampled-outlines).
+
+To check [every encoded position on one axis](docs/variable.md#every-encoded-position-on-one-axis),
+run the following query. Glyph 662 crosses one font unit of error at
+weight tick 6555, one step past the intermediate knot.
+
+```sh
+build/glyphometry deviation "$vf" 662 --axis wght=100:900 --lattice --threshold 1
+```
 
 ## reference
 

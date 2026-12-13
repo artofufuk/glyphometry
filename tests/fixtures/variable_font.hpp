@@ -11,7 +11,7 @@
 namespace glyphometry::fixtures {
 
 enum class VariableCase {
-    standard, implied, quadratic, coincident, attached, scaled, one_sided,
+    standard, implied, quadratic, coincident, attached, scaled, rotated, one_sided,
     no_axes, bad_axis_count, bad_offset, bad_point, bad_attachment, cycle
 };
 
@@ -168,6 +168,8 @@ inline variable_data::Tables variable_tables(VariableCase variant) {
     words(glyf, {-1, 40, 0, xmax, 500, 0x23, 1, 0, 0});
     if (attached)
         words(glyf, {1, 1, variant == VariableCase::bad_attachment ? 5 : 4, 0});
+    else if (variant == VariableCase::rotated)
+        words(glyf, {0x83, 1, 740, 0, 0, 16384, -16384, 0}); // (740 - y, x)
     else if (variant == VariableCase::scaled)
         words(glyf, {0x080b, 1, 500, 0, 8192}); // scale both the offset and child by 1/2
     else

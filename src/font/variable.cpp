@@ -2,10 +2,9 @@
 #include "advance_fit.hpp"
 #include "axes.hpp"
 #include "comparison_limits.hpp"
-#include "glyf.hpp"
 #include "grid.hpp"
-#include "gvar.hpp"
 #include "hvar.hpp"
+#include "variable_program.hpp"
 #include "variable_tables.hpp"
 
 #include <algorithm>
@@ -18,16 +17,9 @@
 namespace glyphometry {
 namespace {
 
+using sfnt::Domain;
+using sfnt::Program;
 using sfnt::invalid;
-
-struct Program {
-    int origin_shift{};
-    bool hvar{};
-    sfnt::SimpleGlyph simple;
-    std::vector<sfnt::Component> components;
-    std::vector<Program> children;
-    std::vector<sfnt::VariationTuple> tuples;
-};
 
 constexpr std::size_t tuple_budget = 524288;
 
@@ -105,15 +97,70 @@ Point placed(const Affine &t, const Point &p, OutlineSampling sampling) {
     const auto precision = sampling.precision;
     if (precision == OutlinePrecision::exact)
         return t.apply(p);
-    if (precision == OutlinePrecision::binary32)
-        return {binary32(binary32(t.xx * p.x + t.xy * p.y) + t.dx),
-                binary32(binary32(t.yx * p.x + t.yy * p.y) + t.dy)};
+    if (precision == OutlinePrecision::binary32) {
+        // The y product rounds separately, followed by a fused x
+        // multiply-add and then the translation in drawing coordinates.
+        const auto row = [&](const Rational &x, const Rational &y, const Rational &offset) {
+            const auto transformed = binary32(x * p.x + binary32(y * p.y));
+            return binary32(transformed + offset);
+        };
+        return {row(t.xx, t.yx, t.dx), row(t.xy, t.yy, t.dy)};
+    }
     const auto product = [scale = 64 * sampling.ppem_scale](const Rational &a, const Rational &x) -> Rational {
         const Rational v = a * x;
         return v < 0 ? -sfnt::on_grid(-v, scale) : sfnt::on_grid(v, scale);
     };
-    return {product(t.xx, p.x) + product(t.xy, p.y) + t.dx,
-            product(t.yx, p.x) + product(t.yy, p.y) + t.dy};
+    return {product(t.xx, p.x) + product(t.yx, p.y) + t.dx,
+            product(t.xy, p.x) + product(t.yy, p.y) + t.dy};
+}
+
+// Sparse tuples interpolate in the original frame. When a private
+// point list is present, following dense tuples accumulate in the same
+// displacement buffer until the next sparse tuple. With only shared
+// dense data each tuple updates the drawing directly.
+Rational vary_binary(const Program &program, std::span<const Rational> location, std::vector<Point> &varied) {
+    const auto count = varied.size();
+    for (std::size_t i = 0; i < program.components.size(); ++i)
+        varied[i] = program.components[i].encoded_offset;
+    Rational left = -program.origin_shift;
+    std::vector<Point> pending, scaled;
+    const auto add = [](Rational &value, const Rational &delta) {
+        if (delta != 0)
+            value = binary32(value + delta);
+    };
+    const auto apply = [&](std::span<const Point> deltas) {
+        for (std::size_t i = 0; i < count; ++i) {
+            add(varied[i].x, deltas[i].x);
+            add(varied[i].y, deltas[i].y);
+        }
+        add(left, deltas[count].x);
+    };
+    std::optional<bool> buffered;
+    for (auto it = program.tuples.begin(); it != program.tuples.end(); ++it) {
+        const auto &tuple = *it;
+        const auto scalar = sfnt::sampled_scalar(tuple.support, location, OutlinePrecision::binary32);
+        if (scalar == 0)
+            continue;
+        if (!buffered.has_value())
+            buffered = std::any_of(it, program.tuples.end(), [](const auto &t) { return t.private_points; });
+        sfnt::sampled_deltas(tuple, scalar, program.simple.points, program.simple.ends,
+                             OutlinePrecision::binary32, scaled);
+        if (!*buffered) {
+            apply(scaled);
+        } else if (pending.empty() || !tuple.references.empty()) {
+            if (!pending.empty())
+                apply(pending);
+            pending.swap(scaled);
+        } else {
+            for (std::size_t i = 0; i <= count; ++i) {
+                add(pending[i].x, scaled[i].x);
+                add(pending[i].y, scaled[i].y);
+            }
+        }
+    }
+    if (!pending.empty())
+        apply(pending);
+    return -left;
 }
 
 // The fixed-point model accumulates before rounding a stored point or
@@ -138,8 +185,6 @@ Rational vary(const Program &program, std::span<const Rational> location, Outlin
                     value += scalar * delta;
             } else if (scaled[i].*axis != 0) {
                 value += scaled[i].*axis;
-                if (precision == OutlinePrecision::binary32)
-                    value = binary32(value);
             }
         };
         add(left, count, &Point::x);
@@ -170,7 +215,8 @@ Rational expand(const Program &program, std::span<const Rational> location, sfnt
     const auto &base = program.simple;
     const bool composite = !program.components.empty();
     std::vector<Point> varied = composite ? std::vector<Point>(program.components.size()) : base.points;
-    auto shift = vary(program, location, precision, varied);
+    auto shift = precision == OutlinePrecision::binary32 ? vary_binary(program, location, varied)
+                                                        : vary(program, location, precision, varied);
     if (!composite) {
         out.points.insert(out.points.end(), std::make_move_iterator(varied.begin()), std::make_move_iterator(varied.end()));
         out.flags.insert(out.flags.end(), base.flags.begin(), base.flags.end());
@@ -187,7 +233,20 @@ Rational expand(const Program &program, std::span<const Rational> location, sfnt
             shift = child_shift;
         Affine t;
         if (part.flags & 2) {
-            t = part.placed(varied[i]);
+            if (precision == OutlinePrecision::binary32) {
+                t = part.transform;
+                if (part.flags & 0x0800) {
+                    for (std::size_t p = start; p < out.points.size(); ++p) {
+                        out.points[p].x = binary32(out.points[p].x + varied[i].x);
+                        out.points[p].y = binary32(out.points[p].y + varied[i].y);
+                    }
+                } else {
+                    t.dx = varied[i].x;
+                    t.dy = varied[i].y;
+                }
+            } else {
+                t = part.placed(varied[i]);
+            }
             if (precision == OutlinePrecision::fixed_26_6 && (part.flags & 0x0800)) {
                 if (t.xy != 0 || t.yx != 0 || t.xx < 0 || t.yy < 0)
                     throw Unsupported("Scaled component offsets require a nonnegative diagonal transform");
@@ -213,15 +272,6 @@ Rational expand(const Program &program, std::span<const Rational> location, sfnt
     return shift;
 }
 
-struct Domain {
-    int lo, hi;
-
-    void validate(const Rational &x) const {
-        if (x < lo || x > hi)
-            throw std::invalid_argument("Coordinate outside the normalized axis range");
-    }
-};
-
 } // namespace
 
 struct VariableFont::Impl {
@@ -240,14 +290,6 @@ struct VariableFont::Impl {
         for (const auto &a : space.axes())
             domains.push_back({a.minimum < a.default_value ? -1 : 0, a.default_value < a.maximum ? 1 : 0});
     }
-};
-
-struct VariableGlyph::Impl {
-    GlyphId id;
-    unsigned upem;
-    std::vector<Domain> domains;
-    Program root;
-    std::size_t point_count, work;
 };
 
 VariableFont::VariableFont(const std::filesystem::path &path) : VariableFont(Font(path)) {}

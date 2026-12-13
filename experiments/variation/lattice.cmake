@@ -1,0 +1,87 @@
+cmake_minimum_required(VERSION 3.20)
+# Explicit opt-in experiment. The bundled Raleway run also works offline.
+if(NOT IS_DIRECTORY "${BIN}" OR NOT DEFINED WORK)
+    message(FATAL_ERROR "Supply BIN and WORK directories")
+endif()
+get_filename_component(root "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+file(MAKE_DIRECTORY "${WORK}")
+set(revision 97b86ff6f36da243cc5de16185f9e82eebec2970)
+foreach(tool glyphometry glyphometry-lattice-check glyphometry-check-fixed glyphometry-variable-differential)
+    if(NOT EXISTS "${BIN}/${tool}")
+        message(FATAL_ERROR "Build check_lattice first")
+    endif()
+endforeach()
+
+function(fetch name file hash)
+    set(path "${WORK}/${name}.ttf")
+    if(NOT EXISTS "${path}")
+        file(DOWNLOAD "https://raw.githubusercontent.com/google/fonts/${revision}/ofl/${name}/${file}"
+            "${path}" EXPECTED_HASH "SHA256=${hash}" TLS_VERIFY ON TIMEOUT 120)
+    endif()
+    file(SHA256 "${path}" actual)
+    if(NOT actual STREQUAL hash)
+        message(FATAL_ERROR "Unexpected revision of ${name}")
+    endif()
+endfunction()
+
+function(replay name font range count above)
+    file(SHA256 "${font}" digest)
+    set(report "${WORK}/${name}.jsonl")
+    execute_process(COMMAND "${BIN}/glyphometry" deviation "${font}" --all --axis "wght=${range}"
+        --lattice --threshold 1 --json OUTPUT_FILE "${report}" COMMAND_ERROR_IS_FATAL ANY)
+    execute_process(COMMAND "${BIN}/glyphometry-check-fixed" "${font}" "${report}" "${digest}"
+        OUTPUT_VARIABLE check COMMAND_ERROR_IS_FATAL ANY)
+    if(NOT check MATCHES "glyphs=${count} above=${above} decision_differences=0 disjoint_peak_bounds=0")
+        message(FATAL_ERROR "Unexpected replay result for ${name} ${check}")
+    endif()
+    file(WRITE "${WORK}/${name}.replay.txt" "${check}")
+    message(STATUS "${check}")
+endfunction()
+
+set(raleway "${root}/fixtures/raleway/source/Raleway.ttf")
+replay(raleway "${raleway}" 100:900 1071 987)
+
+# Keep the reported peak and verdict intact but move the witness to
+# the first interior tick. A checker comparing only global values misses it.
+file(STRINGS "${WORK}/raleway.jsonl" rows LIMIT_COUNT 2)
+list(GET rows 0 empty)
+list(GET rows 1 original)
+string(JSON altered SET "${original}" location normalized wght "\"1/16384\"")
+string(REPLACE "\n" "" altered "${altered}")
+file(WRITE "${WORK}/altered.jsonl" "${empty}\n${altered}\n")
+file(SHA256 "${raleway}" digest)
+execute_process(COMMAND "${BIN}/glyphometry-check-fixed" "${raleway}" "${WORK}/altered.jsonl" "${digest}"
+    RESULT_VARIABLE status OUTPUT_QUIET ERROR_VARIABLE diagnostic)
+if(NOT status STREQUAL "2" OR NOT diagnostic MATCHES "witness misses reported lower bound")
+    message(FATAL_ERROR "Did not reject the altered witness as expected. ${diagnostic}")
+endif()
+file(WRITE "${WORK}/altered.txt" "${diagnostic}")
+message(STATUS "Altered Raleway witness rejected")
+if(OFFLINE)
+    return()
+endif()
+
+file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/lattice-fonts.txt" rows)
+foreach(row IN LISTS rows)
+    string(REPLACE " " ";" fields "${row}")
+    list(GET fields 0 name)
+    list(GET fields 1 file)
+    list(GET fields 2 hash)
+    fetch("${name}" "${file}" "${hash}")
+    execute_process(COMMAND "${BIN}/glyphometry-lattice-check" "${WORK}/${name}.ttf"
+        OUTPUT_VARIABLE check COMMAND_ERROR_IS_FATAL ANY)
+    file(WRITE "${WORK}/${name}.points.txt" "${check}")
+    message(STATUS "${check}")
+    if(EXISTS "${BIN}/glyphometry-binary32-check")
+        execute_process(COMMAND "${BIN}/glyphometry-binary32-check" "${WORK}/${name}.ttf"
+            OUTPUT_VARIABLE floating COMMAND_ERROR_IS_FATAL ANY)
+        file(WRITE "${WORK}/${name}.floating.txt" "${floating}")
+        message(STATUS "${floating}")
+    endif()
+endforeach()
+execute_process(COMMAND "${BIN}/glyphometry-variable-differential" "${WORK}/fraunces.ttf"
+    --fixed --exact --all --at wght=-0.35772705078125 --at SOFT=0.73321533203125
+    OUTPUT_FILE "${WORK}/fraunces.matrix.txt" COMMAND_ERROR_IS_FATAL ANY)
+replay(fraunces "${WORK}/fraunces.ttf" 100:900 698 6)
+fetch(sourcesans3 "SourceSans3%5Bwght%5D.ttf" 042fe2cc0b933e328410d7acbd0aa6a1873dca5aef81875f4bc214b08825c7b9)
+replay(sourcesans3 "${WORK}/sourcesans3.ttf" 200:900 2478 504)
