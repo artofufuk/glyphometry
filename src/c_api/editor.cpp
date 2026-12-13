@@ -85,10 +85,6 @@ struct Message {
 };
 } // namespace
 
-struct gm_cancel {
-    std::stop_source source;
-};
-
 struct gm_editor {
     mutable std::mutex mutex;
     Snapshot current;
@@ -342,7 +338,7 @@ gm_preview_t *gm_editor_preview(const gm_editor_t *editor, const gm_plugin_v1_t 
             preview->before = editor->current;
             preview->revision = editor->revision;
         }
-        const auto token = cancel ? cancel->source.get_token() : std::stop_token{};
+        const auto token = stop_token(cancel);
         gm_run_t run(*preview, plugin->flags == GM_PLUGIN_EDIT, token);
         run.ready();
         std::vector<const gm_outline_t *> inputs;

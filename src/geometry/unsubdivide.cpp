@@ -1,8 +1,6 @@
 #include <glyphometry/unsubdivide.hpp>
-#include <glyphometry/glyph_math.hpp>
-#include "comparison_budget.hpp"
+#include "seam_join.hpp"
 
-#include <algorithm>
 #include <utility>
 
 namespace glyphometry {
@@ -16,9 +14,7 @@ std::size_t validate(std::span<const Outline> masters, std::size_t contour, std:
     const auto &base = masters.front();
     const auto count = cost.validate_input(base);
     cost.stats.left_segments = count;
-    if (contour >= base.contours.size() || base.contours[contour].size() < 2 ||
-        seam >= base.contours[contour].size())
-        throw StopReason::invalid_outline;
+    const auto previous = detail::seam_previous(base, contour, seam);
     for (const auto &other : masters.subspan(1)) {
         cost.validate_input(other);
         if (other.units_per_em != base.units_per_em)
@@ -38,29 +34,7 @@ std::size_t validate(std::span<const Outline> masters, std::size_t contour, std:
     }
     if (count - 1 > cost.limits.max_certificate_pieces / masters.size())
         throw StopReason::certificate_limit;
-    return seam ? seam - 1 : base.contours[contour].size() - 1;
-}
-
-void raise_to(Segment &piece, std::size_t size, const ComparisonBudget &cost) {
-    while (piece.size() < size) {
-        piece = elevate(piece);
-        for (std::size_t i = 1; i + 1 < piece.size(); ++i) {
-            cost.bounded(piece[i].x);
-            cost.bounded(piece[i].y);
-        }
-    }
-}
-
-bool constant(const Segment &s) {
-    return std::all_of(s.begin() + 1, s.end(), [&](const Point &p) { return p == s.front(); });
-}
-
-bool matches(const Segment &source, const Segment &replay, const ComparisonBudget &cost) {
-    if (source.size() == replay.size())
-        return source == replay;
-    auto raised = source;
-    raise_to(raised, replay.size(), cost);
-    return raised == replay;
+    return previous;
 }
 
 } // namespace
@@ -75,23 +49,16 @@ UnsubdivideResult unsubdivide(std::span<const Outline> masters, std::size_t cont
         std::vector<Segment> parents;
         parents.reserve(masters.size());
         for (const auto &source : masters) {
-            cost.visit();
             const auto &path = source.contours[contour];
-            const auto &a = path[previous], &b = path[seam];
-            // A constant parent is invariant under every choice of cut.
-            if (constant(a) && constant(b)) {
-                parents.push_back(a.size() >= b.size() ? a : b);
-                continue;
-            }
-            Rational t;
-            auto parent = detail::join_polynomial(a, b, cost, &t);
-            if (!parent || (cut && *cut != t))
+            auto candidate = detail::join_seam(path[previous], path[seam], cost);
+            if (!candidate)
                 return result;
-            cut = std::move(t);
-            // The Taylor test compares polynomial maps independent of
-            // stored degree. Keep the higher degree for the editor.
-            raise_to(*parent, b.size(), cost);
-            parents.push_back(std::move(*parent));
+            if (candidate->parameter) {
+                if (cut && *cut != *candidate->parameter)
+                    return result;
+                cut = std::move(candidate->parameter);
+            }
+            parents.push_back(std::move(candidate->parent));
         }
 
         // Replay the one common split, including on constant masters.
@@ -99,10 +66,8 @@ UnsubdivideResult unsubdivide(std::span<const Outline> masters, std::size_t cont
         if (!cut)
             cut = cost.bounded(Rational(1, 2));
         for (std::size_t m = 0; m < masters.size(); ++m) {
-            cost.visit();
             const auto &path = masters[m].contours[contour];
-            const auto halves = split(parents[m], *cut);
-            if (!matches(path[previous], halves.first, cost) || !matches(path[seam], halves.second, cost))
+            if (!detail::replay_seam(path[previous], path[seam], parents[m], *cut, cost))
                 return result;
         }
 
@@ -113,7 +78,7 @@ UnsubdivideResult unsubdivide(std::span<const Outline> masters, std::size_t cont
             cost.visit(count);
             auto &path = edited.emplace_back(masters[m]).contours[contour];
             path[previous] = std::move(parents[m]);
-            path.erase(path.begin() + seam);
+            path.erase(path.begin() + static_cast<Contour::difference_type>(seam));
         }
         cost.visit();
         result.stats.right_segments = count;

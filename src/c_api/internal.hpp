@@ -7,7 +7,12 @@
 #include <exception>
 #include <limits>
 #include <stdexcept>
+#include <stop_token>
 #include <utility>
+
+struct gm_cancel {
+    std::stop_source source;
+};
 
 struct gm_outline {
     glyphometry::Outline outline;
@@ -20,6 +25,10 @@ struct gm_outline {
 };
 
 namespace glyphometry::binding {
+
+inline std::stop_token stop_token(const gm_cancel *cancel) noexcept {
+    return cancel ? cancel->source.get_token() : std::stop_token{};
+}
 
 // Reporting allocation failures must not require another allocation.
 inline thread_local char last_error[512]{};

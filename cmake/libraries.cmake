@@ -63,6 +63,7 @@ add_library(glyphometry STATIC
     src/geometry/quadratic_plan.cpp
     src/geometry/truetype_plan.cpp
     src/geometry/unsubdivide.cpp
+    src/geometry/variation_join.cpp
     src/geometry/glyph_tools.cpp
     src/geometry/master_hazards.cpp
     src/geometry/self_intersection.cpp

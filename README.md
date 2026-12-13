@@ -20,7 +20,7 @@ cmake --install build --prefix "$PWD/install"
 ## use with cmake
 
 ```cmake
-find_package(glyphometry 0.29 CONFIG REQUIRED COMPONENTS core)
+find_package(glyphometry 0.30 CONFIG REQUIRED COMPONENTS core)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry)
 ```
 
@@ -35,6 +35,11 @@ to every master of a glyph as a single edit. Commit the proposal only
 while its source revision is current. The [sample host and modules](examples/native-plugins)
 remove a subdivision point, plan TrueType points and inspect interpolation
 between masters. Plugins use a function table supplied by the host.
+
+Before removing a node in a variable TrueType glyph, [check the full
+axis range](docs/variation-join.md). If a single Bézier segment cannot
+replace the pair at one common split, the check returns the location
+or pair of locations that rules it out.
 
 Use [anchor arrays](docs/anchors.md) to exchange paths with a drawing
 application. [Restore a Bézier segment](docs/unsubdivide.md) when a node

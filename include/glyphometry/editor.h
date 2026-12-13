@@ -47,6 +47,31 @@ GM_API const gm_finding_t *gm_preview_finding(const gm_preview_t *preview, size_
 GM_API int gm_interpolation_hazards(const gm_outline_t *a, const gm_outline_t *b, unsigned bits,
                                     gm_hazard_visitor_fn visitor, void *user);
 
+#define GM_JOIN_MERGEABLE UINT32_C(1)
+#define GM_JOIN_NOT_SUBDIVISION UINT32_C(2)
+#define GM_JOIN_PARAMETER_MISMATCH UINT32_C(3)
+
+typedef struct gm_variation_join {
+    uint32_t decision;
+    size_t vertices, checked;
+    gm_interval_t parameter;
+} gm_variation_join_t;
+
+/* Decide whether the seam on a variable glyph is an exact common curve
+ * subdivision across a closed user-coordinate box (one interval per axis
+ * in fvar order, fixed axes allowed). Rejects reversed, out-of-domain and
+ * nonfinite bounds. witness and reference are optional output arrays of
+ * count intervals, disjoint from each other and out. parameter is valid
+ * only for GM_JOIN_MERGEABLE. On rejection, witness encloses the failing
+ * user location. GM_JOIN_PARAMETER_MISMATCH also returns a second
+ * location in reference. Unused arrays stay intact. max_vertices caps
+ * the partition before evaluation. Returns 1 for any definitive
+ * outcome, or 0 with gm_last_error() leaving all outputs unchanged. */
+GM_API int gm_font_check_join(const gm_font_t *font, uint32_t gid, size_t contour, size_t seam,
+                              const gm_interval_t *box, size_t count, size_t max_vertices,
+                              const gm_cancel_t *cancel, gm_variation_join_t *out,
+                              gm_interval_t *witness, gm_interval_t *reference);
+
 /* Commit checks both document identity and the captured revision.
  * Every successful mutation increases the revision, including undo and
  * redo. A failed operation leaves the document and history unchanged. */

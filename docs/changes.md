@@ -1,5 +1,13 @@
 changes
 
+0.30.0 (unreleased)
+
+- check a [subdivision over a variation box](variation-join.md) in C++20
+  and C11. report a failed join or two conflicting cuts in axis coordinates.
+- preview a selected node in a variable TrueType font with the
+  [C11 host](native-plugins.md#preview-a-variable-font). check internal
+  variation peaks before loading the module. existing v1 modules still work.
+
 0.29.0 (unreleased)
 
 - add a [native C11 plugin interface](native-plugins.md). preview

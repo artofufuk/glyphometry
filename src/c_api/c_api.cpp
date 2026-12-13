@@ -1,5 +1,6 @@
 #include "internal.hpp"
 #include <glyphometry/area.hpp>
+#include <glyphometry/editor.h>
 #include <glyphometry/fast_math.hpp>
 #include <glyphometry/font.hpp>
 #include <glyphometry/glyph_math.hpp>
@@ -8,10 +9,12 @@
 #include <glyphometry/shape.hpp>
 #include <glyphometry/sweep.hpp>
 #include <glyphometry/variable.hpp>
+#include <glyphometry/variation_join.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <exception>
+#include <functional>
 #include <limits>
 #include <stdexcept>
 #include <filesystem>
@@ -64,6 +67,46 @@ std::vector<glyphometry::Rational> normalized(const glyphometry::VariableFont &m
         values.emplace_back(coordinates[i]);
     }
     return model.space().normalize(values);
+}
+
+template <typename T>
+bool overlaps(const T *a, std::size_t n, const gm_interval_t *b, std::size_t count) noexcept {
+    // Compute one-past pointers in the respective arrays. std::less
+    // supplies a total order even when the two allocations are distinct.
+    constexpr std::less<const void *> less{};
+    return a && b && less(a, b + count) && less(b, a + n);
+}
+
+const char *join_diagnostic(glyphometry::StopReason reason) noexcept {
+    using glyphometry::StopReason;
+    switch (reason) {
+    case StopReason::cancelled: return "variation join check cancelled";
+    case StopReason::invalid_outline: return "invalid contour, seam or glyph outline";
+    case StopReason::work_limit: return "variation join work or vertex budget exceeded";
+    case StopReason::contour_limit:
+    case StopReason::segment_limit: return "variation join geometry budget exceeded";
+    case StopReason::coordinate_bits:
+    case StopReason::intermediate_bits: return "variation join arithmetic budget exceeded";
+    default: return "variation join check inconclusive";
+    }
+}
+
+std::vector<gm_interval_t> user_witness(const glyphometry::AxisSpace &space,
+                                        std::span<const glyphometry::MeasureInterval> user_box,
+                                        std::span<const glyphometry::Rational> location) {
+    if (location.size() != user_box.size())
+        throw std::logic_error("variation join witness axis count mismatch");
+    std::vector<gm_interval_t> out;
+    out.reserve(location.size());
+    for (std::size_t i = 0; i < location.size(); ++i) {
+        const auto pre = space.preimage(i, location[i]);
+        const auto lo = std::max(pre.lower, user_box[i].lower);
+        const auto hi = std::min(pre.upper, user_box[i].upper);
+        if (lo > hi)
+            throw std::logic_error("variation join witness outside requested box");
+        out.push_back({outward(lo, false), outward(hi, true)});
+    }
+    return out;
 }
 
 template <class Interval> void write_interval(const Interval &bounds, double *lower, double *upper) {
@@ -275,6 +318,98 @@ int gm_font_advance_at(const gm_font_t *font, uint32_t gid, const double *coordi
         const auto &model = font->variable();
         const auto location = normalized(model, coordinates, count);
         *out = finite_value(model.advance_at(static_cast<glyphometry::GlyphId>(gid), location));
+        return 1;
+    });
+}
+
+int gm_font_check_join(const gm_font_t *font, uint32_t gid, size_t contour, size_t seam,
+                       const gm_interval_t *box, size_t count, size_t max_vertices,
+                       const gm_cancel_t *cancel, gm_variation_join_t *out,
+                       gm_interval_t *witness, gm_interval_t *reference) {
+    return invoke<int>([&]() -> int {
+        using namespace glyphometry;
+        if (!font || !box || !out)
+            return set_error("null argument to gm_font_check_join", 0);
+        if (max_vertices == 0)
+            return set_error("vertex budget must be positive", 0);
+        if (gid >= font->font.glyph_count())
+            return set_error("glyph ID outside font inventory", 0);
+        const auto stop = glyphometry::binding::stop_token(cancel);
+        if (stop.stop_requested())
+            return set_error(join_diagnostic(StopReason::cancelled), 0);
+        const auto &model = font->variable();
+        const auto &space = model.space();
+        const auto &axes = space.axes();
+        if (axes.empty() || count != axes.size())
+            return set_error("expected one user interval per axis", 0);
+        if (overlaps(out, 1, witness, count) || overlaps(out, 1, reference, count) ||
+            overlaps(witness, count, reference, count))
+            return set_error("join outputs must be disjoint", 0);
+
+        std::vector<MeasureInterval> user_box;
+        std::vector<Rational> lowers, uppers;
+        user_box.reserve(count);
+        lowers.reserve(count);
+        uppers.reserve(count);
+        for (std::size_t i = 0; i < count; ++i) {
+            if (!std::isfinite(box[i].lower) || !std::isfinite(box[i].upper))
+                return set_error("nonfinite axis interval", 0);
+            Rational lo(box[i].lower);
+            Rational hi(box[i].upper);
+            if (lo > hi)
+                return set_error("reversed axis interval", 0);
+            if (lo < axes[i].minimum || hi > axes[i].maximum)
+                return set_error("axis interval outside font domain", 0);
+            user_box.push_back({lo, hi});
+            lowers.push_back(std::move(lo));
+            uppers.push_back(std::move(hi));
+        }
+
+        auto norm_lo = space.normalize(lowers);
+        auto norm_hi = space.normalize(uppers);
+        std::vector<MeasureInterval> norm_box;
+        norm_box.reserve(count);
+        for (std::size_t i = 0; i < count; ++i)
+            norm_box.push_back({std::move(norm_lo[i]), std::move(norm_hi[i])});
+
+        const auto glyph = model.glyph(static_cast<GlyphId>(gid));
+        const ComparisonLimits limits{.max_coordinate_bits = 2048};
+        const auto result = variation_join(glyph, norm_box, contour, seam, max_vertices, limits, stop);
+        if (result.stop_reason != StopReason::none)
+            return set_error(join_diagnostic(result.stop_reason), 0);
+
+        gm_variation_join_t answer{};
+        answer.vertices = result.vertices;
+        answer.checked = result.checked;
+        std::vector<gm_interval_t> staged_witness, staged_reference;
+        switch (result.decision) {
+        case JoinDecision::mergeable:
+            if (!result.parameter)
+                return set_error("missing merge parameter", 0);
+            answer.decision = GM_JOIN_MERGEABLE;
+            answer.parameter = {outward(*result.parameter, false), outward(*result.parameter, true)};
+            break;
+        case JoinDecision::not_subdivision:
+            answer.decision = GM_JOIN_NOT_SUBDIVISION;
+            break;
+        case JoinDecision::parameter_mismatch:
+            answer.decision = GM_JOIN_PARAMETER_MISMATCH;
+            if (reference)
+                staged_reference = user_witness(space, user_box, result.reference);
+            break;
+        case JoinDecision::inconclusive:
+            return set_error("variation join check inconclusive", 0);
+        }
+
+        if (witness && result.decision != JoinDecision::mergeable)
+            staged_witness = user_witness(space, user_box, result.witness);
+        if (stop.stop_requested())
+            return set_error(join_diagnostic(StopReason::cancelled), 0);
+        if (!staged_witness.empty())
+            std::copy(staged_witness.begin(), staged_witness.end(), witness);
+        if (!staged_reference.empty())
+            std::copy(staged_reference.begin(), staged_reference.end(), reference);
+        *out = answer;
         return 1;
     });
 }

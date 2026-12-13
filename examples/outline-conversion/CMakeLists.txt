@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
 project(outline_conversion LANGUAGES CXX)
-find_package(glyphometry 0.29 CONFIG REQUIRED COMPONENTS core)
+find_package(glyphometry 0.30 CONFIG REQUIRED COMPONENTS core)
 add_executable(outline_conversion main.cpp)
 target_link_libraries(outline_conversion PRIVATE glyphometry::glyphometry)

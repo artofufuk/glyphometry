@@ -40,6 +40,30 @@ font. To work on multiple drawings, pass one font path and glyph ID
 per master in order. The host loads each with the static outline API.
 For variable positions use `gm_font_outline_at` in the embedding app.
 
+## preview a variable font
+
+Select the glyph, contour and outgoing segment by zero-based index. The
+host checks the whole font's axis range by default. For a smaller scope,
+append one lower and upper bound per axis in `fvar` order. A pair of
+equal bounds fixes that axis.
+
+```sh
+font=fixtures/raleway/source/Raleway.ttf
+module="$PWD/plugins/gm_remove_node.so"
+plugins/glyphometry-host "$module" --variable "$font" 555 0 1
+plugins/glyphometry-host "$module" --variable "$font" 555 0 1 100 100
+```
+
+The first command reports `keep node wght=[500, 500]` before loading
+the module. The second checks weight 100 alone. It loads the module,
+previews the merge and leaves the revision at 1. A preview always
+displays the lower corner of the requested box. The font stays untouched.
+
+The [variation check](variation-join.md) reads a compiled source glyph.
+Use it only while the editor matches that source. Recheck a new source
+revision after an edit. For unsaved drawings, the existing
+`unsubdivide` callback checks the masters supplied by the editor.
+
 ## write a module
 
 For a plugin-only build request `plugin_sdk`. The module has no link
@@ -48,7 +72,7 @@ dependency on the C++ engine, Boost or the shared C library.
 ```cmake
 cmake_minimum_required(VERSION 3.20)
 project(node_tool LANGUAGES C)
-find_package(glyphometry 0.29 CONFIG REQUIRED COMPONENTS plugin_sdk)
+find_package(glyphometry 0.30 CONFIG REQUIRED COMPONENTS plugin_sdk)
 add_library(node_tool MODULE node_tool.c)
 target_compile_definitions(node_tool PRIVATE GM_BUILD_PLUGIN)
 target_link_libraries(node_tool PRIVATE glyphometry::plugin_sdk)

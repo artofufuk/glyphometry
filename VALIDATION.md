@@ -1,4 +1,97 @@
-# glyphometry 0.29.0 development checks
+# glyphometry 0.30.0 development checks
+
+## variable node preview
+
+The [join check](docs/variation-join.md) takes a glyph, a contour, an
+outgoing segment and an axis box. The sample host calls the C11 check
+before loading the removal module. The host only previews the lower
+corner of a successful request. It does not write font files.
+
+In Raleway glyph 555, contour 0, segment 1, the drawings at weights 100
+and 900 pass together at a cut of 1/2. Checking the full interval finds
+a counterexample at weight 500 (normalized 3277/8192). The rejection
+test deliberately passes a nonexistent module path. Processing succeeds
+without trying to load the module.
+
+The two-axis test stem has a straight top edge at all four corners.
+At weight 800 and width 112.5 an intermediate tuple displaces its
+middle point. The [box tests](tests/unit/variation_join_box_test.cpp)
+also cover a flat axis map, a translated component, a late work stop
+and a one-sided jump outside the requested slice.
+
+## corpus replay
+
+On macOS arm64 we scanned every join of every contour with at least two
+segments in the [18 original](experiments/variation/lattice-fonts.txt)
+and [12 additional](experiments/variation/box-fonts.txt) variable
+TrueType fonts. Each request spanned all reachable axes.
+
+```text
+font set              seams     local rejection    cut conflict    merge    limited
+30 pinned fonts     1443823             1443419             333       71          0
+Raleway               27655               27651               4        0          0
+```
+
+Each rejection records the first obstacle encountered. A different
+traversal can change which obstacle is reported. A local rejection
+means one vertex lacks a rational split. A cut conflict identifies two
+vertices that require different splits.
+
+The [replay program](experiments/reader/variation_join.cpp) elevates
+lines to quadratics, recovers the cut from the incident controls and
+checks both reconstructions of the parent control. At a stationary
+join it checks a squared ratio. It replays the returned witness or
+witness pair for a rejection. For an acceptance it visits the full
+product of per-axis breaks and one extra position. This calculation
+uses the same glyph decoder and rational arithmetic as the solver.
+All decisions matched. This comparison cannot detect a shared decoding
+error.
+
+The [71 accepted selections](experiments/reader/variation-joins.txt)
+come from eight families. There were 69 cuts at 1/2, one at 5/9 and
+one at 18/19. Each selection produced a preview with one fewer anchor
+and revision 1. These are individual proposals. They have not been
+applied in sequence or serialized to a new font.
+
+## reproduce the scan
+
+The optional experiments build needs FreeType. The script downloads
+the pinned inputs into WORK if missing and verifies their SHA-256
+digests. The module argument must identify a trusted local build.
+The example uses a single-configuration generator on macOS or Linux.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DGLYPHOMETRY_BUILD_EXPERIMENTS=ON
+cmake --build build --parallel 3 --target reader_variation_join glyphometry-host gm_remove_node
+plugins="$PWD/build/examples/native-plugins"
+build/reader_variation_join --all fixtures/raleway/source/Raleway.ttf
+cmake -DREADER="$PWD/build/reader_variation_join" -DWORK="$PWD/build/join-fonts" \
+  -DHOST="$plugins/glyphometry-host" -DMODULE="$plugins/gm_remove_node.so" \
+  -DEXHAUSTIVE=ON -P experiments/reader/variation_join.cmake
+```
+
+Omit HOST and MODULE for geometry alone. Without EXHAUSTIVE, the
+program filters at the default drawing and also checks one unfiltered
+seam per eligible glyph. The shorter run replayed 41,524 decisions
+and returned the same 71 proposals.
+
+## build and compatibility
+
+The Release and combined AddressSanitizer and UndefinedBehaviorSanitizer
+builds each passed 104 tests on macOS arm64. A separate ThreadSanitizer
+build passed eight selected tests including fixture creation. The
+editor concurrency test passed another 20 runs. All 26 packaging checks
+passed. The shared library retained all 83 exported C symbols from
+0.29.0 and added `gm_font_check_join`. An editor client built with
+0.29.0 headers passed with the new library. The previous removal
+module ran in the new host on Lora and previewed 215 to 214 anchors
+at the lower corner of the full weight range.
+
+These local tests cover the sample host. They do not establish
+third-party editor compatibility, file round-trip fidelity or latency
+under an interactive workload.
+
+## glyphometry 0.29.0 development checks
 
 ## editor transactions
 
