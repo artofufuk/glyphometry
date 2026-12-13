@@ -2,7 +2,9 @@
 
 C++20 library for measuring and comparing glyph outlines in rational
 design coordinates. It reads static and variable TrueType fonts and a
-subset of static CFF1. A separate verifier replays geometric certificates.
+subset of static CFF1. Select faces in TTC and OTC collections and map
+Unicode text with an optional page index. A separate verifier replays
+geometric certificates.
 
 ## build
 
@@ -18,7 +20,7 @@ cmake --install build --prefix "$PWD/install"
 ## use with cmake
 
 ```cmake
-find_package(glyphometry 0.23 CONFIG REQUIRED COMPONENTS core)
+find_package(glyphometry 0.24 CONFIG REQUIRED COMPONENTS core)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry)
 ```
 
@@ -84,7 +86,7 @@ Use `--all` in place of the glyph ID to check the entire font. Supply
 
 ## reference
 
-- [Unicode lookup, font snapshots and control boxes](docs/font-access.md)
+- [Font collections, Unicode lookup and web font import](docs/font-access.md)
 - [Tight grid bounds and clipping across weights](docs/grid-bounds.md)
 - [C++ geometry and C11 interface](docs/library.md)
 - [Variable outlines, width fitting and interpolation error](docs/variable.md)

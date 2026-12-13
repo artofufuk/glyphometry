@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <type_traits>
 #include <utility>
 
 namespace glyphometry {
@@ -31,10 +32,7 @@ Integer nearest(Integer value, Integer divisor) {
     return (value + (value < 0 ? -divisor / 2 : divisor / 2)) / divisor;
 }
 
-struct Region {
-    std::size_t axis;
-    int start, peak, end;
-};
+using Region = sfnt::GridRegion;
 
 struct Gap {
     unsigned point, left, right;
@@ -60,9 +58,20 @@ struct Tuple {
     }
 };
 
-Tuple compile_tuple(const sfnt::VariationTuple &source, std::span<const unsigned> ends) {
+void check_range(const FixedPoint &point) {
+    if (!std::in_range<std::int32_t>(point.x) || !std::in_range<std::int32_t>(point.y))
+        throw Unsupported("Stored coordinate or delta exceeds the fixed evaluator range");
+}
+
+Tuple explicit_deltas(sfnt::GridTuple &source) {
+    for (const auto &d : source.deltas)
+        check_range(d);
+    return {std::move(source.axes), std::move(source.deltas), {}};
+}
+
+Tuple explicit_deltas(const sfnt::VariationTuple &source) {
     Tuple tuple;
-    for (std::size_t i = 0; i < source.support.size(); ++i) {
+    for (unsigned i = 0; i < source.support.size(); ++i) {
         const auto &axis = source.support[i];
         if (!axis.inactive())
             tuple.axes.push_back({i, tick(axis.start), tick(axis.peak), tick(axis.end)});
@@ -78,6 +87,15 @@ Tuple compile_tuple(const sfnt::VariationTuple &source, std::span<const unsigned
     // depends on the scalar, so interpolating once at the peak is unsound.
     for (auto i : refs)
         tuple.deltas[i] = stored(source.deltas[i]);
+    return tuple;
+}
+
+template <class Source>
+Tuple compile_tuple(Source &source, std::span<const unsigned> ends) {
+    auto tuple = explicit_deltas(source);
+    const auto &refs = source.references;
+    if (refs.empty())
+        return tuple;
     auto first = refs.begin();
     unsigned begin = 0;
     for (auto end : ends) {
@@ -120,21 +138,27 @@ struct Layout {
     std::vector<std::uint8_t> flags;
     std::size_t work{};
 
-    Node compile(const sfnt::Program &source) {
+    template <class Source> Node compile(Source &source) {
         Node node{};
         node.shift = source.origin_shift;
         node.hvar = source.hvar;
         const auto start = flags.size();
-        const auto &simple = source.simple;
+        auto &simple = source.simple;
         for (auto end : simple.ends)
             ends.push_back(static_cast<unsigned>(start) + end);
         flags.insert(flags.end(), simple.flags.begin(), simple.flags.end());
-        node.base.reserve(simple.points.size());
+        if constexpr (std::is_same_v<Source, sfnt::GridProgram>) {
+            for (const auto &point : simple.points)
+                check_range(point);
+            node.base = std::move(simple.points);
+        } else {
+            node.base.reserve(simple.points.size());
+            for (const auto &p : simple.points)
+                node.base.push_back(stored(p));
+        }
         node.components.reserve(source.components.size());
         node.children.reserve(source.children.size());
         node.tuples.reserve(source.tuples.size());
-        for (const auto &p : simple.points)
-            node.base.push_back(stored(p));
         for (const auto &part : source.components) {
             const auto &t = part.transform;
             if ((part.flags & 2) && (part.flags & 0x800) && (t.xy != 0 || t.yx != 0 || t.xx < 0 || t.yy < 0))
@@ -142,11 +166,11 @@ struct Layout {
             node.components.push_back({part.flags, part.parent_point, part.child_point, stored(part.encoded_offset),
                                        tick(t.xx), tick(t.xy), tick(t.yx), tick(t.yy)});
         }
-        for (const auto &child : source.children)
+        for (auto &child : source.children)
             node.children.push_back(compile(child));
         node.count = flags.size() - start;
         work += 1 + node.count;
-        for (const auto &tuple : source.tuples) {
+        for (auto &tuple : source.tuples) {
             auto compiled = compile_tuple(tuple, simple.ends);
             work += (1 + compiled.axes.size()) * (1 + node.components.size()) + compiled.deltas.size() +
                     compiled.gaps.size();
@@ -273,9 +297,18 @@ struct FixedGlyph::Impl {
     Node root;
 };
 
-FixedGlyph::FixedGlyph(const VariableGlyph &glyph, unsigned ppem_scale) : FixedGlyph(*glyph.impl_, ppem_scale) {}
+FixedGlyph::FixedGlyph(sfnt::GridGlyph &&source, unsigned ppem_scale) {
+    auto result = std::make_shared<Impl>();
+    result->id = source.id;
+    result->upem = source.upem;
+    result->multiplier = ppem_scale;
+    result->domains = std::move(source.domains);
+    result->root = result->layout.compile(source.root);
+    impl_ = std::move(result);
+}
 
-FixedGlyph::FixedGlyph(const VariableGlyph::Impl &source, unsigned ppem_scale) {
+FixedGlyph::FixedGlyph(const VariableGlyph &glyph, unsigned ppem_scale) {
+    const auto &source = *glyph.impl_;
     if (!ppem_scale || ppem_scale > 65535u / source.upem)
         throw std::invalid_argument("Invalid ppem scale for units per em");
     auto result = std::make_shared<Impl>();

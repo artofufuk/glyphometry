@@ -1,4 +1,127 @@
-# glyphometry 0.23.0 validation
+# glyphometry 0.24.0 validation
+
+## nominal glyph selection
+
+We tested 72 faces from 55 files. The set contains 30 variable TrueType
+fonts, four static TrueType files, six CFF1 and CFF2 OpenType files,
+20 faces in three Noto CJK collections and 12 WOFF or WOFF2 encodings.
+Some encodings share designs. Each face has equal weight in the
+statistics. The counts describe this sample, not independent families.
+
+The [C++20 comparison](experiments/variation/nominal_benchmark.cpp)
+checked every Unicode scalar, including missing mappings. Across
+80068608 queries the compact index, compiled page map, FreeType and
+HarfBuzz agreed on every nominal glyph ID. There were 954947 present
+entries across the faces. The checker reopened each standalone
+extraction in FreeType and compared the same scalars. It also checked
+every default advance before and after extraction. This tests character
+selection. It does not validate CFF2 outline evaluation or shaping.
+
+All measurements used macOS arm64, Apple Clang 17 with optimization,
+FreeType 2.15.0 and HarfBuzz 15.2.0. The inputs were in memory. For web
+fonts FreeType decoded the container first. Timings exclude decompression.
+The standalone web input was also checked against its original FreeType
+face. The [optional adapter](docs/font-access.md#import-a-web-font-through-freetype)
+uses the decoder supplied by the calling application.
+
+```text
+median ns per operation     glyphometry   freetype   harfbuzz   core text
+face inventory                   61.86    9168.61     270.17
+mixed scalar lookup               1.40      31.56      40.28
+covered batch                     0.52      37.30      38.55
+covered batch with setup          0.74      37.53      38.24
+ordered BMP batch                 0.54      21.82      26.16       23.46
+
+median paired speedup                    freetype   harfbuzz   core text
+face inventory                            153.401      4.478
+mixed scalar lookup                        22.556     28.570
+covered batch                              72.012     73.877
+covered batch with setup                   34.530     24.186
+ordered BMP batch                          41.073     49.083      44.108
+```
+
+Each measured comparison favoured Glyphometry on all 72 faces.
+The following distinctions are important when using those numbers.
+
+- The inventory task borrows a buffer, opens a face, reads glyph count
+  and units per em, then closes it. It repeats 16 times per clock
+  interval. FontFace validates the selected directory and these fields.
+  The engines perform different amounts of additional initialization.
+  This does not measure opening a full VariableFont.
+- Mixed lookup uses 32768 calls, interleaving three draws from covered
+  scalars with one draw from all Unicode scalars. The covered batch
+  uses only mapped values sampled with replacement, since the HarfBuzz
+  bulk function stops on a missing character. Both use seed 0x17c0.
+  Every batch checks its entire output against FreeType after timing.
+- Batch times are per code point. The row with setup starts from bytes,
+  builds a fresh index or font, maps all 32768 characters and destroys
+  the object. Other lookup rows reuse prepared inputs. The median cost
+  of opening a face and compiling its map was 5792 ns. The median payload
+  of the two arrays was 13045 bytes. Output arrays are reused. Glyphometry
+  writes 16-bit IDs and HarfBuzz writes its native 32-bit IDs.
+- The Core Text comparison uses 32768 mapped BMP characters in ascending
+  order, cycling as needed. Each fits in one UTF-16 unit. The initial
+  Source Code Pro run showed differing values for U+FE0E and U+FE0F
+  in the UTF-16 stream. We excluded variation selectors from this
+  particular stream for all four engines. The scalar inventory and
+  other tests retain them. The Core Text font is created directly from
+  the same standalone data. This row measures prepared lookups only.
+
+## variable fonts
+
+A separate test on the original 30 variable TrueType files includes
+path opening on a warm filesystem, setup, evaluation at the specified
+number of weight locations and teardown. The [sweep](experiments/variation/sweep_benchmark.cpp)
+uses one FreeType blend per location, the same 252 selected glyphs
+across all fonts and the same control box contract for both engines.
+
+```text
+microseconds per font       0.24.0     0.23.0    freetype   vs 0.23   vs ft   gm faster than ft
+    1 location               48.97     183.30       40.14     3.091   0.825          3/30
+   17 locations              73.82     193.65      166.07     2.426   2.216         30/30
+   65 locations             154.21     282.82      542.30     1.760   3.581         30/30
+  257 locations             482.12     619.01     2054.66     1.255   4.294         30/30
+ 1025 locations            1779.09    1948.92     8252.74     1.066   4.668         30/30
+```
+
+A full [VariableFont opening](experiments/variation/access_benchmark.cpp)
+from a path took 26.91 microseconds, down from 33.66 in 0.23.0. FreeType
+opened a face in 20.07 microseconds. Memory times were 12.72, 18.16
+and 4.80 microseconds respectively. VariableFont owns a snapshot and
+prepares axis and variation data. FreeType borrows memory. FreeType
+remains faster at full opening on most files and at a single location.
+The sweep outputs matched coordinate by coordinate across 8255520
+paired control boxes including repeats. The two Glyphometry versions
+also produced identical per-sweep checksums.
+
+## method and reproduction
+
+Three serial runs rotated method order. Inventory and map compilation
+used 16 rounds per run, nominal lookups nine and the four-engine test
+12. Variable opening used 14 rounds, sweeps eight. Times are medians
+of per-face medians across all rounds. Ratios are medians of paired
+reference times divided by Glyphometry times for each face. They can
+differ from division of the displayed columns.
+
+Build with FreeType, pkg-config and HarfBuzz. The complete nominal set
+requires zlib and Brotli in FreeType. Core Text is included on macOS.
+The [driver](experiments/variation/nominal.cmake) downloads missing
+fonts, checks pinned hashes and writes the inventory and timing files.
+
+```sh
+cmake --preset release
+cmake --build --preset release --parallel 4
+ctest --preset release --parallel 4 --timeout 420
+cmake --build --preset release --target check_boxes glyphometry-nominal-benchmark --parallel 4
+cmake -DBIN="$PWD/out/build/release" -DWORK="$PWD/out/nominal" \
+    -DTIMING=ON -P experiments/variation/nominal.cmake
+```
+
+For variable sweeps use the 0.23.0 protocol below with each version's
+own release executables. The [validation archive](https://github.com/artofufuk/glyphometry/releases/tag/v0.24.0)
+contains per-face records, reference comparisons and local test results.
+
+## glyphometry 0.23.0 validation
 
 ## font access
 

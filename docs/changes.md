@@ -1,5 +1,17 @@
 changes
 
+0.24.0
+
+- add [FontFace](font-access.md#read-a-collection) for selected faces,
+  checked table views and standalone extraction from TTC and OTC files.
+- compile compact Unicode coverage into a [paged GlyphMap](font-access.md#map-a-stream-of-characters)
+  for allocation-free nominal lookup. add an optional FreeType adapter.
+- compile fixed glyphs directly from integer points and tuple deltas.
+  preserve sparse reference order and accumulate repeated indices in
+  signed 64-bit storage before checking the fixed range.
+- retain validated loca, gvar and hmtx arrays in the source snapshot.
+  share rational HVAR supports on first use.
+
 0.23.0
 
 - compile directly for the 26.6 grid with `VariableFont::fixed_glyph`.

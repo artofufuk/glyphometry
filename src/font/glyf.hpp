@@ -1,16 +1,18 @@
 #pragma once
 
 #include "sfnt_reader.hpp"
-#include <glyphometry/font.hpp>
+#include <glyphometry/variable.hpp>
 
 namespace glyphometry::sfnt {
 
-struct SimpleGlyph {
-    std::vector<Point> points;
+template <typename P> struct SimpleOutline {
+    std::vector<P> points;
     std::vector<std::uint8_t> flags;
     std::vector<unsigned> ends;
 };
 
+using SimpleGlyph = SimpleOutline<Point>;
+using GridOutline = SimpleOutline<FixedPoint>;
 struct Component {
     GlyphId id;
     std::uint16_t flags;
@@ -22,6 +24,7 @@ struct Component {
 };
 
 SimpleGlyph read_simple(Bytes glyph, unsigned count, std::size_t &expanded_points);
+GridOutline read_grid(Bytes glyph, unsigned count, std::size_t &expanded_points);
 void append_contours(const SimpleGlyph &glyph, std::vector<Contour> &out, bool keep_zero_lines);
 Component read_component(Cursor &cursor);
 

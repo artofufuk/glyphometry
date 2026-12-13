@@ -2,11 +2,12 @@
 
 #include "gvar.hpp"
 #include <functional>
+#include <mutex>
 
 namespace glyphometry::sfnt {
 
-// The font retains the HVAR bytes. Decode region supports once and keep
-// the delta sets in their original, directly addressable row format.
+// The font retains the checked HVAR bytes. Build rational supports
+// once, only when an advance query actually needs them.
 class Hvar {
 public:
     Hvar(Bytes table, unsigned axes);
@@ -23,7 +24,9 @@ private:
     };
     unsigned axes_, entry_size_{}, inner_bits_{};
     Bytes mapping_;
-    std::vector<TupleAxis> regions_;
+    Bytes coordinates_{};
+    mutable std::once_flag once_;
+    mutable std::vector<TupleAxis> regions_;
     std::vector<std::optional<Rows>> sets_;
 };
 

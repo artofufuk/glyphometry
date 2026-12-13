@@ -23,25 +23,24 @@ Bytes take(Cursor &cursor, std::size_t length) {
     return part;
 }
 
-std::vector<TupleAxis> read_support(Cursor &headers, unsigned flags, unsigned axes, Bytes shared) {
+std::vector<GridRegion> read_support(Cursor &headers, unsigned flags, unsigned axes, Bytes shared) {
     const std::size_t length = 2 * axes;
     const auto peak = (flags & embedded_peak) ? take(headers, length)
                                                : shared.slice((flags & low_bits) * length, length);
     const bool explicit_extent = (flags & intermediate) != 0;
     const auto start = explicit_extent ? take(headers, length) : Bytes{};
     const auto end = explicit_extent ? take(headers, length) : Bytes{};
-    std::vector<TupleAxis> result(axes);
+    std::vector<GridRegion> result;
     for (unsigned i = 0; i < axes; ++i) {
         const int p = peak.i16(2 * i);
         if (!p)
             continue;
         const int a = explicit_extent ? start.i16(2 * i) : std::min(0, p);
         const int b = explicit_extent ? end.i16(2 * i) : std::max(0, p);
-        TupleAxis axis{Rational(a, 16384), Rational(p, 16384), Rational(b, 16384)};
-        // The OpenType interpolation rule ignores an invalid axis, not
-        // the whole region. Canonicalize it before partitioning a cell.
-        if (!axis.inactive())
-            result[i] = std::move(axis);
+        // A nonzero peak outside the interval or a region straddling
+        // zero makes this axis inactive, not the entire tuple.
+        if (a <= p && p <= b && !(a < 0 && b > 0))
+            result.push_back({i, a, p, b});
     }
     return result;
 }
@@ -75,7 +74,7 @@ std::vector<unsigned> read_points(Cursor &data, std::size_t size) {
     return result;
 }
 
-void read_deltas(Cursor &data, std::span<const unsigned> points, std::span<Point> deltas, Rational Point::*axis) {
+void read_deltas(Cursor &data, std::span<const unsigned> points, std::span<FixedPoint> deltas, std::int64_t FixedPoint::*axis) {
     const auto count = points.empty() ? deltas.size() : points.size();
     for (std::size_t at = 0; at < count;) {
         const auto control = data.u8();
@@ -91,6 +90,8 @@ void read_deltas(Cursor &data, std::span<const unsigned> points, std::span<Point
             const auto index = points.empty() ? at : points[at];
             // Repeated references accumulate before interpolation. The
             // combined flag pattern is the 32-bit packed-delta extension.
+            // A list has at most 32767 entries, so even that many
+            // signed 32-bit values at the same index fit in int64_t.
             auto &value = deltas[index].*axis;
             if (mode == 0xc0)
                 value += static_cast<std::int32_t>(take(data, 4).u32(0));
@@ -239,26 +240,41 @@ Gvar::Gvar(Bytes table, unsigned axes, unsigned glyph_count) : axes_(axes) {
     if (data < first_record)
         invalid("gvar data overlaps offset array");
     glyphs_ = table.tail(data);
-    offsets_.resize(glyph_count + 1);
-    for (unsigned i = 0; i <= glyph_count; ++i) {
-        const auto offset = flags ? table.u32(20 + 4 * i) : 2u * table.u16(20 + 2 * i);
-        if (offset > glyphs_.size() || (i && offset < offsets_[i - 1]))
-            invalid("invalid gvar data offset");
-        offsets_[i] = offset;
-    }
+    offsets_ = GlyphOffsets(table.tail(20), glyph_count + 1, flags != 0, glyphs_.size());
     if (shared_count) {
         const std::size_t pos = table.u32(8);
         peaks_ = table.slice(pos, shared_count * 2u * axes);
-        if (pos < first_record || (pos < data + offsets_.back() && pos + peaks_.size() > data + offsets_.front()))
+        if (pos < first_record || (pos < data + offsets_[glyph_count] && pos + peaks_.size() > data + offsets_[0]))
             invalid("overlapping gvar shared tuples");
     }
 }
 
 std::vector<VariationTuple> Gvar::decode(unsigned gid, std::span<const Point> base, std::span<const unsigned> ends,
-                                          bool composite, std::size_t &remaining, DeltaMode mode) const {
+                                         bool composite, std::size_t &remaining) const {
+    auto available = remaining;
+    auto raw = decode_grid(gid, base.size(), ends, composite, available);
+    std::vector<VariationTuple> result;
+    result.reserve(raw.size());
+    for (auto &entry : raw) {
+        std::vector<TupleAxis> support(axes_);
+        for (const auto &a : entry.axes)
+            support[a.axis] = {Rational(a.start, 16384), Rational(a.peak, 16384), Rational(a.end, 16384)};
+        std::vector<Point> deltas(entry.deltas.size());
+        for (std::size_t i = 0; i < deltas.size(); ++i)
+            deltas[i] = {entry.deltas[i].x, entry.deltas[i].y};
+        if (!composite && !entry.references.empty())
+            interpolate_deltas(base, ends, entry.references, deltas, OutlinePrecision::exact);
+        result.push_back({std::move(support), std::move(deltas), std::move(entry.references), entry.private_points});
+    }
+    remaining = available;
+    return result;
+}
+
+std::vector<GridTuple> Gvar::decode_grid(unsigned gid, std::size_t point_count, std::span<const unsigned> ends,
+                                         bool composite, std::size_t &remaining) const {
     if (gid >= offsets_.size() - 1)
         throw std::out_of_range("Glyph ID outside gvar inventory");
-    check_layout(base.size(), ends, composite);
+    check_layout(point_count, ends, composite);
     const auto glyph = glyphs_.slice(offsets_[gid], offsets_[gid + 1] - offsets_[gid]);
     if (!glyph.size())
         return {};
@@ -269,7 +285,7 @@ std::vector<VariationTuple> Gvar::decode(unsigned gid, std::span<const Point> ba
     if (!count || (packed & 0x7000) || offset < 4 + 4 * count)
         invalid("invalid gvar tuple header");
     Cursor headers{glyph.slice(0, offset), 4}, data{glyph.tail(offset)};
-    const auto size = base.size() + phantoms;
+    const auto size = point_count + phantoms;
     const auto cost = size + axes_;
     if (count > remaining / cost)
         throw Unsupported("Expanded glyph exceeds variation budget");
@@ -278,7 +294,7 @@ std::vector<VariationTuple> Gvar::decode(unsigned gid, std::span<const Point> ba
     if (packed & shared_points)
         shared = read_points(data, size);
 
-    std::vector<VariationTuple> result;
+    std::vector<GridTuple> result;
     result.reserve(count);
     for (unsigned i = 0; i < count; ++i) {
         const auto length = headers.u16(), flags = headers.u16();
@@ -296,14 +312,14 @@ std::vector<VariationTuple> Gvar::decode(unsigned gid, std::span<const Point> ba
                 throw Unsupported("Expanded glyph exceeds variation budget");
             available -= extra;
         }
-        std::vector<Point> deltas(size);
-        read_deltas(tuple, points, deltas, &Point::x);
-        read_deltas(tuple, points, deltas, &Point::y);
+        std::vector<FixedPoint> deltas(size);
+        read_deltas(tuple, points, deltas, &FixedPoint::x);
+        read_deltas(tuple, points, deltas, &FixedPoint::y);
         if (tuple.pos != length)
             invalid("unexpected trailing gvar tuple data");
-        if (mode == DeltaMode::interpolate && !composite && !points.empty())
-            interpolate_deltas(base, ends, points, deltas, OutlinePrecision::exact);
-        result.push_back({std::move(support), std::move(deltas), points, (flags & private_points) != 0});
+        if (!(flags & private_points))
+            local = shared;
+        result.push_back({std::move(support), std::move(deltas), std::move(local), (flags & private_points) != 0});
     }
     remaining = available;
     return result;

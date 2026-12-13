@@ -186,6 +186,7 @@ if(TARGET glyphometry_section)
 endif()
 
 find_package(Threads REQUIRED)
+glyphometry_cpp_test(font_face face_test tests/unit/face_test.cpp glyphometry)
 glyphometry_cpp_test(font_access access_test tests/unit/access_test.cpp glyphometry Threads::Threads)
 target_include_directories(access_test PRIVATE src/support)
 glyphometry_cpp_test(exact_winding winding_test tests/unit/winding_test.cpp glyphometry Threads::Threads)

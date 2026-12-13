@@ -14,8 +14,6 @@
 
 namespace glyphometry::sfnt {
 namespace {
-constexpr std::size_t max_font_bytes = 128 * 1024 * 1024;
-
 void check_size(std::size_t size) {
     if (!size || size > max_font_bytes)
         invalid("empty font or file exceeds size limit");
@@ -109,29 +107,39 @@ Directory::Directory(Bytes header, std::size_t file_size) {
     const auto signature = header.u32(0);
     if (signature != 0x00010000 && signature != 0x4f54544f && signature != 0x74727565)
         invalid("expected a single uncompressed sfnt");
-    const auto count = header.u16(4);
-    header.require(12, 16 * count);
-    records_.reserve(count);
-    for (unsigned i = 0; i < count; ++i) {
-        const auto rec = 12 + i * 16;
-        const TableRecord table{header.u32(rec), header.u32(rec + 8), header.u32(rec + 12)};
+    count_ = header.u16(4);
+    const auto directory = header.slice(12, 16 * count_).data;
+    if (count_ > local_.size())
+        large_ = std::make_unique_for_overwrite<TableRecord[]>(count_);
+    auto *records = large_ ? large_.get() : local_.data();
+    bool ordered = true;
+    const auto read = [](const std::uint8_t *v) {
+        return (std::uint32_t(v[0]) << 24) | (std::uint32_t(v[1]) << 16) |
+               (std::uint32_t(v[2]) << 8) | v[3];
+    };
+    for (std::size_t i = 0; i < count_; ++i) {
+        const auto *rec = directory.data() + i * 16;
+        const TableRecord table{read(rec), read(rec + 8), read(rec + 12)};
         if (table.offset > file_size || table.length > file_size - table.offset)
             invalid("truncated table");
-        records_.push_back(table);
+        if (i && records[i - 1].tag >= table.tag)
+            ordered = false;
+        records[i] = table;
     }
-    const auto less = [](const TableRecord &a, const TableRecord &b) { return a.tag < b.tag; };
-    if (!std::is_sorted(records_.begin(), records_.end(), less))
-        std::sort(records_.begin(), records_.end(), less);
-    for (std::size_t i = 1; i < records_.size(); ++i)
-        if (records_[i - 1].tag == records_[i].tag)
+    if (ordered)
+        return;
+    std::sort(records, records + count_, [](const auto &a, const auto &b) { return a.tag < b.tag; });
+    for (std::size_t i = 1; i < count_; ++i)
+        if (records[i - 1].tag == records[i].tag)
             invalid("duplicate sfnt table");
 }
 
 const TableRecord *Directory::find(std::string_view name) const {
     const auto code = tag(name);
-    const auto it = std::lower_bound(records_.begin(), records_.end(), code,
+    const auto entries = records();
+    const auto it = std::lower_bound(entries.begin(), entries.end(), code,
                                      [](const TableRecord &r, auto value) { return r.tag < value; });
-    return it != records_.end() && it->tag == code ? &*it : nullptr;
+    return it != entries.end() && it->tag == code ? &*it : nullptr;
 }
 
 const TableRecord &Directory::require(std::string_view name) const {
@@ -140,16 +148,18 @@ const TableRecord &Directory::require(std::string_view name) const {
     invalid("missing " + std::string(name));
 }
 
-std::vector<std::uint8_t> copy_font(std::span<const std::uint8_t> bytes) {
+Snapshot copy_font(std::span<const std::uint8_t> bytes) {
     check_size(bytes.size());
-    return {bytes.begin(), bytes.end()};
+    auto data = std::make_unique_for_overwrite<std::uint8_t[]>(bytes.size());
+    std::copy(bytes.begin(), bytes.end(), data.get());
+    return {std::move(data), bytes.size()};
 }
 
-std::vector<std::uint8_t> load_font(const std::filesystem::path &path) {
+Snapshot load_font(const std::filesystem::path &path) {
     File file(path);
-    std::vector<std::uint8_t> data(file.size());
-    file.read(0, data);
-    return data;
+    auto data = std::make_unique_for_overwrite<std::uint8_t[]>(file.size());
+    file.read(0, {data.get(), file.size()});
+    return {std::move(data), file.size()};
 }
 
 CmapIndex coverage(Bytes font) {

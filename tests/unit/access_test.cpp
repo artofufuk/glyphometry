@@ -87,6 +87,31 @@ void names() {
     rejects([&] { (void)Font(fixtures::variable_data::sfnt(tables)); });
 }
 
+void name_bytes() {
+    for (unsigned n = 1; n <= 19; ++n) {
+        auto tables = fixture();
+        auto &post = tables["post"];
+        post[1] = 2;
+        words(post, {3, 0, 258, 259});
+        post.push_back(static_cast<std::uint8_t>(n));
+        const auto start = post.size();
+        post.insert(post.end(), n, '!');
+        post.push_back(10);
+        post.insert(post.end(), 10, '~');
+        for (unsigned i = 0; i < n; ++i) {
+            for (auto c : {0, 32, 33, 126, 127, 128, 255}) {
+                post[start + i] = static_cast<std::uint8_t>(c);
+                const auto bytes = fixtures::variable_data::sfnt(tables);
+                if (c < 33 || c > 126)
+                    rejects([&] { (void)Font(bytes); });
+                else
+                    check(Font(bytes).names().at(1).at(i) == c, "name character");
+            }
+            post[start + i] = '!';
+        }
+    }
+}
+
 void shared_metadata() {
     const auto data = fixtures::variable_font();
     const auto hash = detail::sha256(data);
@@ -160,6 +185,7 @@ void digests() {
 int main() try {
     ownership();
     names();
+    name_bytes();
     shared_metadata();
     controls();
     digests();

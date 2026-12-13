@@ -112,6 +112,12 @@ void check_last_resort() {
                                     {0xdc00, 0xdfff, 6}, {0xe000, 0xe001, 4},
                                     {0x10ffff, 0x10ffff, 4}});
     const auto all = last_resort_table({{0, 0x10ffff, 1}});
+    auto tables = glyphometry::fixtures::variable_tables(glyphometry::fixtures::VariableCase::standard);
+    tables["cmap"] = all;
+    const auto pages = glyphometry::FontCoverage(glyphometry::fixtures::variable_data::sfnt(tables)).compile();
+    expect(pages.lookup(0) == 1 && pages.lookup(0xd7ff) == 1 && pages.lookup(0xe000) == 1 &&
+           pages.lookup(0x10ffff) == 1 && !pages.lookup(0xd800) && !pages.lookup(0xdfff) &&
+           !pages.lookup(0x110000) && pages.storage_bytes() < 2300000, "last resort page index");
     const auto index = glyphometry::sfnt::index_cmap({all}, 7);
     expect(index.ranges.size()==2 && index.lookup(0)==1 && index.lookup(0x10ffff)==1 &&
            !index.lookup(0xd800) && !index.lookup(0xdfff) && !index.lookup(0x110000),"compact last resort");

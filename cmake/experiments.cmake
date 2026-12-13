@@ -45,6 +45,13 @@ if(GLYPHOMETRY_BUILD_EXPERIMENTS)
     if(PkgConfig_FOUND)
         pkg_check_modules(GLYPHOMETRY_HB QUIET IMPORTED_TARGET harfbuzz>=2.8.2)
         if(TARGET PkgConfig::GLYPHOMETRY_HB)
+            add_executable(glyphometry-nominal-benchmark EXCLUDE_FROM_ALL experiments/variation/nominal_benchmark.cpp)
+            target_link_libraries(glyphometry-nominal-benchmark PRIVATE
+                glyphometry Freetype::Freetype PkgConfig::GLYPHOMETRY_HB)
+            if(APPLE)
+                target_link_libraries(glyphometry-nominal-benchmark PRIVATE
+                    "-framework CoreGraphics" "-framework CoreText" "-framework CoreFoundation")
+            endif()
             target_link_libraries(glyphometry-variable-advances PRIVATE PkgConfig::GLYPHOMETRY_HB)
             target_compile_definitions(glyphometry-variable-advances PRIVATE GLYPHOMETRY_HAVE_HARFBUZZ)
             if(TARGET check_samples AND GLYPHOMETRY_HB_VERSION VERSION_GREATER_EQUAL "11.2")

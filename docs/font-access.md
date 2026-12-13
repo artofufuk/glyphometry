@@ -63,6 +63,111 @@ of a changing file. Avoid reopening a variable font for each frame.
 Compile a [fixed glyph](variable.md#every-encoded-position-on-one-axis)
 once for repeated evaluation.
 
+## read a collection
+
+Use `FontFace` for a directory, face metrics or raw table access. Select
+a zero-based face index in an OpenType collection, including collections
+with shared tables. A standalone font has one face at index zero.
+
+```cpp
+#include <glyphometry/font.hpp>
+#include <iostream>
+
+int main(int argc, char **argv) {
+    if (argc != 2)
+        return 2;
+    const glyphometry::FontFace file(argv[1]);
+    for (std::size_t i = 0; i < file.face_count(); ++i) {
+        const auto face = file.select(i);
+        if (const auto id = face.coverage().glyph_id(U'İ'))
+            std::cout << i << ' ' << *id << ' ' << face.default_advance(*id) << '\n';
+    }
+}
+```
+
+A path creates one owned snapshot, shared by selected faces. The short
+form `FontFace::borrow(bytes, index)` avoids copying an existing buffer.
+Keep that buffer alive and immutable until all derived faces and all
+spans from `table(tag)` are gone. Keep an owning face alive when using
+spans from a file. Table tags have exactly four bytes, including spaces.
+A missing table returns an empty optional. A missing face throws
+`std::out_of_range`.
+
+Opening a face checks the collection header, selected directory,
+table extents, glyph count and units per em. Other directories are
+checked when selected. The selected cmap is validated when calling
+`coverage()`. The returned coverage owns its index and can outlive
+the face. This interface supports SFNT metadata and Unicode selection
+for TrueType, CFF1 and CFF2. Outline support remains limited to static
+and variable TrueType and the supported static CFF1 subset.
+
+`face.standalone()` returns an owned sfnt. A standalone input keeps
+its original bytes. For TTC or OTC input, the extractor rewrites
+the selected directory with sorted tags, aligned table offsets and
+new checksums. It drops the collection signature. It does not verify
+signatures or repair invalid table contents. Both the input and the
+extracted file have a 128 MiB limit. `face.font()` constructs a separate
+owning `Font` from those bytes. Its SHA-256 identifies the standalone
+file. To identify the original collection, retain its own digest and
+the selected index.
+
+## map a stream of characters
+
+For repeated nominal lookup, compile a page index once per font.
+
+```cpp
+#include <glyphometry/font.hpp>
+#include <iostream>
+
+int main(int argc, char **argv) {
+    if (argc != 2)
+        return 2;
+    const auto map = glyphometry::FontCoverage(argv[1]).compile();
+    const std::u32string_view text = U"İstanbul";
+    std::vector<glyphometry::GlyphId> ids(text.size());
+    map.lookup(text, ids);
+    for (auto id : ids)
+        std::cout << id << '\n';
+}
+```
+
+An open font also provides `font.compile_map()`. A `GlyphMap` owns
+its data. Copies share immutable pages. `lookup(cp)` uses one page
+number and one entry within a 256-value block. Absent blocks share a
+zero page. The batch overload requires exactly one output element per
+input code point and allocates nothing. Invalid scalars and absent
+mappings produce zero. Use `FontCoverage::glyph_id(base, selector)`
+for explicit variation sequences. Text shaping, fallback, combining
+marks and glyph positioning require separate processing.
+
+`storage_bytes()` gives the size of the two arrays, excluding object
+and allocator overhead. The page index is optional. The compact
+`FontCoverage` ranges are preferable for occasional queries.
+
+## import a web font through freetype
+
+The optional `<glyphometry/freetype.hpp>` adapter takes a live
+`FT_Face`. Link that consumer to FreeType. The core library has no
+FreeType dependency. WOFF and WOFF2 require a FreeType build with
+the corresponding decoder enabled.
+
+```cpp
+#include <glyphometry/freetype.hpp>
+
+glyphometry::Font read_font(FT_Face face) {
+    const auto bytes = glyphometry::sfnt_from_freetype(face);
+    return glyphometry::Font(bytes);
+}
+```
+
+The caller owns the FreeType face and provides exclusive access for
+the duration of the call. The adapter copies the sfnt exposed by
+FreeType and selects the face if it receives a collection. It imports
+the stored font, without current variation coordinates or rendering
+settings. The size limit checks the decoded data available to the
+adapter. The caller is responsible for limits during decompression.
+The digest of a decoded sfnt can differ from that of its web container.
+
 ## choose a box
 
 `control_bounds(points)` in `glyphometry/grid_bounds.hpp` takes a span

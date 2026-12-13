@@ -5,6 +5,7 @@
 #include <glyphometry/representation.hpp>
 
 namespace glyphometry {
+namespace sfnt { struct GridGlyph; }
 
 // Finite precision applies to instances only. Rounding can introduce
 // jumps between variation knots, even on an otherwise affine interval.
@@ -78,7 +79,7 @@ public:
     void evaluate(std::span<const std::int16_t> ticks, std::span<FixedPoint> output) const;
 
 private:
-    FixedGlyph(const VariableGlyph::Impl &source, unsigned ppem_scale);
+    FixedGlyph(sfnt::GridGlyph &&source, unsigned ppem_scale);
     friend class VariableFont;
     struct Impl;
     std::shared_ptr<const Impl> impl_;

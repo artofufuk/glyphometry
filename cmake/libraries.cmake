@@ -11,6 +11,8 @@ add_library(glyphometry STATIC
     src/font/cff.cpp
     src/font/font.cpp
     src/font/sfnt_file.cpp
+    src/font/face.cpp
+    src/font/glyph_map.cpp
     src/font/axes.cpp
     src/font/glyf.cpp
     src/font/gvar.cpp

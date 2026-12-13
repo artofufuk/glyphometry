@@ -47,6 +47,47 @@ struct Bytes {
     }
 };
 
+// loca and gvar both use monotone offset arrays. Short entries are
+// 16-bit word counts. Validate once and retain the packed array.
+class GlyphOffsets {
+public:
+    GlyphOffsets() = default;
+    GlyphOffsets(Bytes table, std::size_t count, bool wide, std::size_t limit)
+        : bytes_(table.slice(0, count * (wide ? 4 : 2))), wide_(wide) {
+        if (wide)
+            validate<4>(count, limit);
+        else
+            validate<2>(count, limit);
+    }
+
+    std::size_t size() const { return bytes_.size() / (wide_ ? 4 : 2); }
+    std::uint32_t operator[](std::size_t i) const {
+        return wide_ ? bytes_.u32(4 * i) : 2u * bytes_.u16(2 * i);
+    }
+
+private:
+    Bytes bytes_{};
+    bool wide_{};
+
+    template <unsigned Width> void validate(std::size_t count, std::size_t limit) const {
+        // The constructor checked the whole array. Compare adjacent
+        // entries independently so a vector pass can detect descents.
+        const auto at = [p = bytes_.data.data()](std::size_t i) {
+            const auto *v = p + i * Width;
+            if constexpr (Width == 2)
+                return 2u * (std::uint32_t(v[0]) << 8 | v[1]);
+            else
+                return (std::uint32_t(v[0]) << 24) | (std::uint32_t(v[1]) << 16) |
+                       (std::uint32_t(v[2]) << 8) | v[3];
+        };
+        unsigned descending = 0;
+        for (std::size_t i = 1; i < count; ++i)
+            descending |= at(i - 1) > at(i);
+        if (!count || descending || at(count - 1) > limit)
+            invalid("invalid glyph offsets");
+    }
+};
+
 struct Cursor {
     Bytes bytes;
     std::size_t pos = 0;

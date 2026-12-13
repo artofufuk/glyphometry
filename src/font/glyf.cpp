@@ -40,10 +40,9 @@ Contour quadratic_contour(std::span<const Point> points, std::span<const std::ui
     return segments;
 }
 
-} // namespace
-
-SimpleGlyph read_simple(Bytes glyph, unsigned count, std::size_t &expanded_points) {
-    SimpleGlyph shape;
+template <typename Shape>
+Shape read_shape(Bytes glyph, unsigned count, std::size_t &expanded_points) {
+    Shape shape;
     if (!count)
         return shape;
     Cursor cursor{glyph, 10};
@@ -84,6 +83,16 @@ SimpleGlyph read_simple(Bytes glyph, unsigned count, std::size_t &expanded_point
         }
     }
     return shape;
+}
+
+} // namespace
+
+SimpleGlyph read_simple(Bytes glyph, unsigned count, std::size_t &expanded_points) {
+    return read_shape<SimpleGlyph>(glyph, count, expanded_points);
+}
+
+GridOutline read_grid(Bytes glyph, unsigned count, std::size_t &expanded_points) {
+    return read_shape<GridOutline>(glyph, count, expanded_points);
 }
 
 void append_contours(const SimpleGlyph &glyph, std::vector<Contour> &out, bool keep_zero_lines) {

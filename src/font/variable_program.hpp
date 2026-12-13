@@ -6,14 +6,17 @@
 namespace glyphometry {
 namespace sfnt {
 
-struct Program {
+template <class Outline, class Tuple> struct GlyphProgram {
     int origin_shift{};
     bool hvar{};
-    sfnt::SimpleGlyph simple;
+    Outline simple;
     std::vector<sfnt::Component> components;
-    std::vector<Program> children;
-    std::vector<sfnt::VariationTuple> tuples;
+    std::vector<GlyphProgram> children;
+    std::vector<Tuple> tuples;
 };
+
+using Program = GlyphProgram<SimpleGlyph, VariationTuple>;
+using GridProgram = GlyphProgram<GridOutline, GridTuple>;
 
 struct Domain {
     int lo, hi;
@@ -22,6 +25,13 @@ struct Domain {
         if (x < lo || x > hi)
             throw std::invalid_argument("Coordinate outside the normalized axis range");
     }
+};
+
+struct GridGlyph {
+    GlyphId id;
+    unsigned upem;
+    std::vector<Domain> domains;
+    GridProgram root;
 };
 
 } // namespace sfnt

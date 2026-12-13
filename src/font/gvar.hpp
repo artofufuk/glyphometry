@@ -22,9 +22,18 @@ struct VariationTuple {
     bool private_points{};
 };
 
-// Fixed evaluation interpolates displaced points after scalar rounding.
-// Its compiler only consumes the original references in sparse tuples.
-enum class DeltaMode { interpolate, references_only };
+// Coordinates are signed F2DOT14 ticks. Only active axes are stored.
+struct GridRegion {
+    unsigned axis;
+    int start, peak, end;
+};
+
+struct GridTuple {
+    std::vector<GridRegion> axes;
+    std::vector<FixedPoint> deltas;
+    std::vector<unsigned> references;
+    bool private_points{};
+};
 
 [[nodiscard]] Rational tuple_scalar(std::span<const TupleAxis> support, std::span<const Rational> normalized);
 
@@ -44,13 +53,15 @@ public:
     // Each dense delta vector appends the four phantom points.
     [[nodiscard]] std::vector<VariationTuple> decode(unsigned gid, std::span<const Point> base,
                                                       std::span<const unsigned> ends, bool composite,
-                                                      std::size_t &remaining,
-                                                      DeltaMode mode = DeltaMode::interpolate) const;
+                                                      std::size_t &remaining) const;
+    [[nodiscard]] std::vector<GridTuple> decode_grid(unsigned gid, std::size_t points,
+                                                     std::span<const unsigned> ends, bool composite,
+                                                     std::size_t &remaining) const;
 
 private:
     unsigned axes_;
     Bytes peaks_, glyphs_;
-    std::vector<std::uint32_t> offsets_;
+    GlyphOffsets offsets_;
 };
 
 } // namespace glyphometry::sfnt

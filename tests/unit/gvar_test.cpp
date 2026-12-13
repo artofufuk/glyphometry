@@ -217,6 +217,9 @@ void extended_counts() {
     budget = 6;
     require(packed.decode(1, {}, {}, false, budget).at(0).deltas[0].x == -163840 && !budget,
             "repeated signed deltas");
+    budget = 6;
+    require(packed.decode_grid(1, 0, {}, false, budget).at(0).deltas[0].x == -163840 && !budget,
+            "grid duplicate references");
 }
 
 void contracts() {

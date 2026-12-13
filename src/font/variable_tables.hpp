@@ -5,12 +5,21 @@
 
 namespace glyphometry::sfnt {
 
+struct Bearings {
+    Bytes bytes{};
+    unsigned metrics{}, count{};
+    std::size_t size() const { return count; }
+    std::int16_t operator[](std::size_t id) const {
+        return bytes.i16(id < metrics ? 4 * id + 2 : 2 * (metrics + id));
+    }
+};
+
 // Non-owning table views. The VariableFont retains the original Font.
 struct VariableTables {
     Bytes fvar, gvar, glyf;
     std::optional<Bytes> avar, hvar;
-    std::span<const std::uint32_t> offsets;
-    std::span<const std::int16_t> bearings;
+    GlyphOffsets offsets;
+    Bearings bearings;
 };
 
 struct VariableReader {

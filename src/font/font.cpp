@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cstring>
 #include <mutex>
 #include <string_view>
 
@@ -50,11 +52,40 @@ std::string fallback_name(unsigned gid) {
     return name;
 }
 
+// Check a Pascal string without reading past its containing table.
+// Each 7-bit lane sets bit 7 on adding 95 iff the byte is at least
+// 33, and on adding one iff it is 127. Reject original high bits too.
+bool valid_name(std::span<const std::uint8_t> tail, std::size_t length) {
+    constexpr auto ones = std::uint64_t{0x0101010101010101};
+    constexpr auto high = ones * 128;
+    while (length && tail.size() >= 8) {
+        std::uint64_t word;
+        std::memcpy(&word, tail.data(), sizeof word);
+        const auto ascii = word & ~high;
+        const auto bad = (word | (ascii + ones) | ~(ascii + 95 * ones)) & high;
+        if (length < 8) {
+            const auto shift = (8 - length) * 8;
+            if constexpr (std::endian::native == std::endian::little)
+                return (bad << shift) == 0;
+            else if constexpr (std::endian::native == std::endian::big)
+                return (bad >> shift) == 0;
+            else
+                break;
+        }
+        if (bad)
+            return false;
+        tail = tail.subspan(8);
+        length -= 8;
+    }
+    const auto rest = tail.first(length);
+    return std::all_of(rest.begin(), rest.end(), [](auto c) { return c >= 0x21 && c <= 0x7e; });
+}
+
 // Validate all referenced names at open time. The index holds views into
 // immutable font bytes. Owning strings are needed only for names().
 struct PostNames {
     Bytes post{};
-    std::vector<std::string_view> custom;
+    std::size_t custom_count{};
     static constexpr const char *standard[] = {
 #include "post_names.inc"
     };
@@ -72,21 +103,19 @@ struct PostNames {
             }
         } else if (version == 0x20000) {
             if (b.u16(32) != n) invalid("post glyph count");
-            b.require(34, 2 * n);
+            const auto ids = b.slice(34, 2 * n).data;
             unsigned highest = 0;
             for (unsigned i = 0; i < n; ++i)
-                highest = std::max<unsigned>(highest, b.u16(34 + 2 * i));
+                highest = std::max(highest, (unsigned(ids[2 * i]) << 8) | ids[2 * i + 1]);
             if (highest >= std::size(standard)) {
-                const auto count = highest + 1 - std::size(standard);
-                custom.reserve(count);
-                std::size_t pos = 34 + n * 2;
-                for (std::size_t i = 0; i < count; ++i) {
-                    const auto len = b.u8(pos++);
-                    const auto bytes = b.slice(pos, len).data;
-                    if (!len || std::any_of(bytes.begin(), bytes.end(), [](auto c) { return c < 0x21 || c > 0x7e; }))
+                custom_count = highest + 1 - std::size(standard);
+                auto rest = b.tail(34 + n * 2).data;
+                for (std::size_t i = 0; i < custom_count; ++i) {
+                    if (rest.empty() || !rest[0] || rest[0] >= rest.size())
+                        invalid("invalid PostScript glyph name length");
+                    if (!valid_name(rest.subspan(1), rest[0]))
                         invalid("invalid PostScript glyph name");
-                    custom.emplace_back(reinterpret_cast<const char *>(bytes.data()), len);
-                    pos += len;
+                    rest = rest.subspan(rest[0] + 1);
                 }
             }
         } else {
@@ -99,6 +128,15 @@ struct PostNames {
         std::vector<std::string> result;
         if (!post.size()) return result;
         const auto version = post.u32(0);
+        std::vector<std::string_view> custom;
+        custom.reserve(custom_count);
+        std::size_t pos = 34 + n * 2;
+        for (std::size_t i = 0; i < custom_count; ++i) {
+            const auto length = post.u8(pos++);
+            const auto name = post.slice(pos, length).data;
+            custom.emplace_back(reinterpret_cast<const char *>(name.data()), length);
+            pos += length;
+        }
         result.reserve(n);
         for (unsigned i = 0; i < n; ++i) {
             unsigned index = i;
@@ -126,7 +164,7 @@ struct Budget { unsigned glyphs = 0; std::size_t points = 0; };
 }
 
 struct Font::Impl {
-    std::vector<std::uint8_t> data;
+    sfnt::Snapshot data;
     sfnt::Directory tables;
     unsigned upem, count;
     std::string limited;
@@ -139,8 +177,8 @@ struct Font::Impl {
     mutable std::vector<std::string> names;
     mutable bool stored = false;
     std::optional<detail::Cff> cff;
-    std::vector<std::uint32_t> offsets;
-    std::vector<std::int16_t> bearings;
+    sfnt::GlyphOffsets offsets;
+    sfnt::Bearings bearings;
     std::vector<bool> svg;
 
     void check_glyph(GlyphId id) const {
@@ -151,9 +189,9 @@ struct Font::Impl {
 
     Bytes table(std::string_view tag) const {
         const auto &record = tables.require(tag);
-        return Bytes{data}.slice(record.offset, record.length);
+        return data.bytes().slice(record.offset, record.length);
     }
-    explicit Impl(std::vector<std::uint8_t> bytes) : data(std::move(bytes)), tables({data}, data.size()) {
+    explicit Impl(sfnt::Snapshot bytes) : data(std::move(bytes)), tables(data.bytes(), data.size) {
         auto head = table("head");
         count = table("maxp").u16(4);
         upem = head.u16(18);
@@ -177,22 +215,12 @@ struct Font::Impl {
             auto loca = table("loca"), glyf = table("glyf");
             auto format = head.i16(50);
             if (format != 0 && format != 1) invalid("loca format");
-            loca.require(0, (count + 1) * (format ? 4 : 2));
-            offsets.resize(count + 1);
-            for (unsigned i = 0; i <= count; ++i) {
-                auto offset = format ? loca.u32(i*4) : loca.u16(i*2)*2u;
-                if (offset > glyf.size() || (i && offset < offsets[i-1])) invalid("invalid loca offset");
-                offsets[i] = offset;
-            }
+            offsets = sfnt::GlyphOffsets(loca, count + 1, format != 0, glyf.size());
             auto n_metrics = table("hhea").u16(34);
             if (!n_metrics || n_metrics > count) invalid("hhea numberOfHMetrics");
             auto hmtx = table("hmtx");
             hmtx.require(0, 2 * (n_metrics + count));
-            bearings.resize(count);
-            for (unsigned i = 0; i < n_metrics; ++i)
-                bearings[i] = hmtx.i16(4 * i + 2);
-            for (unsigned i = n_metrics; i < count; ++i)
-                bearings[i] = hmtx.i16(2 * (n_metrics + i));
+            bearings = {hmtx, n_metrics, count};
         } else if (tables.contains("CFF ") && limited.empty()) {
             try {
                 cff.emplace(table("CFF ").data, upem, count);
@@ -332,6 +360,7 @@ std::size_t Font::glyph_count() const { return impl_->count; }
 std::optional<GlyphId> Font::glyph_id(std::uint32_t scalar) const noexcept {
     return impl_->index.lookup(scalar);
 }
+GlyphMap Font::compile_map() const { return GlyphMap(impl_->index); }
 const std::map<Mapping, GlyphId>& Font::mappings() const {
     std::call_once(impl_->mapping_once, [this] { impl_->mapping = impl_->index.materialize(); });
     return impl_->mapping;
@@ -347,7 +376,7 @@ bool Font::has_stored_names() const {
 }
 const std::string& Font::limitation() const { return impl_->limited; }
 const std::string& Font::sha256() const {
-    std::call_once(impl_->digest_once, [this] { impl_->digest = detail::sha256(impl_->data); });
+    std::call_once(impl_->digest_once, [this] { impl_->digest = detail::sha256(impl_->data.bytes().data); });
     return impl_->digest;
 }
 

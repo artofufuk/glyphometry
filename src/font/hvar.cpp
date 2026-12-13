@@ -12,13 +12,6 @@ namespace {
 constexpr std::size_t max_region_axes = 262144;
 constexpr std::size_t max_columns = 524288;
 
-Rational coordinate(Cursor &cursor) {
-    const auto v = cursor.i16();
-    if (v < -16384 || v > 16384)
-        invalid("HVAR coordinate outside normalized range");
-    return Rational(v, 16384);
-}
-
 std::int32_t read_delta(Cursor &row, bool wide, bool word) {
     if (!wide)
         return word ? row.i16() : row.i8();
@@ -83,11 +76,13 @@ Hvar::Hvar(Bytes table, unsigned axes) : axes_(axes) {
         invalid("invalid HVAR region count");
     if (regions > max_region_axes / axes)
         throw Unsupported("HVAR region list exceeds coordinate budget");
-    list.bytes.require(4, 6 * regions * axes);
-    regions_.reserve(regions * axes);
-    for (std::size_t i = 0; i < regions * axes; ++i)
-        regions_.push_back({coordinate(list), coordinate(list), coordinate(list)});
-    ranges.emplace_back(region_at, region_at + list.pos);
+    coordinates_ = list.bytes.slice(list.pos, 6 * regions * axes);
+    for (std::size_t i = 0; i < coordinates_.size(); i += 2) {
+        const auto value = coordinates_.i16(i);
+        if (value < -16384 || value > 16384)
+            invalid("HVAR coordinate outside normalized range");
+    }
+    ranges.emplace_back(region_at, region_at + list.pos + coordinates_.size());
 
     std::size_t remaining = max_columns;
     sets_.resize(count);
@@ -162,6 +157,15 @@ void Hvar::visit_deltas(unsigned gid, const Visitor &visit) const {
     if (inner >= rows.count)
         invalid("HVAR inner index out of range");
 
+    std::call_once(once_, [this] {
+        Cursor cursor{coordinates_};
+        std::vector<TupleAxis> regions;
+        regions.reserve(coordinates_.size() / 6);
+        while (cursor.pos < coordinates_.size())
+            regions.push_back({Rational(cursor.i16(), 16384), Rational(cursor.i16(), 16384),
+                               Rational(cursor.i16(), 16384)});
+        regions_ = std::move(regions);
+    });
     Cursor row{rows.data.slice(inner * rows.row_size, rows.row_size)};
     for (std::size_t j = 0; j < rows.columns.size() / 2; ++j) {
         const auto value = read_delta(row, rows.long_words, j < rows.words);

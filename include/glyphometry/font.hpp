@@ -8,6 +8,8 @@
 #include <optional>
 #include <span>
 #include <stdexcept>
+#include <string_view>
+#include <vector>
 
 namespace glyphometry {
 
@@ -17,6 +19,22 @@ public:
 };
 
 namespace sfnt { struct VariableReader; struct CmapIndex; }
+
+// Optional page index for repeated nominal lookups. Missing characters,
+// surrogates and values beyond U+10FFFF map to glyph zero.
+class GlyphMap {
+public:
+    [[nodiscard]] GlyphId lookup(std::uint32_t scalar) const noexcept;
+    void lookup(std::span<const char32_t> text, std::span<GlyphId> output) const;
+    [[nodiscard]] std::size_t storage_bytes() const noexcept;
+
+private:
+    struct Impl;
+    std::shared_ptr<const Impl> impl_;
+    explicit GlyphMap(const sfnt::CmapIndex &index);
+    friend class FontCoverage;
+    friend class Font;
+};
 
 // Standalone Unicode coverage for font selection. Checks the directory,
 // glyph count and selected cmap, without decoding outlines or names.
@@ -29,7 +47,11 @@ public:
     [[nodiscard]] std::optional<GlyphId> glyph_id(std::uint32_t scalar) const noexcept;
     [[nodiscard]] std::optional<GlyphId> glyph_id(std::uint32_t scalar, std::uint32_t selector) const noexcept;
 
+    [[nodiscard]] GlyphMap compile() const;
+
 private:
+    explicit FontCoverage(std::shared_ptr<const sfnt::CmapIndex> index);
+    friend class FontFace;
     std::shared_ptr<const sfnt::CmapIndex> index_;
 };
 
@@ -44,6 +66,7 @@ public:
     std::size_t glyph_count() const;
     // Look up a single Unicode scalar without building the full mapping tree.
     [[nodiscard]] std::optional<GlyphId> glyph_id(std::uint32_t scalar) const noexcept;
+    [[nodiscard]] GlyphMap compile_map() const;
     const std::map<Mapping, GlyphId>& mappings() const;
     const std::vector<std::string>& names() const;
     bool has_stored_names() const;
@@ -55,6 +78,30 @@ public:
 private:
     friend struct sfnt::VariableReader;
     struct Impl;
+    std::shared_ptr<const Impl> impl_;
+};
+
+// A file owns its snapshot. borrow() requires immutable bytes that
+// outlive every copy of the face and every returned table span.
+// Use font() to obtain an owning outline reader.
+class FontFace {
+public:
+    explicit FontFace(const std::filesystem::path &path, std::size_t index = 0);
+    [[nodiscard]] static FontFace borrow(std::span<const std::uint8_t> bytes, std::size_t index = 0);
+    [[nodiscard]] std::size_t face_count() const noexcept;
+    [[nodiscard]] std::size_t face_index() const noexcept;
+    [[nodiscard]] unsigned glyph_count() const noexcept;
+    [[nodiscard]] unsigned units_per_em() const noexcept;
+    [[nodiscard]] unsigned default_advance(GlyphId glyph) const;
+    [[nodiscard]] std::optional<std::span<const std::uint8_t>> table(std::string_view tag) const;
+    [[nodiscard]] FontFace select(std::size_t index) const;
+    [[nodiscard]] FontCoverage coverage() const;
+    [[nodiscard]] std::vector<std::uint8_t> standalone() const;
+    [[nodiscard]] Font font() const;
+
+private:
+    struct Impl;
+    explicit FontFace(std::shared_ptr<const Impl> impl);
     std::shared_ptr<const Impl> impl_;
 };
 }

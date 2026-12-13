@@ -12,6 +12,7 @@
 #include <cmath>
 #include <iterator>
 #include <limits>
+#include <type_traits>
 #include <utility>
 
 namespace glyphometry {
@@ -23,14 +24,14 @@ using sfnt::invalid;
 
 constexpr std::size_t tuple_budget = 524288;
 
-struct Compiler {
+template <class Output> struct Compiler {
     const sfnt::VariableTables &tables;
     const sfnt::Gvar &gvar;
-    sfnt::DeltaMode mode;
+    static constexpr bool grid = std::is_same_v<Output, sfnt::GridProgram>;
     std::vector<GlyphId> ancestors{};
     std::size_t visits{}, points{}, remaining = tuple_budget;
 
-    Program compile(GlyphId id) {
+    Output compile(GlyphId id) {
         if (id >= tables.bearings.size())
             invalid("variable component glyph id");
         if (++visits > 4096 || ancestors.size() > 32)
@@ -40,7 +41,7 @@ struct Compiler {
 
         const auto pos = tables.offsets[id];
         const auto glyph = tables.glyf.slice(pos, tables.offsets[id + 1] - pos);
-        Program program;
+        Output program;
         program.hvar = tables.hvar.has_value();
         if (glyph.size())
             glyph.require(0, 10);
@@ -48,8 +49,13 @@ struct Compiler {
         program.origin_shift = tables.bearings[id] - (glyph.size() ? glyph.i16(2) : 0);
         if (count >= 0) {
             auto &simple = program.simple;
-            simple = sfnt::read_simple(glyph, static_cast<unsigned>(count), points);
-            program.tuples = gvar.decode(id, simple.points, simple.ends, false, remaining, mode);
+            if constexpr (grid) {
+                simple = sfnt::read_grid(glyph, static_cast<unsigned>(count), points);
+                program.tuples = gvar.decode_grid(id, simple.points.size(), simple.ends, false, remaining);
+            } else {
+                simple = sfnt::read_simple(glyph, static_cast<unsigned>(count), points);
+                program.tuples = gvar.decode(id, simple.points, simple.ends, false, remaining);
+            }
             return program;
         }
         if (count != -1)
@@ -62,14 +68,18 @@ struct Compiler {
         do {
             const auto part = sfnt::read_component(cursor);
             instructions |= (part.flags & 0x100) != 0;
-            offsets.push_back(part.encoded_offset);
+            if constexpr (!grid)
+                offsets.push_back(part.encoded_offset);
             program.components.push_back(part);
             program.children.push_back(compile(part.id));
         } while (program.components.back().flags & 0x20);
         if (instructions)
             cursor.skip(cursor.u16());
         ancestors.pop_back();
-        program.tuples = gvar.decode(id, offsets, {}, true, remaining, mode);
+        if constexpr (grid)
+            program.tuples = gvar.decode_grid(id, program.components.size(), {}, true, remaining);
+        else
+            program.tuples = gvar.decode(id, offsets, {}, true, remaining);
         return program;
     }
 };
@@ -292,13 +302,9 @@ struct VariableFont::Impl {
             domains.push_back({a.minimum < a.default_value ? -1 : 0, a.default_value < a.maximum ? 1 : 0});
     }
 
-    VariableGlyph::Impl compile(GlyphId id, sfnt::DeltaMode mode) const {
+    void check_id(GlyphId id) const {
         if (id >= source.glyph_count())
             throw std::out_of_range("Glyph ID is outside the font inventory");
-        Compiler compiler{tables, gvar, mode};
-        auto root = compiler.compile(id);
-        const auto work = compiler.visits + compiler.points + (tuple_budget - compiler.remaining);
-        return {id, source.units_per_em(), domains, std::move(root), compiler.points, work};
     }
 };
 
@@ -309,11 +315,24 @@ const Font &VariableFont::font() const noexcept { return impl_->source; }
 const AxisSpace &VariableFont::space() const noexcept { return impl_->space; }
 
 VariableGlyph VariableFont::glyph(GlyphId id) const {
-    return VariableGlyph(std::make_shared<VariableGlyph::Impl>(impl_->compile(id, sfnt::DeltaMode::interpolate)));
+    impl_->check_id(id);
+    Compiler<Program> compiler{impl_->tables, impl_->gvar};
+    auto result = std::make_shared<VariableGlyph::Impl>();
+    result->id = id;
+    result->upem = font().units_per_em();
+    result->domains = impl_->domains;
+    result->root = compiler.compile(id);
+    result->point_count = compiler.points;
+    result->work = compiler.visits + compiler.points + (tuple_budget - compiler.remaining);
+    return VariableGlyph(std::move(result));
 }
 
 FixedGlyph VariableFont::fixed_glyph(GlyphId id, unsigned ppem_scale) const {
-    return FixedGlyph(impl_->compile(id, sfnt::DeltaMode::references_only), ppem_scale);
+    impl_->check_id(id);
+    if (!ppem_scale || ppem_scale > 65535u / font().units_per_em())
+        throw std::invalid_argument("Invalid ppem scale for units per em");
+    Compiler<sfnt::GridProgram> compiler{impl_->tables, impl_->gvar};
+    return FixedGlyph({id, font().units_per_em(), impl_->domains, compiler.compile(id)}, ppem_scale);
 }
 
 Outline VariableFont::outline(GlyphId id, const std::map<std::string, Rational> &coordinates) const {
