@@ -239,12 +239,12 @@ Gvar::Gvar(Bytes table, unsigned axes, unsigned glyph_count) : axes_(axes) {
     if (data < first_record)
         invalid("gvar data overlaps offset array");
     glyphs_ = table.tail(data);
-    offsets_.reserve(glyph_count + 1);
+    offsets_.resize(glyph_count + 1);
     for (unsigned i = 0; i <= glyph_count; ++i) {
         const auto offset = flags ? table.u32(20 + 4 * i) : 2u * table.u16(20 + 2 * i);
-        if (offset > glyphs_.size() || (i && offset < offsets_.back()))
+        if (offset > glyphs_.size() || (i && offset < offsets_[i - 1]))
             invalid("invalid gvar data offset");
-        offsets_.push_back(offset);
+        offsets_[i] = offset;
     }
     if (shared_count) {
         const std::size_t pos = table.u32(8);

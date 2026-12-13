@@ -23,7 +23,20 @@ public:
     explicit Decoder(unsigned count) : num_glyphs(count) {}
 
     void simple(std::uint32_t cp, std::uint32_t gid) {
-        if (gid != 0) insert({cp}, gid);
+        if (!gid)
+            return;
+        if (!scalar(cp) || gid >= num_glyphs)
+            invalid("cmap character or glyph");
+        ++visits;
+        auto &ranges = result.ranges;
+        if (!ranges.empty()) {
+            auto &r = ranges.back();
+            if (!r.constant && cp == r.last + 1 && gid == r.start + cp - r.first) {
+                r.last = cp;
+                return;
+            }
+        }
+        ranges.push_back({cp, cp, static_cast<GlyphId>(gid), false});
     }
 
     void base(Bytes sub) {
@@ -48,20 +61,29 @@ public:
         } else if (format == 12 || format == 13) {
             const auto count = sub.u32(12);
             if (count > 0x110000) invalid("too many cmap groups");
-            sub.require(16, 12 * count);
+            // Check the entire array before decoding its fixed-width records.
+            const auto records = sub.slice(16, 12 * count).data;
+            const auto word = [](const std::uint8_t *p) {
+                return (std::uint32_t(p[0]) << 24) | (std::uint32_t(p[1]) << 16) |
+                       (std::uint32_t(p[2]) << 8) | p[3];
+            };
+            result.ranges.reserve(count);
             std::uint32_t previous = 0;
             for (std::size_t i = 0; i < count; ++i) {
-                const std::size_t pos = 16 + i * 12;
-                const auto first = sub.u32(pos), last = sub.u32(pos + 4), start = sub.u32(pos + 8);
+                const auto *record = records.data() + i * 12;
+                const auto first = word(record), last = word(record + 4), start = word(record + 8);
                 if (first > last || last > 0x10ffff || (i && first <= previous))
                     invalid("invalid or overlapping cmap groups");
-                if (start >= num_glyphs || (format == 12 && last - first >= num_glyphs - start))
-                    invalid("cmap glyph outside inventory");
-                for (auto cp = first; cp <= last; ++cp) {
-                    // Some last-resort fonts assign fallback glyphs to UTF-16
-                    // surrogate code points. They are absent from the scalar inventory.
-                    if (format == 13 && !scalar(cp)) continue;
-                    simple(cp, format == 12 ? start + cp - first : start);
+                if (format == 12) {
+                    sequential(first, last, start);
+                } else if (start) {
+                    if (start >= num_glyphs)
+                        invalid("cmap glyph outside inventory");
+                    // Last-resort fonts can cover the entire surrogate block.
+                    if (first < 0xd800)
+                        range(first, std::min(last, 0xd7ffu), start, true);
+                    if (last > 0xdfff)
+                        range(std::max(first, 0xe000u), last, start, true);
                 }
                 previous = last;
             }
@@ -96,9 +118,9 @@ public:
                         invalid("invalid default variation range");
                     prior_end = last;
                     for (auto cp = first; cp <= last; ++cp) {
-                        auto found = result.find({cp});
-                        if (found == result.end()) invalid("variation sequence lacks base mapping");
-                        insert({cp, vs}, found->second);
+                        const auto found = result.lookup(cp);
+                        if (!found) invalid("variation sequence lacks base mapping");
+                        insert({cp, vs}, *found);
                     }
                 }
             }
@@ -118,18 +140,45 @@ public:
         }
     }
 
-    Registry result;
+    CmapIndex result;
 
 private:
     unsigned num_glyphs;
     std::size_t visits = 0;
 
-    void insert(Mapping key, std::uint32_t gid) {
-        if (++visits > 2000000) throw Unsupported("Unicode inventory exceeds mapping budget");
-        if (!scalar(key[0]) || gid >= num_glyphs) invalid("cmap character or glyph");
-        auto [entry, added] = result.emplace(std::move(key), static_cast<GlyphId>(gid));
-        if (!added && (entry->first.size() > 1 || entry->second != gid))
+    void charge(std::size_t count) {
+        if (count > 2'000'000 - visits)
+            throw Unsupported("Unicode inventory exceeds mapping budget");
+        visits += count;
+    }
+
+    void range(std::uint32_t first, std::uint32_t last, std::uint32_t start, bool constant) {
+        // A validated base subtable has disjoint ranges within U+0000..10FFFF.
+        visits += last - first + 1;
+        result.ranges.push_back({first, last, static_cast<GlyphId>(start), constant});
+    }
+
+    void insert(std::pair<std::uint32_t, std::uint32_t> key, std::uint32_t gid) {
+        charge(1);
+        if (!scalar(key.first) || gid >= num_glyphs) invalid("cmap character or glyph");
+        if (!result.sequences.emplace(std::move(key), static_cast<GlyphId>(gid)).second)
             invalid("duplicate or conflicting Unicode mapping");
+    }
+
+    void sequential(std::uint32_t first, std::uint32_t last, std::uint32_t start) {
+        // A wrapping format 4 run necessarily contains glyph 65535,
+        // outside every valid sfnt inventory. Glyph zero is omitted.
+        if (start >= num_glyphs || last - first >= num_glyphs - start)
+            invalid("cmap glyph outside inventory");
+        if (!start) {
+            ++first;
+            ++start;
+        }
+        if (first > last)
+            return;
+        if (first <= 0xdfff && last >= 0xd800)
+            invalid("cmap character or glyph");
+        range(first, last, start, false);
     }
 
     void segmented(Bytes sub) {
@@ -137,6 +186,7 @@ private:
         if (!bytes || bytes % 2) invalid("cmap segment count");
         const auto n = bytes / 2;
         sub.require(16, 8 * n);
+        result.ranges.reserve(n);
         unsigned previous = 0;
         for (int i = 0; i < n; ++i) {
             const unsigned last = sub.u16(14 + 2 * i);
@@ -148,9 +198,13 @@ private:
             if (offset && pos + offset < static_cast<std::size_t>(16 + 8 * n))
                 invalid("cmap glyph array overlaps segment records");
             previous = last;
+            if (!offset) {
+                sequential(first, last, (first + delta) & 0xffffu);
+                continue;
+            }
             for (unsigned cp = first; cp <= last; ++cp) {
-                auto raw = offset ? sub.u16(pos + offset + 2 * (cp - first)) : cp;
-                auto gid = (offset && !raw) ? 0u : (raw + delta) & 0xffffu;
+                const auto raw = sub.u16(pos + offset + 2 * (cp - first));
+                const auto gid = raw ? (raw + delta) & 0xffffu : 0u;
                 simple(cp, gid);
             }
         }
@@ -158,7 +212,29 @@ private:
 };
 }
 
-std::map<Mapping, GlyphId> read_cmap(Bytes cmap, unsigned glyph_count) {
+std::optional<GlyphId> CmapIndex::lookup(std::uint32_t scalar) const noexcept {
+    const auto it = std::lower_bound(ranges.begin(), ranges.end(), scalar,
+                                     [](const Range &r, auto cp) { return r.last < cp; });
+    if (it == ranges.end() || scalar < it->first)
+        return std::nullopt;
+    return static_cast<GlyphId>(it->start + (it->constant ? 0 : scalar - it->first));
+}
+
+Registry CmapIndex::materialize() const {
+    Registry result;
+    for (const auto &r : ranges)
+        for (auto cp = r.first; cp <= r.last; ++cp)
+            result.emplace_hint(result.end(), Mapping{cp}, static_cast<GlyphId>(r.start + (r.constant ? 0 : cp - r.first)));
+    for (const auto &[key, gid] : sequences)
+        result.emplace(Mapping{key.first, key.second}, gid);
+    return result;
+}
+
+Registry read_cmap(Bytes cmap, unsigned glyph_count) {
+    return index_cmap(cmap, glyph_count).materialize();
+}
+
+CmapIndex index_cmap(Bytes cmap, unsigned glyph_count) {
     constexpr std::array<std::pair<int, int>, 8> priority{{
         {3, 10}, {0, 6}, {0, 4}, {3, 1}, {0, 3}, {0, 2}, {0, 1}, {0, 0}
     }};

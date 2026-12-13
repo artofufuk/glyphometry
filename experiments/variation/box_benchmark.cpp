@@ -58,21 +58,25 @@ void run(const Path &path) {
     for (auto &[g, out] : inputs) {
         for (const auto &p : positions) {
             g.evaluate(p, out);
-            match(g, out, ref.load(g.glyph_id(), p));
+            auto &shape = ref.load(g.glyph_id(), p);
+            match(g, out, shape);
+            if (control_bounds(out) != freetype_box(shape, true))
+                throw std::runtime_error("control bounds differ");
             points += out.size();
         }
     }
     // Each engine occupies each timing slot once. Locations change on
     // every full query. Static queries reuse the last prepared drawing.
-    constexpr std::array names{"gm", "bbox", "cbox", "gm_static", "bbox_static", "cbox_static"};
+    constexpr std::array names{"gm", "bbox", "cbox", "control",
+                               "gm_static", "bbox_static", "cbox_static", "control_static"};
     constexpr std::size_t count = names.size();
     std::array<std::array<std::int64_t, count>, count> times{};
     std::array<std::uint64_t, count> checks{};
     for (std::size_t round = 0; round < count; ++round) {
         for (std::size_t slot = 0; slot < count; ++slot) {
             const auto index = (round + slot) % count;
-            const auto operation = index % 3;
-            const bool prepared = index >= 3;
+            const auto operation = index % (count / 2);
+            const bool prepared = index >= count / 2;
             std::uint64_t checksum{};
             for (auto &[g, out] : inputs) {
                 FT_Outline *frozen = nullptr;
@@ -83,10 +87,11 @@ void run(const Path &path) {
                 start = Clock::now();
                 for (const auto &p : positions) {
                     GridBox box;
-                    if (!operation) {
+                    if (operation == 0 || operation == 3) {
                         if (!prepared)
                             g.evaluate(p, out);
-                        box = grid_bounds(out, g.flags(), g.ends()).value();
+                        box = operation == 0 ? grid_bounds(out, g.flags(), g.ends()).value()
+                                             : control_bounds(out).value();
                     } else {
                         auto &outline = prepared ? *frozen : ref.load(g.glyph_id(), p);
                         box = freetype_box(outline, operation == 2);
@@ -101,6 +106,8 @@ void run(const Path &path) {
             checks[index] = checksum;
         }
     }
+    if (checks[2] != checks[3] || checks[6] != checks[7])
+        throw std::runtime_error("timed control checksums differ");
     std::cout << "font=" << path.stem().string() << " glyphs=" << ids.size()
               << " queries=" << positions.size() * ids.size() << " points=" << points << " ft_open_ns=" << ft_open
               << " gm_open_ns=" << gm_open << " compile_ns=" << compile;

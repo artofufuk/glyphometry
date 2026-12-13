@@ -120,7 +120,10 @@ constexpr std::size_t max_instance_values = 262144;
 constexpr std::size_t max_map_points = 262144;
 
 Rational fixed_value(Bytes data, std::size_t offset) {
-    return {static_cast<std::int32_t>(data.u32(offset)), 65536};
+    const auto value = static_cast<std::int32_t>(data.u32(offset));
+    if (value % 65536 == 0)
+        return value / 65536;
+    return {value, 65536};
 }
 
 bool valid_tag(const std::string &tag) {

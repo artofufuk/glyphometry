@@ -10,6 +10,7 @@ set_target_properties(glyphometry_support PROPERTIES
 add_library(glyphometry STATIC
     src/font/cff.cpp
     src/font/font.cpp
+    src/font/sfnt_file.cpp
     src/font/axes.cpp
     src/font/glyf.cpp
     src/font/gvar.cpp

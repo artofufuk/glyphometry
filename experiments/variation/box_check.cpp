@@ -255,6 +255,8 @@ bool run(const Path &path) {
                 glyph.evaluate(positions[k], points);
                 auto &shape = ref.load(id, positions[k]);
                 match(glyph, points, shape);
+                if (!points.empty() && control_bounds(points) != freetype_box(shape, true))
+                    throw std::runtime_error("control box mismatch");
                 stored += points.size();
                 const auto box = grid_bounds(points, glyph.flags(), glyph.ends());
                 if (points.empty()) {

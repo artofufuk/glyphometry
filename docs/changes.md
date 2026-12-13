@@ -1,5 +1,15 @@
 changes
 
+0.23.0
+
+- add [`FontCoverage` and `Font::glyph_id`](font-access.md) for direct
+  character lookup. use the same compact index in C11 and CLI selection.
+- validate character ranges and post names on open. share the full
+  mapping tree, names and digest across copies on first request.
+- use hardware SHA-256 instructions where the Arm target enables them.
+- add `control_bounds` for stored point extrema with an Arm64 vector
+  path and a portable implementation. keep `grid_bounds` for the trace.
+
 0.22.0
 
 - add [`grid_bounds` and `clip_profile`](grid-bounds.md) for unhinted

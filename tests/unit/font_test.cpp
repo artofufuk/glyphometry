@@ -1,4 +1,5 @@
 #include "sfnt_cmap.hpp"
+#include "../fixtures/variable_font.hpp"
 
 #include <array>
 #include <initializer_list>
@@ -42,6 +43,15 @@ Buffer unicode_table() {
 
 void check_uvs_and_bounds() {
     auto bytes = unicode_table();
+    auto tables = glyphometry::fixtures::variable_tables(glyphometry::fixtures::VariableCase::standard);
+    tables["maxp"][5] = 4;
+    tables["cmap"] = bytes;
+    const glyphometry::FontCoverage coverage(glyphometry::fixtures::variable_data::sfnt(tables));
+    expect(coverage.glyph_id(65, 0xfe0f) == 1 && coverage.glyph_id(66, 0xfe0f) == 3 &&
+           !coverage.glyph_id(65, 0xfe0e) && !coverage.glyph_id(67, 0xfe0f), "coverage selectors");
+    const auto index = glyphometry::sfnt::index_cmap({bytes}, 4);
+    expect(index.lookup(65)==1 && index.lookup(66)==2 && !index.lookup(67),"indexed scalars");
+    expect(index.sequences.at({65,0xfe0f})==1 && index.sequences.at({66,0xfe0f})==3,"indexed selectors");
     auto map = glyphometry::sfnt::read_cmap({bytes}, 4);
     expect(map.size() == 4 && map.at({65}) == 1 && map.at({66}) == 2, "preferred cmap");
     expect(map.at({65,0xfe0f}) == 1 && map.at({66,0xfe0f}) == 3, "variation sequences");
@@ -101,6 +111,10 @@ void check_last_resort() {
     auto bytes = last_resort_table({{0xd7fe, 0xd7ff, 4}, {0xd800, 0xdbff, 5},
                                     {0xdc00, 0xdfff, 6}, {0xe000, 0xe001, 4},
                                     {0x10ffff, 0x10ffff, 4}});
+    const auto all = last_resort_table({{0, 0x10ffff, 1}});
+    const auto index = glyphometry::sfnt::index_cmap({all}, 7);
+    expect(index.ranges.size()==2 && index.lookup(0)==1 && index.lookup(0x10ffff)==1 &&
+           !index.lookup(0xd800) && !index.lookup(0xdfff) && !index.lookup(0x110000),"compact last resort");
     const auto map = glyphometry::sfnt::read_cmap({bytes}, 7);
     expect(map.size() == 5 && map.at({0xd7fe}) == 4 && map.at({0xd7ff}) == 4 &&
            map.at({0xe000}) == 4 && map.at({0xe001}) == 4 && map.at({0x10ffff}) == 4,

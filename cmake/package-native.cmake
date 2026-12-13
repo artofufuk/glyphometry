@@ -40,7 +40,8 @@ file(ARCHIVE_EXTRACT INPUT "${root}/evidence/natural-corpus/difference-replay.zi
 file(COPY "${root}/LICENSE" "${root}/VALIDATION.md" DESTINATION "${stage}/${name}")
 file(COPY "${root}/docs/ink.md" "${root}/docs/shapes.md" "${root}/docs/sweep.md"
     "${root}/docs/contact.md" "${root}/docs/area.md" "${root}/docs/joins.md"
-    "${root}/docs/variable.md" "${root}/docs/grid-bounds.md" "${root}/docs/support.md" DESTINATION "${stage}/${name}/docs")
+    "${root}/docs/variable.md" "${root}/docs/font-access.md"
+    "${root}/docs/grid-bounds.md" "${root}/docs/support.md" DESTINATION "${stage}/${name}/docs")
 file(WRITE "${stage}/${name}/START.txt" "glyphometry ${GLYPHOMETRY_VERSION} for macos arm64\n" [=[
 
 run from the package directory

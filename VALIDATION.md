@@ -1,4 +1,129 @@
-# glyphometry 0.22.0 validation
+# glyphometry 0.23.0 validation
+
+## font access
+
+The [access benchmark](experiments/variation/access_benchmark.cpp)
+opened the same 30 variable TrueType files used in 0.22.0. A single
+FreeType 2.15.0 library was reused. The filesystem cache was warm.
+Memory inputs were already loaded. The machine ran macOS 27.2.1 on
+arm64. The release compiler was Apple Clang 17 with optimization enabled.
+
+```text
+operation                           0.23.0 us    0.22.0 us    paired speedup
+file, variable font                    33.30      1608.65             45.79
+file, variable font and lookup         33.63      1616.06             46.48
+file, all metadata                    275.24      1609.43              5.43
+memory, variable font                  18.30      1530.02             78.62
+memory, variable font and lookup       18.10      1559.47             80.10
+memory, all metadata                  254.90      1540.69              5.88
+```
+
+Each row starts by constructing a fresh VariableFont. The lookup selects
+U+0041 using the full mapping tree in 0.22.0 and the new direct index
+in 0.23.0. The metadata row also requests the SHA-256, all mappings
+and all glyph names. The latter comparison charges the work moved
+out of the constructor. These operations exclude glyph program
+compilation, rendering and destruction of the resulting object.
+
+## comparison with freetype
+
+```text
+operation                        glyphometry us   freetype us    paired speedup
+file, character coverage                  14.74         18.95              1.32
+memory, character coverage                 2.23          4.54              2.13
+file, full open                           33.30         19.59              0.59
+memory, full open                         18.30          4.84              0.25
+file, full open, lookup and axes          33.63         19.53              0.58
+memory, full open, lookup and axes        18.10          5.17              0.27
+```
+
+The coverage task starts from a path or byte span and ends with the
+glyph ID for U+0041. Glyphometry uses [FontCoverage](docs/font-access.md).
+FreeType opens a face and calls FT_Get_Char_Index. FontCoverage reads
+only the directory, glyph count and character maps. For full opening,
+FreeType was faster on all 30 files. VariableFont owns a snapshot and
+parses its variation tables on construction. FT_New_Memory_Face borrows
+the supplied bytes. The last two rows also request FT_Get_MM_Var.
+Glyphometry already holds its axis space. Neither measurement includes
+loading a glyph. These different lifetime and validation contracts
+matter when choosing an API.
+
+## control boxes
+
+```text
+operation                        glyphometry ns   freetype ns    paired speedup
+stored points, static                     18.20         32.18              1.78
+stored points, changing weight           165.87        968.51              5.50
+continuous trace, static                  75.04        124.96              1.65
+continuous trace, changing weight        233.84       1040.55              4.33
+```
+
+For the first two rows, control_bounds and FT_Outline_Get_CBox both
+include every stored point. Each coincident control, off-curve point
+and isolated anchor contributes. Empty inputs have no Glyphometry
+box. The [comparison](experiments/variation/box_check.cpp) checked the
+two control boxes on 113313 nonempty drawings. All four coordinates
+matched throughout. The last two rows use grid_bounds and
+FT_Outline_Get_BBox. Their rounding contracts differ as detailed in the
+0.22.0 results below.
+
+The [box benchmark](experiments/variation/box_benchmark.cpp) selects
+252 glyphs in total and 257 locations per glyph, with 64764 measurements
+per operation per round. The changing-weight task includes evaluation
+from a prepared glyph or blend selection and loading on a prepared face.
+The static task reuses the final drawing. All four rows favoured
+Glyphometry on all 30 fonts. Each program checks point identity and
+the control rectangle before timing. Output checksums consume each
+coordinate and the two control methods must match in every round.
+
+## protocol and checks
+
+Three serial benchmark runs used the same 30 files. For each input,
+we rotated the position of each method in the timing order. Access
+had 14 rounds per run and box computation had eight. The 0.22.0
+access binary used the same source with GLYPHOMETRY_BASELINE defined,
+linked to the published 0.22.0 headers and static libraries. It skips
+the new coverage API. The runs alternated the order of the two binaries.
+For each font we took the median across all rounds, dividing box times
+by the number of queries. Each timing column gives the median of those
+30 font medians. The speedup column is the median of the 30 paired
+ratios (reference time divided by Glyphometry time). It can differ from
+dividing the displayed times. These figures apply to this workload
+and host. They do not measure cold disk reads.
+
+The inventory check compared all 1112064 Unicode scalar values in
+each font, including missing entries, with FreeType. Across 33361920
+lookups we observed zero differences. The ordered inventories of 38032
+glyph names, 27386 mappings and all 30 font digests matched 0.22.0
+byte for byte. A separate build selected the portable file, SHA-256
+and control-box branches. The same inventory matched. For message
+lengths 0 through 4096, the Arm and portable digest implementations
+also matched an independent SHA-256 calculation.
+
+## reproduce
+
+```sh
+cmake --preset release
+cmake --build --preset release --parallel 4
+ctest --preset release --parallel 4 --timeout 420
+cmake --build --preset release --target check_boxes --parallel 4
+cmake -DBIN="$PWD/out/build/release" -DWORK="$PWD/out/access" \
+    -DINVENTORY_ONLY=ON -DACCESS=ON -DTIMING=ON \
+    -P experiments/variation/boxes.cmake
+```
+
+The [driver](experiments/variation/boxes.cmake) verifies the input
+hashes in [the original list](experiments/variation/lattice-fonts.txt)
+and [the additional list](experiments/variation/box-fonts.txt).
+It downloads any missing files. Omit INVENTORY_ONLY for the three full
+axis scans. For the published timings run the access binary on all 30
+paths in alphabetical order as one process, then the box binary once
+per path. Repeat three times with other work idle. Use the access
+binary's --inventory option for the untimed Unicode check. The
+[validation package](https://github.com/artofufuk/glyphometry/releases/tag/v0.23.0)
+includes the raw timings, inventories, tests and replay results.
+
+## glyphometry 0.22.0 validation
 
 ## smallest enclosing grid rectangle
 

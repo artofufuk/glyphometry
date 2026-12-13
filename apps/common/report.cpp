@@ -48,10 +48,10 @@ GlyphId select_glyph(const Font &font, const std::string &name) {
             parsed.ptr != value.data() + value.size() || scalar > 0x10ffff ||
             (scalar >= 0xd800 && scalar <= 0xdfff))
             throw std::invalid_argument("Invalid Unicode value: " + name);
-        auto it = font.mappings().find({scalar});
-        if (it == font.mappings().end())
+        const auto id = font.glyph_id(scalar);
+        if (!id)
             throw std::invalid_argument("No mapping for " + name);
-        return it->second;
+        return *id;
     }
     auto it = std::find(font.names().begin(), font.names().end(), name);
     if (it == font.names().end())

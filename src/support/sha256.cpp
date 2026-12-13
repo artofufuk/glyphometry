@@ -6,6 +6,10 @@
 #include <limits>
 #include <stdexcept>
 
+#if defined(__ARM_FEATURE_SHA2) && defined(__ARM_NEON) && !defined(__ARM_BIG_ENDIAN)
+#include <arm_neon.h>
+#endif
+
 namespace glyphometry::detail {
 namespace {
 using Word = std::uint32_t;
@@ -25,6 +29,29 @@ constexpr std::array<Word, 64> constants{
 
 void compress(std::array<Word, 8> &state,
               std::span<const std::uint8_t, 64> block) {
+#if defined(__ARM_FEATURE_SHA2) && defined(__ARM_NEON) && !defined(__ARM_BIG_ENDIAN)
+  // Four rounds per instruction pair. The schedule is a rolling window
+  // of sixteen big-endian words. Both halves use the old abcd state.
+  const auto lo = vld1q_u32(state.data());
+  const auto hi = vld1q_u32(state.data() + 4);
+  auto abcd = lo, efgh = hi;
+  uint32x4_t w[4];
+  for (unsigned i = 0; i < 4; ++i)
+    w[i] = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(block.data() + 16 * i)));
+  for (unsigned i = 0; i < 16; ++i) {
+    auto &words = w[i % 4];
+    if (i >= 4) {
+      const auto partial = vsha256su0q_u32(words, w[(i + 1) % 4]);
+      words = vsha256su1q_u32(partial, w[(i + 2) % 4], w[(i + 3) % 4]);
+    }
+    const auto wk = vaddq_u32(words, vld1q_u32(constants.data() + 4 * i));
+    const auto prior = abcd;
+    abcd = vsha256hq_u32(abcd, efgh, wk);
+    efgh = vsha256h2q_u32(efgh, prior, wk);
+  }
+  vst1q_u32(state.data(), vaddq_u32(lo, abcd));
+  vst1q_u32(state.data() + 4, vaddq_u32(hi, efgh));
+#else
   std::array<Word, 64> words{};
   for (std::size_t i = 0; i < 16; ++i) {
     for (auto byte : block.subspan(4 * i, 4))
@@ -56,6 +83,7 @@ void compress(std::array<Word, 8> &state,
   const std::array<Word, 8> final{a, b, c, d, e, f, g, h};
   for (std::size_t i = 0; i < state.size(); ++i)
     state[i] += final[i];
+#endif
 }
 } // namespace
 

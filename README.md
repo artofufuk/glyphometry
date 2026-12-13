@@ -18,7 +18,7 @@ cmake --install build --prefix "$PWD/install"
 ## use with cmake
 
 ```cmake
-find_package(glyphometry 0.22 CONFIG REQUIRED COMPONENTS core)
+find_package(glyphometry 0.23 CONFIG REQUIRED COMPONENTS core)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry)
 ```
 
@@ -84,6 +84,7 @@ Use `--all` in place of the glyph ID to check the entire font. Supply
 
 ## reference
 
+- [Unicode lookup, font snapshots and control boxes](docs/font-access.md)
 - [Tight grid bounds and clipping across weights](docs/grid-bounds.md)
 - [C++ geometry and C11 interface](docs/library.md)
 - [Variable outlines, width fitting and interpolation error](docs/variable.md)

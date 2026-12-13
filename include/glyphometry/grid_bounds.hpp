@@ -9,6 +9,10 @@ struct GridBox {
     bool operator==(const GridBox &) const = default;
 };
 
+// Bounds of every stored point, including off-curve controls and isolated
+// anchors. The entire int64_t domain is valid. Empty input returns nullopt.
+[[nodiscard]] std::optional<GridBox> control_bounds(std::span<const FixedPoint> points) noexcept;
+
 // Smallest closed integer box containing the entire quadratic trace, in
 // the input grid. Ends are inclusive. Bit 0 marks an on-curve point.
 // Isolated on-curve anchors contribute no trace. Empty traces return nullopt.

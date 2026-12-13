@@ -243,11 +243,10 @@ int gm_font_lookup(const gm_font_t *font, uint32_t codepoint, uint32_t *out_gid)
     return invoke<int>([&]() -> int {
         if (!font || !out_gid)
             return set_error("null argument to gm_font_lookup", 0);
-        const auto &maps = font->font.mappings();
-        const auto it = maps.find(glyphometry::Mapping{codepoint});
-        if (it == maps.end())
+        const auto id = font->font.glyph_id(codepoint);
+        if (!id)
             return 0;
-        *out_gid = static_cast<uint32_t>(it->second);
+        *out_gid = *id;
         return 1;
     });
 }

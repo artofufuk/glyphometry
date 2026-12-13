@@ -3,51 +3,19 @@
 #include "glyf.hpp"
 #include "variable_tables.hpp"
 #include "sfnt_cmap.hpp"
+#include "sfnt_file.hpp"
 #include "sha256.hpp"
 
 #include <algorithm>
 #include <array>
-#include <fstream>
-#include <iomanip>
-#include <iterator>
-#include <set>
-#include <sstream>
+#include <mutex>
+#include <string_view>
 
 namespace glyphometry {
 namespace {
 using sfnt::Bytes;
 using sfnt::Cursor;
 using sfnt::invalid;
-constexpr std::size_t max_font_bytes = 128 * 1024 * 1024;
-
-std::vector<std::uint8_t> copy_font(std::span<const std::uint8_t> bytes) {
-    if (bytes.empty() || bytes.size() > max_font_bytes) invalid("empty font or file exceeds size limit");
-    return {bytes.begin(), bytes.end()};
-}
-
-std::vector<std::uint8_t> load(const std::filesystem::path& path) {
-    std::ifstream in(path, std::ios::binary | std::ios::ate);
-    if (!in) throw std::runtime_error("Cannot open font: " + path.string());
-    auto size = in.tellg();
-    if (size <= 0 || size > static_cast<std::streamoff>(max_font_bytes)) invalid("empty font or file exceeds size limit");
-    std::vector<std::uint8_t> data(static_cast<std::size_t>(size));
-    in.seekg(0);
-    if (!in.read(reinterpret_cast<char*>(data.data()), size)) invalid("font read failed");
-    return data;
-}
-
-std::map<std::string, Bytes> directory(Bytes font) {
-    auto tag = font.u32(0);
-    if (tag != 0x00010000 && tag != 0x4f54544f && tag != 0x74727565)
-        invalid("expected a single uncompressed sfnt");
-    std::map<std::string, Bytes> tables;
-    for (unsigned i = 0, n = font.u16(4); i < n; ++i) {
-        const auto rec = 12 + i * 16;
-        auto bytes = font.slice(font.u32(rec + 8), font.u32(rec + 12));
-        if (!tables.emplace(font.string(rec, 4), bytes).second) invalid("duplicate sfnt table");
-    }
-    return tables;
-}
 
 // An SVG table can cover a small subset of an otherwise ordinary face.
 // Validate only the index. Never parse or decompress document contents.
@@ -76,50 +44,81 @@ std::vector<bool> svg_coverage(Bytes table, unsigned glyph_count) {
 
 std::string fallback_name(unsigned gid) {
     if (!gid) return ".notdef";
-    std::ostringstream stream;
-    stream << "glyph" << std::setfill('0') << std::setw(5) << gid;
-    return stream.str();
+    std::string name = "glyph00000";
+    for (auto pos = name.size(); gid; gid /= 10)
+        name[--pos] = static_cast<char>('0' + gid % 10);
+    return name;
 }
 
-std::vector<std::string> post_names(Bytes b, unsigned n) {
-    static constexpr const char* standard[] = {
+// Validate all referenced names at open time. The index holds views into
+// immutable font bytes. Owning strings are needed only for names().
+struct PostNames {
+    Bytes post{};
+    std::vector<std::string_view> custom;
+    static constexpr const char *standard[] = {
 #include "post_names.inc"
     };
     static_assert(std::size(standard) == 258);
-    std::vector<std::string> names;
-    names.reserve(n);
-    auto version = b.u32(0);
-    if (version == 0x10000) {
-        if (n > std::size(standard)) return {};
-        for (unsigned i = 0; i < n; ++i) names.emplace_back(standard[i]);
-    } else if (version == 0x25000) {
-        if (b.u16(32) != n) invalid("post glyph count");
-        for (unsigned i = 0; i < n; ++i) {
-            int index = static_cast<int>(i) + static_cast<std::int8_t>(b.u8(34 + i));
-            if (index < 0 || index >= 258) invalid("post name index");
-            names.emplace_back(standard[index]);
-        }
-    } else if (version == 0x20000) {
-        if (b.u16(32) != n) invalid("post glyph count");
-        std::vector<std::string> custom;
-        std::size_t pos = 34 + n * 2;
-        for (unsigned i = 0; i < n; ++i) {
-            auto index = b.u16(34 + i * 2);
-            if (index < std::size(standard)) { names.emplace_back(standard[index]); continue; }
-            std::size_t j = index - std::size(standard);
-            while (j >= custom.size()) {
-                auto len = b.u8(pos++);
-                auto name = b.string(pos, len);
-                pos += len;
-                if (name.empty() || std::any_of(name.begin(), name.end(), [](unsigned char c) {
-                        return c < 0x21 || c > 0x7e;
-                    })) invalid("invalid PostScript glyph name");
-                custom.push_back(std::move(name));
+
+    void read(Bytes b, unsigned n) {
+        const auto version = b.u32(0);
+        if (version == 0x10000) {
+            if (n > std::size(standard)) return;
+        } else if (version == 0x25000) {
+            if (b.u16(32) != n) invalid("post glyph count");
+            for (unsigned i = 0; i < n; ++i) {
+                const int index = static_cast<int>(i) + static_cast<std::int8_t>(b.u8(34 + i));
+                if (index < 0 || index >= 258) invalid("post name index");
             }
-            names.push_back(custom[j]);
+        } else if (version == 0x20000) {
+            if (b.u16(32) != n) invalid("post glyph count");
+            b.require(34, 2 * n);
+            unsigned highest = 0;
+            for (unsigned i = 0; i < n; ++i)
+                highest = std::max<unsigned>(highest, b.u16(34 + 2 * i));
+            if (highest >= std::size(standard)) {
+                const auto count = highest + 1 - std::size(standard);
+                custom.reserve(count);
+                std::size_t pos = 34 + n * 2;
+                for (std::size_t i = 0; i < count; ++i) {
+                    const auto len = b.u8(pos++);
+                    const auto bytes = b.slice(pos, len).data;
+                    if (!len || std::any_of(bytes.begin(), bytes.end(), [](auto c) { return c < 0x21 || c > 0x7e; }))
+                        invalid("invalid PostScript glyph name");
+                    custom.emplace_back(reinterpret_cast<const char *>(bytes.data()), len);
+                    pos += len;
+                }
+            }
+        } else {
+            return;
         }
+        post = b;
     }
-    return names;
+
+    std::vector<std::string> decode(unsigned n) const {
+        std::vector<std::string> result;
+        if (!post.size()) return result;
+        const auto version = post.u32(0);
+        result.reserve(n);
+        for (unsigned i = 0; i < n; ++i) {
+            unsigned index = i;
+            if (version == 0x25000)
+                index = static_cast<unsigned>(static_cast<int>(i) + static_cast<std::int8_t>(post.u8(34 + i)));
+            else if (version == 0x20000)
+                index = post.u16(34 + 2 * i);
+            if (index < std::size(standard))
+                result.emplace_back(standard[index]);
+            else
+                result.emplace_back(custom[index - std::size(standard)]);
+        }
+        return result;
+    }
+};
+
+bool distinct(const std::vector<std::string> &names) {
+    std::vector<std::string_view> order(names.begin(), names.end());
+    std::sort(order.begin(), order.end());
+    return std::adjacent_find(order.begin(), order.end()) == order.end();
 }
 
 struct Budget { unsigned glyphs = 0; std::size_t points = 0; };
@@ -128,12 +127,17 @@ struct Budget { unsigned glyphs = 0; std::size_t points = 0; };
 
 struct Font::Impl {
     std::vector<std::uint8_t> data;
-    std::map<std::string, Bytes> tables;
+    sfnt::Directory tables;
     unsigned upem, count;
-    std::string digest, limited;
-    std::map<Mapping, GlyphId> mapping;
-    std::vector<std::string> names;
-    bool stored = false, variable = false;
+    std::string limited;
+    sfnt::CmapIndex index;
+    PostNames post;
+    bool variable = false;
+    mutable std::once_flag digest_once, names_once, mapping_once;
+    mutable std::string digest;
+    mutable std::map<Mapping, GlyphId> mapping;
+    mutable std::vector<std::string> names;
+    mutable bool stored = false;
     std::optional<detail::Cff> cff;
     std::vector<std::uint32_t> offsets;
     std::vector<std::int16_t> bearings;
@@ -145,18 +149,16 @@ struct Font::Impl {
         if (!svg.empty() && svg[id]) throw Unsupported("Glyph has an SVG description");
     }
 
-    Bytes table(const std::string& tag) const {
-        auto it = tables.find(tag);
-        if (it == tables.end()) invalid("missing " + tag);
-        return it->second;
+    Bytes table(std::string_view tag) const {
+        const auto &record = tables.require(tag);
+        return Bytes{data}.slice(record.offset, record.length);
     }
-    explicit Impl(std::vector<std::uint8_t> bytes) : data(std::move(bytes)), tables(directory({data})) {
-        digest = detail::sha256(data);
+    explicit Impl(std::vector<std::uint8_t> bytes) : data(std::move(bytes)), tables({data}, data.size()) {
         auto head = table("head");
         count = table("maxp").u16(4);
         upem = head.u16(18);
         if (!count || upem < 16 || upem > 16384) invalid("invalid glyph count or units per em");
-        if (tables.contains("cmap")) mapping = sfnt::read_cmap(table("cmap"), count);
+        if (tables.contains("cmap")) index = sfnt::index_cmap(table("cmap"), count);
         if (tables.contains("fvar")) {
             const auto fvar = table("fvar");
             // An empty axis array in fvar 1.0 makes this a static font.
@@ -175,32 +177,46 @@ struct Font::Impl {
             auto loca = table("loca"), glyf = table("glyf");
             auto format = head.i16(50);
             if (format != 0 && format != 1) invalid("loca format");
+            loca.require(0, (count + 1) * (format ? 4 : 2));
+            offsets.resize(count + 1);
             for (unsigned i = 0; i <= count; ++i) {
                 auto offset = format ? loca.u32(i*4) : loca.u16(i*2)*2u;
-                if (offset > glyf.size() || (i && offset < offsets.back())) invalid("invalid loca offset");
-                offsets.push_back(offset);
+                if (offset > glyf.size() || (i && offset < offsets[i-1])) invalid("invalid loca offset");
+                offsets[i] = offset;
             }
             auto n_metrics = table("hhea").u16(34);
             if (!n_metrics || n_metrics > count) invalid("hhea numberOfHMetrics");
             auto hmtx = table("hmtx");
-            for (unsigned i = 0; i < count; ++i) {
-                std::size_t pos = i < n_metrics ? 4*i + 2 : 4*n_metrics + 2*(i-n_metrics);
-                bearings.push_back(hmtx.i16(pos));
-            }
+            hmtx.require(0, 2 * (n_metrics + count));
+            bearings.resize(count);
+            for (unsigned i = 0; i < n_metrics; ++i)
+                bearings[i] = hmtx.i16(4 * i + 2);
+            for (unsigned i = n_metrics; i < count; ++i)
+                bearings[i] = hmtx.i16(2 * (n_metrics + i));
         } else if (tables.contains("CFF ") && limited.empty()) {
             try {
                 cff.emplace(table("CFF ").data, upem, count);
-                if (cff->has_stored_names()) names = cff->names();
+                if (cff->has_stored_names() && cff->names().size() != count) invalid("glyph name count");
             } catch (const Unsupported& e) { limited = e.what(); }
         } else if (limited.empty()) limited = "Static TrueType or CFF outlines required";
 
-        if (names.empty() && tables.contains("post")) names = post_names(table("post"), count);
-        if (!names.empty() && names.size() != count) invalid("glyph name count");
-        stored = !names.empty() && std::set<std::string>(names.begin(), names.end()).size() == count;
-        if (!stored) {
-            names.clear();
-            for (unsigned i = 0; i < count; ++i) names.push_back(fallback_name(i));
-        }
+        if ((!cff || !cff->has_stored_names()) && tables.contains("post"))
+            post.read(table("post"), count);
+    }
+
+    void prepare_names() const {
+        std::call_once(names_once, [this] {
+            auto result = cff && cff->has_stored_names() ? cff->names() : post.decode(count);
+            const bool unique = !result.empty() && distinct(result);
+            if (!unique) {
+                result.clear();
+                result.reserve(count);
+                for (unsigned i = 0; i < count; ++i)
+                    result.push_back(fallback_name(i));
+            }
+            names = std::move(result);
+            stored = unique;
+        });
     }
 
     // Flatten in the stored glyf coordinate system. The return value is the
@@ -309,16 +325,31 @@ unsigned Font::default_advance(GlyphId id) const {
     return impl_->table("hmtx").u16(4 * std::min<unsigned>(id, count - 1));
 }
 
-Font::Font(const std::filesystem::path& path) : impl_(std::make_shared<Impl>(load(path))) {}
-Font::Font(std::span<const std::uint8_t> bytes) : impl_(std::make_shared<Impl>(copy_font(bytes))) {}
+Font::Font(const std::filesystem::path& path) : impl_(std::make_shared<Impl>(sfnt::load_font(path))) {}
+Font::Font(std::span<const std::uint8_t> bytes) : impl_(std::make_shared<Impl>(sfnt::copy_font(bytes))) {}
 unsigned Font::units_per_em() const { return impl_->upem; }
 std::size_t Font::glyph_count() const { return impl_->count; }
-const std::map<Mapping, GlyphId>& Font::mappings() const { return impl_->mapping; }
-const std::vector<std::string>& Font::names() const { return impl_->names; }
+std::optional<GlyphId> Font::glyph_id(std::uint32_t scalar) const noexcept {
+    return impl_->index.lookup(scalar);
+}
+const std::map<Mapping, GlyphId>& Font::mappings() const {
+    std::call_once(impl_->mapping_once, [this] { impl_->mapping = impl_->index.materialize(); });
+    return impl_->mapping;
+}
+const std::vector<std::string>& Font::names() const {
+    impl_->prepare_names();
+    return impl_->names;
+}
 bool Font::is_variable() const noexcept { return impl_->variable; }
-bool Font::has_stored_names() const { return impl_->stored; }
+bool Font::has_stored_names() const {
+    impl_->prepare_names();
+    return impl_->stored;
+}
 const std::string& Font::limitation() const { return impl_->limited; }
-const std::string& Font::sha256() const { return impl_->digest; }
+const std::string& Font::sha256() const {
+    std::call_once(impl_->digest_once, [this] { impl_->digest = detail::sha256(impl_->data); });
+    return impl_->digest;
+}
 
 Outline Font::outline(GlyphId id) const {
     impl_->check_glyph(id);

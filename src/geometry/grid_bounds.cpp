@@ -4,6 +4,9 @@
 #include <algorithm>
 #include <bit>
 #include <stdexcept>
+#if defined(__aarch64__) && defined(__ARM_NEON)
+#include <arm_neon.h>
+#endif
 
 namespace glyphometry {
 namespace {
@@ -93,6 +96,46 @@ void validate(const FixedGlyph &glyph, GridBox frame, const detail::ComparisonBu
         throw StopReason::segment_limit;
 }
 } // namespace
+
+std::optional<GridBox> control_bounds(std::span<const FixedPoint> points) noexcept {
+    if (points.empty())
+        return std::nullopt;
+#if defined(__aarch64__) && defined(__ARM_NEON)
+    // Each vector is an (x,y) pair. Independent accumulators avoid a
+    // long dependency chain and keep the two coordinates interleaved.
+    static_assert(sizeof(FixedPoint) == sizeof(int64x2_t));
+    const auto load = [](const FixedPoint &p) { return std::bit_cast<int64x2_t>(p); };
+    const auto lower = [](int64x2_t a, int64x2_t b) { return vbslq_s64(vcltq_s64(a, b), a, b); };
+    const auto upper = [](int64x2_t a, int64x2_t b) { return vbslq_s64(vcgtq_s64(a, b), a, b); };
+    auto lo = load(points[0]), hi = lo;
+    auto lo1 = lo, hi1 = hi, lo2 = lo, hi2 = hi, lo3 = lo, hi3 = hi;
+    while (points.size() >= 4) {
+        const auto p = load(points[0]), q = load(points[1]), r = load(points[2]), s = load(points[3]);
+        lo = lower(lo, p);
+        hi = upper(hi, p);
+        lo1 = lower(lo1, q);
+        hi1 = upper(hi1, q);
+        lo2 = lower(lo2, r);
+        hi2 = upper(hi2, r);
+        lo3 = lower(lo3, s);
+        hi3 = upper(hi3, s);
+        points = points.subspan(4);
+    }
+    lo = lower(lower(lo, lo1), lower(lo2, lo3));
+    hi = upper(upper(hi, hi1), upper(hi2, hi3));
+    for (const auto &p : points) {
+        lo = lower(lo, load(p));
+        hi = upper(hi, load(p));
+    }
+    return GridBox{vgetq_lane_s64(lo, 0), vgetq_lane_s64(lo, 1), vgetq_lane_s64(hi, 0), vgetq_lane_s64(hi, 1)};
+#else
+    const auto [x, y] = points.front();
+    GridBox box{x, y, x, y};
+    for (const auto &p : points.subspan(1))
+        include(box, {p.x, p.y, p.x, p.y});
+    return box;
+#endif
+}
 
 std::optional<GridBox> grid_bounds(std::span<const FixedPoint> points, std::span<const std::uint8_t> flags,
                                    std::span<const unsigned> ends) {
