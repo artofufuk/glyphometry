@@ -7,6 +7,13 @@
 #include <mutex>
 #include <utility>
 
+#if defined(__APPLE__) || defined(__linux__)
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 namespace glyphometry {
 namespace {
 using sfnt::Bytes;
@@ -79,7 +86,7 @@ std::size_t padded(std::size_t length) { return (length + 3) & ~std::size_t{3}; 
 } // namespace
 
 struct FontFace::Impl {
-    std::shared_ptr<const sfnt::Snapshot> owner;
+    std::shared_ptr<const void> owner;
     Bytes bytes;
     std::size_t index;
     Selection face;
@@ -88,7 +95,7 @@ struct FontFace::Impl {
     mutable std::once_flag once;
     mutable std::shared_ptr<const sfnt::CmapIndex> cmap;
 
-    Impl(std::shared_ptr<const sfnt::Snapshot> snapshot, Bytes data, std::size_t selected)
+    Impl(std::shared_ptr<const void> snapshot, Bytes data, std::size_t selected)
         : owner(std::move(snapshot)), bytes(data), index(selected), face(select_directory(bytes, index)),
           tables(bytes.tail(face.offset), bytes.size()), count(required("maxp").u16(4)), upem(required("head").u16(18)) {
         if (!count || upem < 16 || upem > 16384)
@@ -108,8 +115,40 @@ FontFace::FontFace(const std::filesystem::path &path, std::size_t index) {
     impl_ = std::make_shared<Impl>(owner, owner->bytes(), index);
 }
 
+FontFace::FontFace(std::span<const std::uint8_t> data, std::size_t index) {
+    auto owner = std::make_shared<sfnt::Snapshot>(sfnt::copy_font(data));
+    impl_ = std::make_shared<Impl>(owner, owner->bytes(), index);
+}
+
 FontFace FontFace::borrow(std::span<const std::uint8_t> data, std::size_t index) {
     return FontFace(std::make_shared<Impl>(nullptr, Bytes{data}, index));
+}
+
+FontFace FontFace::map_immutable(const std::filesystem::path &path, std::size_t index) {
+#if defined(__APPLE__) || defined(__linux__)
+    struct File {
+        int descriptor;
+        ~File() {
+            if (descriptor >= 0)
+                ::close(descriptor);
+        }
+    } file{::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK)};
+    if (file.descriptor < 0)
+        throw std::runtime_error("Cannot open font: " + path.string());
+    struct stat info{};
+    if (::fstat(file.descriptor, &info) || !S_ISREG(info.st_mode) || info.st_size <= 0 ||
+        static_cast<std::uintmax_t>(info.st_size) > sfnt::max_font_bytes)
+        invalid("expected a nonempty regular font file within the size limit");
+    const auto size = static_cast<std::size_t>(info.st_size);
+    void *address = ::mmap(nullptr, size, PROT_READ, MAP_PRIVATE, file.descriptor, 0);
+    if (address == MAP_FAILED)
+        throw std::runtime_error("Cannot map font: " + path.string());
+    auto owner = std::shared_ptr<void>(address, [size](void *p) { ::munmap(p, size); });
+    const Bytes data{{static_cast<const std::uint8_t *>(address), size}};
+    return FontFace(std::make_shared<Impl>(std::move(owner), data, index));
+#else
+    return FontFace(path, index);
+#endif
 }
 
 std::size_t FontFace::face_count() const noexcept { return impl_->face.count; }

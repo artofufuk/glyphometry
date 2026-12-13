@@ -1,5 +1,18 @@
 changes
 
+0.25.0
+
+- add [FixedFont](fixed-font.md) for variable TrueType glyphs by ID.
+  evaluate one location, compile a reusable drawing or read the base
+  outline directly.
+- find every signed 16.16 user value that maps into an inclusive range
+  of F2DOT14 ticks, including flat avar segments and unreachable ticks.
+- add an opt-in read-only mapping for immutable files on macOS and
+  Linux. path and byte constructors retain their snapshot semantics.
+- compare single locations and complete weight sweeps against FreeType
+  with file and memory inputs. check quantized ranges against rational
+  normalization on every axis in the variable font corpus.
+
 0.24.0
 
 - add [FontFace](font-access.md#read-a-collection) for selected faces,

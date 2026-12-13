@@ -13,6 +13,17 @@ template <typename P> struct SimpleOutline {
 
 using SimpleGlyph = SimpleOutline<Point>;
 using GridOutline = SimpleOutline<FixedPoint>;
+
+// Component matrices are stored as signed F2DOT14, offsets as design
+// units. Only the rational outline reader needs to convert either.
+struct GridComponent {
+    GlyphId id{};
+    std::uint16_t flags{};
+    unsigned parent{}, child{};
+    FixedPoint offset{};
+    int xx{16384}, xy{}, yx{}, yy{16384};
+};
+
 struct Component {
     GlyphId id;
     std::uint16_t flags;
@@ -27,5 +38,6 @@ SimpleGlyph read_simple(Bytes glyph, unsigned count, std::size_t &expanded_point
 GridOutline read_grid(Bytes glyph, unsigned count, std::size_t &expanded_points);
 void append_contours(const SimpleGlyph &glyph, std::vector<Contour> &out, bool keep_zero_lines);
 Component read_component(Cursor &cursor);
+GridComponent read_grid_component(Cursor &cursor);
 
 } // namespace glyphometry::sfnt

@@ -23,14 +23,14 @@ Bytes take(Cursor &cursor, std::size_t length) {
     return part;
 }
 
-std::vector<GridRegion> read_support(Cursor &headers, unsigned flags, unsigned axes, Bytes shared) {
+bool read_support(Cursor &headers, unsigned flags, unsigned axes, Bytes shared,
+                  std::span<const std::int16_t> location, std::vector<GridRegion> &result) {
     const std::size_t length = 2 * axes;
     const auto peak = (flags & embedded_peak) ? take(headers, length)
                                                : shared.slice((flags & low_bits) * length, length);
     const bool explicit_extent = (flags & intermediate) != 0;
     const auto start = explicit_extent ? take(headers, length) : Bytes{};
     const auto end = explicit_extent ? take(headers, length) : Bytes{};
-    std::vector<GridRegion> result;
     for (unsigned i = 0; i < axes; ++i) {
         const int p = peak.i16(2 * i);
         if (!p)
@@ -39,10 +39,19 @@ std::vector<GridRegion> read_support(Cursor &headers, unsigned flags, unsigned a
         const int b = explicit_extent ? end.i16(2 * i) : std::max(0, p);
         // A nonzero peak outside the interval or a region straddling
         // zero makes this axis inactive, not the entire tuple.
-        if (a <= p && p <= b && !(a < 0 && b > 0))
-            result.push_back({i, a, p, b});
+        if (a > p || p > b || (a < 0 && b > 0))
+            continue;
+        if (!location.empty()) {
+            // Test the peak first: it can coincide with either boundary.
+            const int x = location[i];
+            if (x == p)
+                continue;
+            if (x <= a || x >= b)
+                return false;
+        }
+        result.push_back({i, a, p, b});
     }
-    return result;
+    return true;
 }
 
 // Only the one-byte zero count denotes the full sequence. Other lists
@@ -56,19 +65,19 @@ std::vector<unsigned> read_points(Cursor &data, std::size_t size) {
     if (!count)
         invalid("empty extended gvar point list");
 
-    std::vector<unsigned> result;
-    result.reserve(count);
+    std::vector<unsigned> result(count);
     unsigned index = 0;
-    while (result.size() < count) {
+    for (unsigned at = 0; at < count;) {
         const auto control = data.u8();
         const unsigned run = 1 + (control & 0x7f);
-        if (run > count - result.size())
+        if (run > count - at)
             invalid("oversized gvar point run");
+        const auto bytes = take(data, run * ((control & 0x80) ? 2 : 1));
         for (unsigned i = 0; i < run; ++i) {
-            index += (control & 0x80) ? data.u16() : data.u8();
+            index += (control & 0x80) ? bytes.u16(2 * i) : bytes.data[i];
             if (index >= size)
                 invalid("gvar point index outside glyph");
-            result.push_back(index);
+            result[at++] = index;
         }
     }
     return result;
@@ -86,6 +95,8 @@ void read_deltas(Cursor &data, std::span<const unsigned> points, std::span<Fixed
             at += run;
             continue;
         }
+        const unsigned width = mode == 0xc0 ? 4 : mode == 0x40 ? 2 : 1;
+        const auto bytes = take(data, run * width);
         for (unsigned i = 0; i < run; ++i, ++at) {
             const auto index = points.empty() ? at : points[at];
             // Repeated references accumulate before interpolation. The
@@ -94,11 +105,11 @@ void read_deltas(Cursor &data, std::span<const unsigned> points, std::span<Fixed
             // signed 32-bit values at the same index fit in int64_t.
             auto &value = deltas[index].*axis;
             if (mode == 0xc0)
-                value += static_cast<std::int32_t>(take(data, 4).u32(0));
+                value += static_cast<std::int32_t>(bytes.u32(4 * i));
             else if (mode == 0x40)
-                value += data.i16();
+                value += bytes.i16(2 * i);
             else
-                value += data.i8();
+                value += static_cast<std::int8_t>(bytes.data[i]);
         }
     }
 }
@@ -271,7 +282,10 @@ std::vector<VariationTuple> Gvar::decode(unsigned gid, std::span<const Point> ba
 }
 
 std::vector<GridTuple> Gvar::decode_grid(unsigned gid, std::size_t point_count, std::span<const unsigned> ends,
-                                         bool composite, std::size_t &remaining) const {
+                                         bool composite, std::size_t &remaining,
+                                         std::span<const std::int16_t> location) const {
+    if (!location.empty() && location.size() != axes_)
+        throw std::invalid_argument("Expected one tick per axis");
     if (gid >= offsets_.size() - 1)
         throw std::out_of_range("Glyph ID outside gvar inventory");
     check_layout(point_count, ends, composite);
@@ -295,13 +309,17 @@ std::vector<GridTuple> Gvar::decode_grid(unsigned gid, std::size_t point_count, 
         shared = read_points(data, size);
 
     std::vector<GridTuple> result;
-    result.reserve(count);
+    if (location.empty())
+        result.reserve(count);
     for (unsigned i = 0; i < count; ++i) {
         const auto length = headers.u16(), flags = headers.u16();
         if ((flags & 0x1000) || (!(flags & private_points) && !(packed & shared_points)))
             invalid("invalid gvar tuple flags");
-        auto support = read_support(headers, flags, axes_, peaks_);
+        std::vector<GridRegion> support;
+        const bool active = read_support(headers, flags, axes_, peaks_, location, support);
         Cursor tuple{take(data, length)};
+        if (!active)
+            continue;
         std::vector<unsigned> local;
         if (flags & private_points)
             local = read_points(tuple, size);

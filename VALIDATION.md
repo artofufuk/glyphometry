@@ -1,4 +1,126 @@
-# glyphometry 0.24.0 validation
+# glyphometry 0.25.0 validation
+
+## variable TrueType drawings
+
+The [sweep](experiments/variation/sweep_benchmark.cpp) selects 252
+font and glyph pairs across 30 variable TrueType files. For each file
+it starts with known glyph IDs and normalized weights. Each timed
+sample opens a face, prepares the selected glyphs, computes the control
+box of every drawing at every weight and releases the face. FreeType
+sets the pixel size to units per em and sets one blend per weight.
+Hinting and bitmap loading are disabled. Every box is compared with
+FreeType after timing. A mismatch stops the benchmark.
+
+[FixedFont](docs/fixed-font.md) maps a stable file or borrows a buffer.
+For one location it reads active tuples directly. For several locations
+it compiles each glyph once. The upper endpoint is the default in two
+fonts, where the endpoint trial uses the base glyf drawing. The separate
+interior trial uses tick 8192, or -8192 when the default is the maximum.
+Every interior trial therefore requests a nonzero coordinate.
+
+```text
+median microseconds        mapped file                borrowed memory
+locations           glyphometry  freetype  ratio   glyphometry  freetype  ratio
+1 upper endpoint          33.11     44.06  1.337          9.64     20.23  2.050
+1 interior                35.47     45.73  1.339         10.83     20.38  1.868
+17                        70.42    177.17  2.604         46.07    151.33  3.353
+65                       151.43    581.08  3.874        128.93    556.82  4.319
+257                      453.74   2195.83  4.677        442.59   2167.97  4.903
+1025                    1701.05   8554.10  5.021       1693.04   8616.53  4.922
+```
+
+The pooled per-font medians favoured FixedFont for all 30 fonts on
+each row. Across individual runs the mapped endpoint won 89 of 90
+pairs and the mapped interior won 88. The other rows and all borrowed
+sweeps won 90 of 90. The cache was warm. Disk reads from a cold start,
+shaping, hinting and rasterization are outside this test.
+
+The [access test](experiments/variation/access_benchmark.cpp) times
+opening separately, ending before destruction. An open by glyph ID
+does less work than a complete font reader. The lookup rows also request
+Unicode coverage and select one character. Copy rows take a snapshot.
+
+```text
+median microseconds        glyphometry  freetype  ratio  faster fonts
+mapped open                      16.21     21.17  1.313        30/30
+mapped open and lookup           18.20     20.76  1.132        30/30
+borrowed open                     1.26      4.72  3.868        30/30
+borrowed open and lookup          3.04      4.56  1.380        27/30
+FixedFont file copy              25.01     21.17  0.861         8/30
+FixedFont memory copy             7.04      4.72  0.711         5/30
+VariableFont file open           31.04     22.82  0.759         2/30
+VariableFont memory open         12.72      4.95  0.394         0/30
+VariableFont file sweep, 1       52.62     44.93  0.892         7/30
+VariableFont file sweep, 17      74.10    172.24  2.270        30/30
+```
+
+## range and drawing checks
+
+The [axis checker](experiments/variation/axis_check.cpp) queries all
+32769 ticks on each of 49 axes, holding the other axes at default.
+There were 1064766 nonempty intervals and 540915 unreachable ticks.
+The intervals partitioned the design domains, covering 1429930033
+representable inputs without gaps or overlaps. We checked 2129532
+endpoints against rational normalization. Interior coverage follows
+from monotonicity. The [unit tests](tests/unit/fixed_font_test.cpp)
+also exhaust a small domain and exercise signed ties, flat segments,
+one-sided and constant axes, and the full signed 32-bit span.
+
+For every glyph in the 30 files we compared the direct drawing with
+the compiled evaluator at two scales and 17 locations per scale. We
+also compared the base drawing at default. The compiled streams matched
+the 0.24.0 VariableGlyph conversion byte for byte across 76064 programs,
+1293088 locations and 63744016 point pairs, including flags and contour
+ends. This is a regression check against the prior implementation.
+FreeType supplies the independent control box comparison above.
+
+## nominal selection
+
+The 0.24.0 nominal protocol below was rerun on all 72 faces in 55 files.
+FreeType and HarfBuzz agreed with Glyphometry on 80068608 Unicode
+scalar queries. In the ordered batch of 32768 covered BMP characters
+without variation selectors, the median paired ratios for a prepared
+GlyphMap were 40.840 against FreeType, 49.646 against HarfBuzz and
+44.556 against Core Text. All 72 faces favoured the prepared map.
+The mixed-order covered batch including setup and teardown gave 33.614
+against FreeType and 23.430 against HarfBuzz. Web font decompression
+is excluded. CFF2 tests cover selection and metrics only.
+
+## reproduction
+
+The timings used macOS arm64, Apple Clang 17, FreeType 2.15.0 and
+HarfBuzz 15.2.0. Three serial runs used 14 rounds per access task,
+eight per sweep and the nominal round counts described below. Methods
+rotate within a run. Each time column is the median of per-face medians
+pooled over the three runs. Each ratio is the median of per-face
+reference time divided by Glyphometry time. These two ways of combining
+results can give different numbers.
+
+Build with FreeType, pkg-config and HarfBuzz. Web inputs require zlib
+and Brotli in FreeType. The drivers check the hashes of the fonts.
+
+```sh
+cmake --preset release
+cmake --build --preset release --parallel 4
+ctest --preset release --parallel 4 --timeout 420
+cmake --build --preset release --target check_boxes glyphometry-axis-check glyphometry-nominal-benchmark --parallel 4
+bin="$PWD/out/build/release"
+cmake -DBIN="$bin" -DWORK="$PWD/out/study" -DINVENTORY_ONLY=ON -P experiments/variation/boxes.cmake
+"$bin/glyphometry-axis-check" out/study/*.ttf
+"$bin/glyphometry-access-benchmark" --fixed out/study/*.ttf
+"$bin/glyphometry-sweep-benchmark" --fixed out/study/*.ttf
+"$bin/glyphometry-sweep-benchmark" --fixed --interior out/study/*.ttf
+"$bin/glyphometry-sweep-benchmark" --fixed-memory out/study/*.ttf
+"$bin/glyphometry-sweep-benchmark" --fixed-memory --interior out/study/*.ttf
+cmake -DBIN="$bin" -DWORK="$PWD/out/nominal" -DTIMING=ON -P experiments/variation/nominal.cmake
+```
+
+Run the access and sweep commands without flags to measure VariableFont.
+Use a new study directory for the 30 files. The [validation archive](https://github.com/artofufuk/glyphometry/releases/download/v0.25.0/glyphometry-0.25.0-validation.zip)
+includes raw timings, individual run counts, the C++20 summary program
+and comparison drivers.
+
+## glyphometry 0.24.0 validation
 
 ## nominal glyph selection
 

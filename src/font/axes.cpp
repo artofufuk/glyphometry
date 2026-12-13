@@ -119,8 +119,7 @@ constexpr std::size_t max_axes = 256;
 constexpr std::size_t max_instance_values = 262144;
 constexpr std::size_t max_map_points = 262144;
 
-Rational fixed_value(Bytes data, std::size_t offset) {
-    const auto value = static_cast<std::int32_t>(data.u32(offset));
+Rational fixed_value(std::int32_t value) {
     if (value % 65536 == 0)
         return value / 65536;
     return {value, 65536};
@@ -142,14 +141,14 @@ bool valid_tag(const std::string &tag) {
 
 bool font_specific(unsigned id) { return 256 <= id && id < 32768; }
 
-VariationAxis read_axis(Bytes record) {
-    VariationAxis axis;
+FixedAxis read_axis(Bytes record) {
+    FixedAxis axis;
     axis.tag = record.string(0, 4);
     if (!valid_tag(axis.tag))
         invalid("fvar axis tag");
-    axis.minimum = fixed_value(record, 4);
-    axis.default_value = fixed_value(record, 8);
-    axis.maximum = fixed_value(record, 12);
+    axis.minimum = static_cast<std::int32_t>(record.u32(4));
+    axis.default_value = static_cast<std::int32_t>(record.u32(8));
+    axis.maximum = static_cast<std::int32_t>(record.u32(12));
     if (axis.minimum > axis.default_value || axis.default_value > axis.maximum)
         invalid("fvar axis range");
     const auto flags = record.u16(16);
@@ -162,33 +161,26 @@ VariationAxis read_axis(Bytes record) {
     return axis;
 }
 
-NamedInstance read_instance(Bytes record, const std::vector<VariationAxis> &axes) {
-    NamedInstance instance;
-    instance.name_id = record.u16(0);
-    if (instance.name_id != 2 && instance.name_id != 17 && !font_specific(instance.name_id))
+void check_instance(Bytes record, const std::vector<EncodedAxis> &axes) {
+    const auto id = record.u16(0);
+    if (id != 2 && id != 17 && !font_specific(id))
         invalid("fvar instance name ID");
-    if (record.u16(2) != 0)
+    if (record.u16(2))
         invalid("fvar instance flags");
-    instance.coordinates.reserve(axes.size());
     for (std::size_t i = 0; i < axes.size(); ++i) {
-        auto value = fixed_value(record, 4 + i * 4);
-        if (value < axes[i].minimum || value > axes[i].maximum)
+        const auto value = static_cast<std::int32_t>(record.u32(4 + i * 4));
+        if (value < axes[i].axis.minimum || value > axes[i].axis.maximum)
             invalid("fvar instance outside axis range");
-        instance.coordinates.push_back(std::move(value));
     }
     const auto postscript = 4 + 4 * axes.size();
     if (record.size() > postscript) {
-        const auto id = record.u16(postscript);
-        if (id != 0xffff) {
-            if (id != 6 && !font_specific(id))
-                invalid("fvar PostScript name ID");
-            instance.postscript_name_id = id;
-        }
+        const auto name = record.u16(postscript);
+        if (name != 0xffff && name != 6 && !font_specific(name))
+            invalid("fvar PostScript name ID");
     }
-    return instance;
 }
 
-void read_map(Cursor &cursor, VariationAxis &axis, std::size_t &remaining) {
+void read_map(Cursor &cursor, EncodedAxis &axis, std::size_t &remaining) {
     const unsigned count = cursor.u16();
     if (!count)
         return;
@@ -198,7 +190,7 @@ void read_map(Cursor &cursor, VariationAxis &axis, std::size_t &remaining) {
     if (count > remaining)
         throw Unsupported("Axis maps exceed the point budget");
     remaining -= count;
-    axis.avar.reserve(count);
+    axis.map = cursor.bytes.slice(cursor.pos, 4 * count);
     bool zero = false;
     int previous_from = -16385, previous_to = -16384;
     for (unsigned i = 0; i < count; ++i) {
@@ -207,16 +199,15 @@ void read_map(Cursor &cursor, VariationAxis &axis, std::size_t &remaining) {
             invalid("avar axis coordinates must be normalized and ordered");
         if (from == 0 && to == 0)
             zero = true;
-        axis.avar.push_back({Rational(from, 16384), Rational(to, 16384)});
         previous_from = from;
         previous_to = to;
     }
-    const auto &first = axis.avar.front(), &last = axis.avar.back();
-    if (!zero || first.from != -1 || first.to != -1 || last.from != 1 || last.to != 1)
+    if (!zero || axis.map.i16(0) != -16384 || axis.map.i16(2) != -16384 ||
+        previous_from != 16384 || previous_to != 16384)
         invalid("missing avar identity anchor");
 }
 
-void read_maps(Bytes avar, std::vector<VariationAxis> &axes) {
+void read_maps(Bytes avar, std::vector<EncodedAxis> &axes) {
     const auto major = avar.u16(0);
     if ((major != 1 && major != 2) || avar.u16(2) != 0)
         throw Unsupported("Unsupported avar version");
@@ -235,44 +226,107 @@ void read_maps(Bytes avar, std::vector<VariationAxis> &axes) {
 
 } // namespace
 
+AxisRecords::AxisRecords(Bytes fvar, std::optional<Bytes> avar) {
+    if (fvar.u32(0) != 0x00010000)
+        throw Unsupported("Unsupported fvar version");
+    const std::size_t offset = fvar.u16(4), n = fvar.u16(8), axis_size = fvar.u16(10);
+    const std::size_t count = fvar.u16(12), size = fvar.u16(14);
+    if (offset < 16 || fvar.u16(6) != 2 || axis_size != 20)
+        invalid("fvar header");
+    if (!n)
+        throw Unsupported("No variation axes in fvar");
+    if (n > max_axes || count > max_instance_values / n)
+        throw Unsupported("Variation axes or named instances exceed the coordinate budget");
+    if (size != 4 * n + 4 && size != 4 * n + 6)
+        invalid("fvar instance record size");
+    const auto records = fvar.slice(offset, n * axis_size + count * size);
+    axes.reserve(n);
+    std::set<std::uint32_t> tags;
+    for (std::size_t i = 0; i < n; ++i) {
+        const auto record = records.slice(i * axis_size, axis_size);
+        if (n > 1 && !tags.insert(record.u32(0)).second)
+            invalid("duplicate fvar axis tag");
+        axes.push_back({read_axis(record), {}});
+    }
+    if (avar)
+        read_maps(*avar, axes);
+    instances = records.tail(n * axis_size);
+    stride = size;
+    for (std::size_t i = 0; i < count; ++i)
+        check_instance(instances.slice(i * stride, stride), axes);
+}
+
+// All divisions have nonnegative operands. The largest product is a
+// 32-bit span times 65536. Round the magnitude before restoring its sign,
+// then round the avar increment and finally the signed F2DOT14 result.
+std::int16_t EncodedAxis::normalize(std::int32_t user) const {
+    const std::int64_t value = std::clamp(user, axis.minimum, axis.maximum);
+    const std::int64_t origin = axis.default_value;
+    if (value == origin)
+        return 0;
+    const bool negative = value < origin;
+    const auto extent = negative ? origin - axis.minimum : axis.maximum - origin;
+    const auto magnitude = negative ? origin - value : value - origin;
+    std::int64_t x = (magnitude * 65536 + extent / 2) / extent;
+    if (negative)
+        x = -x;
+    if (map.size()) {
+        std::size_t lo = 0, hi = map.size() / 4 - 1;
+        while (hi - lo > 1) {
+            const auto mid = lo + (hi - lo) / 2;
+            if (4 * map.i16(4 * mid) <= x)
+                lo = mid;
+            else
+                hi = mid;
+        }
+        const auto start = 4 * map.i16(4 * lo);
+        const auto width = 4 * map.i16(4 * hi) - start;
+        const auto base = 4 * map.i16(4 * lo + 2);
+        const auto rise = 4 * map.i16(4 * hi + 2) - base;
+        x = base + ((x - start) * rise + width / 2) / width;
+    }
+    return static_cast<std::int16_t>((x + 2) >> 2);
+}
+
 struct AxisReader {
     static AxisSpace read(Bytes fvar, std::optional<Bytes> avar) {
-        if (fvar.u32(0) != 0x00010000)
-            throw Unsupported("Unsupported fvar version");
-        const std::size_t offset = fvar.u16(4), n = fvar.u16(8), stride = fvar.u16(10);
-        const std::size_t count = fvar.u16(12), size = fvar.u16(14);
-        if (offset < 16 || fvar.u16(6) != 2 || stride != 20)
-            invalid("fvar header");
-        if (!n)
-            throw Unsupported("No variation axes in fvar");
-        if (n > max_axes || count > max_instance_values / n)
-            throw Unsupported("Variation axes or named instances exceed the coordinate budget");
-        if (size != 4 * n + 4 && size != 4 * n + 6)
-            invalid("fvar instance record size");
-        const auto records = fvar.slice(offset, n * stride + count * size);
+        const AxisRecords records(fvar, avar);
+        const auto n = records.axes.size();
         AxisSpace space;
         auto &axes = space.axes_;
         axes.reserve(n);
-        std::set<std::string> tags;
         NamedInstance fallback;
         fallback.name_id = 2;
         fallback.postscript_name_id = 6;
         fallback.implicit = true;
         fallback.coordinates.reserve(n);
-        for (std::size_t i = 0; i < n; ++i) {
-            auto axis = read_axis(records.slice(i * stride, stride));
-            if (!tags.insert(axis.tag).second)
-                invalid("duplicate fvar axis tag");
+        for (const auto &[raw, map] : records.axes) {
+            VariationAxis axis;
+            axis.tag = raw.tag;
+            axis.minimum = fixed_value(raw.minimum);
+            axis.default_value = fixed_value(raw.default_value);
+            axis.maximum = fixed_value(raw.maximum);
+            axis.hidden = raw.hidden;
+            axis.name_id = raw.name_id;
+            axis.avar.reserve(map.size() / 4);
+            for (std::size_t pos = 0; pos < map.size(); pos += 4)
+                axis.avar.push_back({Rational(map.i16(pos), 16384), Rational(map.i16(pos + 2), 16384)});
             fallback.coordinates.push_back(axis.default_value);
             axes.push_back(std::move(axis));
         }
-        if (avar)
-            read_maps(*avar, axes);
         auto &instances = space.instances_;
-        instances.reserve(count + 1);
+        instances.reserve(records.instances.size() / records.stride + 1);
         bool has_default = false;
-        for (std::size_t i = 0; i < count; ++i) {
-            auto instance = read_instance(records.slice(n * stride + i * size, size), axes);
+        for (std::size_t pos = 0; pos < records.instances.size(); pos += records.stride) {
+            const auto record = records.instances.slice(pos, records.stride);
+            NamedInstance instance;
+            instance.name_id = record.u16(0);
+            instance.coordinates.reserve(n);
+            for (std::size_t i = 0; i < n; ++i)
+                instance.coordinates.push_back(fixed_value(static_cast<std::int32_t>(record.u32(4 + 4 * i))));
+            const auto postscript = 4 + 4 * n;
+            if (record.size() > postscript && record.u16(postscript) != 0xffff)
+                instance.postscript_name_id = record.u16(postscript);
             has_default |= instance.coordinates == fallback.coordinates;
             instances.push_back(std::move(instance));
         }

@@ -4,19 +4,21 @@
 #include "gvar.hpp"
 
 namespace glyphometry {
+struct FixedDrawing;
 namespace sfnt {
 
-template <class Outline, class Tuple> struct GlyphProgram {
+template <class Outline, class Tuple, class Part> struct GlyphProgram {
     int origin_shift{};
     bool hvar{};
     Outline simple;
-    std::vector<sfnt::Component> components;
+    std::vector<Part> components;
     std::vector<GlyphProgram> children;
     std::vector<Tuple> tuples;
 };
 
-using Program = GlyphProgram<SimpleGlyph, VariationTuple>;
-using GridProgram = GlyphProgram<GridOutline, GridTuple>;
+using Program = GlyphProgram<SimpleGlyph, VariationTuple, Component>;
+using GridProgram = GlyphProgram<GridOutline, GridTuple, GridComponent>;
+FixedDrawing draw_grid(GridProgram &program, std::span<const std::int16_t> ticks, unsigned ppem_scale);
 
 struct Domain {
     int lo, hi;

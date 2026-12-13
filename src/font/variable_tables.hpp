@@ -14,7 +14,7 @@ struct Bearings {
     }
 };
 
-// Non-owning table views. The VariableFont retains the original Font.
+// Non-owning table views. The reader retains the source bytes.
 struct VariableTables {
     Bytes fvar, gvar, glyf;
     std::optional<Bytes> avar, hvar;
@@ -24,6 +24,7 @@ struct VariableTables {
 
 struct VariableReader {
     static VariableTables open(const Font &font);
+    static VariableTables open(const FontFace &face);
 };
 
 } // namespace glyphometry::sfnt

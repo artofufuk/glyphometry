@@ -1,4 +1,5 @@
 #include "glyf.hpp"
+#include <algorithm>
 
 namespace glyphometry::sfnt {
 namespace {
@@ -57,16 +58,27 @@ Shape read_shape(Bytes glyph, unsigned count, std::size_t &expanded_points) {
     if (expanded_points > 200000)
         throw Unsupported("Expanded glyph exceeds point budget");
     cursor.skip(cursor.u16());
-    shape.flags.reserve(n);
-    while (shape.flags.size() < n) {
+    shape.flags.resize(n);
+    unsigned coord_bytes = 0;
+    for (unsigned pos = 0; pos < n;) {
         const auto value = cursor.u8();
         if (value & 0x80)
             throw Unsupported("Cubic glyf flag is unsupported");
         const auto run = 1u + ((value & 8) ? cursor.u8() : 0);
-        if (run > n - shape.flags.size())
+        if (run > n - pos)
             invalid("oversized point flag run");
-        shape.flags.insert(shape.flags.end(), run, value);
+        // At most 65536 points, each with at most four coordinate bytes.
+        const unsigned x = (value & 2) ? 1 : (value & 16) ? 0 : 2;
+        const unsigned y = (value & 4) ? 1 : (value & 32) ? 0 : 2;
+        coord_bytes += run * (x + y);
+        if (run == 1)
+            shape.flags[pos] = value;
+        else
+            std::fill_n(shape.flags.data() + pos, run, value);
+        pos += run;
     }
+    const auto coordinates = glyph.slice(cursor.pos, coord_bytes);
+    const auto *next = coordinates.data.data();
     shape.points.resize(n);
     for (unsigned axis = 0; axis < 2; ++axis) {
         const unsigned short_bit = 2u << axis, same_bit = 16u << axis;
@@ -74,10 +86,11 @@ Shape read_shape(Bytes glyph, unsigned count, std::size_t &expanded_points) {
         for (unsigned i = 0; i < n; ++i) {
             const auto flag = shape.flags[i];
             if (flag & short_bit) {
-                const int step = cursor.u8();
+                const int step = *next++;
                 coordinate += (flag & same_bit) ? step : -step;
             } else if (!(flag & same_bit)) {
-                coordinate += cursor.i16();
+                coordinate += static_cast<std::int16_t>((unsigned(next[0]) << 8) | next[1]);
+                next += 2;
             }
             (axis == 0 ? shape.points[i].x : shape.points[i].y) = coordinate;
         }
@@ -107,36 +120,50 @@ void append_contours(const SimpleGlyph &glyph, std::vector<Contour> &out, bool k
     }
 }
 
-Component read_component(Cursor &cursor) {
-    Component part{};
+GridComponent read_grid_component(Cursor &cursor) {
+    GridComponent part;
     const auto flags = part.flags = cursor.u16();
     part.id = cursor.u16();
     const bool words = (flags & 1) != 0;
     if (flags & 2) {
-        part.encoded_offset.x = words ? cursor.i16() : cursor.i8();
-        part.encoded_offset.y = words ? cursor.i16() : cursor.i8();
+        part.offset.x = words ? cursor.i16() : cursor.i8();
+        part.offset.y = words ? cursor.i16() : cursor.i8();
     } else {
-        part.parent_point = words ? cursor.u16() : cursor.u8();
-        part.child_point = words ? cursor.u16() : cursor.u8();
+        part.parent = words ? cursor.u16() : cursor.u8();
+        part.child = words ? cursor.u16() : cursor.u8();
     }
-    auto &t = part.transform;
-    const auto scale = [&]() -> Rational { return Rational(cursor.i16(), 16384); };
     const int modes = ((flags & 8) != 0) + ((flags & 0x40) != 0) + ((flags & 0x80) != 0);
     if (modes > 1 || (flags & 0x1800) == 0x1800)
         invalid("component transform flags");
     if (flags & 8) {
-        t.xx = t.yy = scale();
+        part.xx = part.yy = cursor.i16();
     } else if (flags & 0x40) {
-        t.xx = scale();
-        t.yy = scale();
+        part.xx = cursor.i16();
+        part.yy = cursor.i16();
     } else if (flags & 0x80) {
-        t.xx = scale();
-        t.xy = scale();
-        t.yx = scale();
-        t.yy = scale();
+        part.xx = cursor.i16();
+        part.xy = cursor.i16();
+        part.yx = cursor.i16();
+        part.yy = cursor.i16();
     }
-    if ((flags & 0x200) && (t.xy != 0 || t.yx != 0 || t.xx <= 0 || t.yy <= 0))
+    if ((flags & 0x200) && (part.xy != 0 || part.yx != 0 || part.xx <= 0 || part.yy <= 0))
         throw Unsupported("Inherited metrics with rotation, shear, reflection or collapse");
+    return part;
+}
+
+Component read_component(Cursor &cursor) {
+    const auto raw = read_grid_component(cursor);
+    Component part{};
+    part.id = raw.id;
+    part.flags = raw.flags;
+    part.parent_point = raw.parent;
+    part.child_point = raw.child;
+    part.encoded_offset = {raw.offset.x, raw.offset.y};
+    auto &t = part.transform;
+    t.xx = Rational(raw.xx, 16384);
+    t.xy = Rational(raw.xy, 16384);
+    t.yx = Rational(raw.yx, 16384);
+    t.yy = Rational(raw.yy, 16384);
     return part;
 }
 

@@ -1,6 +1,9 @@
 #include "box_reference.hpp"
 
 #include <array>
+#ifndef GLYPHOMETRY_BASELINE
+#include <glyphometry/fixed_font.hpp>
+#endif
 #include <chrono>
 #include <fstream>
 #include <iostream>
@@ -131,7 +134,22 @@ void inventory(const Library &library, const Path &path) {
         throw std::runtime_error("inventory write failed");
 }
 
-void run(const Library &library, const Path &path) {
+#ifndef GLYPHOMETRY_BASELINE
+Measurement measure_fixed(const Path &path, Bytes bytes, bool memory, unsigned method) {
+    const auto start = Clock::now();
+    if (method == 6) {
+        const auto font = memory ? FixedFont(bytes) : FixedFont(path);
+        return finish(start, font.face().glyph_count());
+    }
+    const auto font = memory ? FixedFont::borrow(bytes) : FixedFont(FontFace::map_immutable(path));
+    if (method == 4)
+        return finish(start, font.face().glyph_count());
+    const auto lookup = font.face().coverage();
+    return finish(start, lookup.glyph_id(probe).value_or(0));
+}
+#endif
+
+void run(const Library &library, const Path &path, bool fixed) {
     const auto data = read(path);
     const Bytes bytes(data);
     const VariableFont sample(bytes);
@@ -142,6 +160,7 @@ void run(const Library &library, const Path &path) {
               << " gid=" << expected << " sha256=" << font.sha256();
     constexpr std::array labels{"ft_open", "ft_lookup", "ft_axes", "coverage", "gm_open", "gm_lookup", "gm_metadata"};
     constexpr auto width = labels.size();
+    constexpr std::array grid{"ft_open", "ft_lookup", "ft_axes", "coverage", "grid_open", "grid_lookup", "grid_copy"};
     // The source file, library initialization and the clock are warm.
     // Rotate all slots including the open-only and full-metadata samples.
     for (bool memory : {false, true}) {
@@ -153,9 +172,16 @@ void run(const Library &library, const Path &path) {
                 if (m == 3)
                     continue;
 #endif
-                const auto result = m < 3 ? reference(library, path, bytes, memory, m)
-                                          : (memory ? measure(bytes, m) : measure(path, m));
-                if (result.gid != ((m == 0 || m == 4) ? count : expected))
+                Measurement result{};
+                if (m < 3)
+                    result = reference(library, path, bytes, memory, m);
+#ifndef GLYPHOMETRY_BASELINE
+                else if (fixed && m >= 4)
+                    result = measure_fixed(path, bytes, memory, m);
+#endif
+                else
+                    result = memory ? measure(bytes, m) : measure(path, m);
+                if (result.gid != ((m == 0 || m == 4 || (fixed && m == 6)) ? count : expected))
                     throw std::runtime_error("inventory or probe mismatch");
                 times[m][round] = result.ns;
             }
@@ -165,7 +191,7 @@ void run(const Library &library, const Path &path) {
             if (m == 3)
                 continue;
 #endif
-            std::cout << (memory ? " memory_" : " file_") << labels[m] << "_ns=";
+            std::cout << (memory ? " memory_" : " file_") << (fixed ? grid[m] : labels[m]) << "_ns=";
             for (std::size_t i = 0; i < times[m].size(); ++i)
                 std::cout << (i ? "," : "") << times[m][i];
         }
@@ -179,13 +205,18 @@ int main(int argc, char **argv) try {
         throw std::invalid_argument("expected variable font paths");
     const Library library;
     const bool list = std::string_view(argv[1]) == "--inventory";
-    if (list && argc < 3)
-        throw std::invalid_argument("expected paths after --inventory");
-    for (int i = list ? 2 : 1; i < argc; ++i) {
+    const bool fixed = std::string_view(argv[1]) == "--fixed";
+#ifdef GLYPHOMETRY_BASELINE
+    if (fixed)
+        throw std::invalid_argument("fixed access unavailable in baseline");
+#endif
+    if ((list || fixed) && argc < 3)
+        throw std::invalid_argument("expected font paths after option");
+    for (int i = list || fixed ? 2 : 1; i < argc; ++i) {
         if (list)
             inventory(library, argv[i]);
         else
-            run(library, argv[i]);
+            run(library, argv[i], fixed);
     }
 } catch (const std::exception &e) {
     std::cerr << e.what() << '\n';

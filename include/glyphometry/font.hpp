@@ -91,6 +91,10 @@ private:
 class FontFace {
 public:
     explicit FontFace(const std::filesystem::path &path, std::size_t index = 0);
+    explicit FontFace(std::span<const std::uint8_t> data, std::size_t index = 0);
+    // Opt in only for stable files. The underlying file must never
+    // be modified or truncated while a mapped face is live.
+    [[nodiscard]] static FontFace map_immutable(const std::filesystem::path &path, std::size_t index = 0);
     [[nodiscard]] static FontFace borrow(std::span<const std::uint8_t> bytes, std::size_t index = 0);
     [[nodiscard]] std::size_t face_count() const noexcept;
     [[nodiscard]] std::size_t face_index() const noexcept;

@@ -80,6 +80,7 @@ public:
 
 private:
     FixedGlyph(sfnt::GridGlyph &&source, unsigned ppem_scale);
+    friend class FixedFont;
     friend class VariableFont;
     struct Impl;
     std::shared_ptr<const Impl> impl_;

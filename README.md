@@ -20,7 +20,7 @@ cmake --install build --prefix "$PWD/install"
 ## use with cmake
 
 ```cmake
-find_package(glyphometry 0.24 CONFIG REQUIRED COMPONENTS core)
+find_package(glyphometry 0.25 CONFIG REQUIRED COMPONENTS core)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry)
 ```
 
@@ -50,6 +50,10 @@ exact map from A to ∀ is `(x, 1493 - y)`. Each match includes a matrix
 and a partition of both input paths into corresponding Bézier pieces.
 
 ## variable fonts
+
+Use [FixedFont](docs/fixed-font.md) to draw one glyph at a chosen
+weight or compile it for a sweep. Given a run of normalized ticks,
+`preimage` returns the full range of user coordinates that reaches it.
 
 Use the bundled Raleway font to find all weights where the unpositioned
 advances of A, V and A add up to 2028 through 2030 font units.

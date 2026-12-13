@@ -159,6 +159,35 @@ bool distinct(const std::vector<std::string> &names) {
     return std::adjacent_find(order.begin(), order.end()) == order.end();
 }
 
+struct GlyphLayout {
+    sfnt::GlyphOffsets offsets;
+    sfnt::Bearings bearings;
+};
+
+template <class Table> GlyphLayout read_layout(const Table &table, unsigned count) {
+    const auto format = table("head").i16(50);
+    if (format != 0 && format != 1)
+        invalid("loca format");
+    const auto metrics = table("hhea").u16(34);
+    if (!metrics || metrics > count)
+        invalid("hhea numberOfHMetrics");
+    const auto hmtx = table("hmtx");
+    hmtx.require(0, 2 * (metrics + count));
+    return {sfnt::GlyphOffsets(table("loca"), count + 1, format != 0, table("glyf").size()),
+            {hmtx, metrics, count}};
+}
+
+template <class Find>
+sfnt::VariableTables variation_tables(const Find &find, const GlyphLayout &layout) {
+    const auto fvar = find("fvar"), gvar = find("gvar"), glyf = find("glyf");
+    if (!fvar || !glyf || !gvar)
+        throw Unsupported("Expected a variable TrueType font with fvar, glyf and gvar");
+    for (const auto *tag : {"COLR", "CBDT", "EBDT", "sbix", "SVG ", "VARC"})
+        if (find(tag))
+            throw Unsupported("Color, bitmap, SVG and VARC variable fonts are unsupported");
+    return {*fvar, *gvar, *glyf, find("avar"), find("HVAR"), layout.offsets, layout.bearings};
+}
+
 struct Budget { unsigned glyphs = 0; std::size_t points = 0; };
 
 }
@@ -212,15 +241,9 @@ struct Font::Impl {
             } catch (const Unsupported& e) { limited = e.what(); }
         }
         if (tables.contains("glyf")) {
-            auto loca = table("loca"), glyf = table("glyf");
-            auto format = head.i16(50);
-            if (format != 0 && format != 1) invalid("loca format");
-            offsets = sfnt::GlyphOffsets(loca, count + 1, format != 0, glyf.size());
-            auto n_metrics = table("hhea").u16(34);
-            if (!n_metrics || n_metrics > count) invalid("hhea numberOfHMetrics");
-            auto hmtx = table("hmtx");
-            hmtx.require(0, 2 * (n_metrics + count));
-            bearings = {hmtx, n_metrics, count};
+            const auto layout = read_layout([this](auto tag) { return table(tag); }, count);
+            offsets = layout.offsets;
+            bearings = layout.bearings;
         } else if (tables.contains("CFF ") && limited.empty()) {
             try {
                 cff.emplace(table("CFF ").data, upem, count);
@@ -330,18 +353,31 @@ struct Font::Impl {
 
 sfnt::VariableTables sfnt::VariableReader::open(const Font &font) {
     const auto &source = *font.impl_;
-    if (!font.is_variable() || !source.tables.contains("glyf") || !source.tables.contains("gvar"))
+    if (!font.is_variable())
         throw Unsupported("Expected a variable TrueType font with fvar, glyf and gvar");
-    for (const auto *tag : {"COLR", "CBDT", "EBDT", "sbix", "SVG ", "VARC"})
-        if (source.tables.contains(tag))
-            throw Unsupported("Color, bitmap, SVG and VARC variable fonts are unsupported");
-    VariableTables tables{source.table("fvar"), source.table("gvar"), source.table("glyf"),
-                          std::nullopt, std::nullopt, source.offsets, source.bearings};
-    if (source.tables.contains("avar"))
-        tables.avar = source.table("avar");
-    if (source.tables.contains("HVAR"))
-        tables.hvar = source.table("HVAR");
-    return tables;
+    const auto find = [&](std::string_view tag) -> std::optional<Bytes> {
+        if (const auto *entry = source.tables.find(tag))
+            return source.data.bytes().slice(entry->offset, entry->length);
+        return std::nullopt;
+    };
+    return variation_tables(find, {source.offsets, source.bearings});
+}
+
+sfnt::VariableTables sfnt::VariableReader::open(const FontFace &face) {
+    const auto find = [&](std::string_view tag) -> std::optional<Bytes> {
+        if (const auto view = face.table(tag))
+            return Bytes{*view};
+        return std::nullopt;
+    };
+    if (!find("glyf"))
+        throw Unsupported("Expected a variable TrueType font with glyf");
+    const auto required = [&](std::string_view tag) {
+        const auto value = find(tag);
+        if (!value)
+            invalid("missing " + std::string(tag));
+        return *value;
+    };
+    return variation_tables(find, read_layout(required, face.glyph_count()));
 }
 
 unsigned Font::default_advance(GlyphId id) const {

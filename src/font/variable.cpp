@@ -27,6 +27,8 @@ constexpr std::size_t tuple_budget = 524288;
 template <class Output> struct Compiler {
     const sfnt::VariableTables &tables;
     const sfnt::Gvar &gvar;
+    std::span<const std::int16_t> location{};
+    bool base_only{};
     static constexpr bool grid = std::is_same_v<Output, sfnt::GridProgram>;
     std::vector<GlyphId> ancestors{};
     std::size_t visits{}, points{}, remaining = tuple_budget;
@@ -51,7 +53,8 @@ template <class Output> struct Compiler {
             auto &simple = program.simple;
             if constexpr (grid) {
                 simple = sfnt::read_grid(glyph, static_cast<unsigned>(count), points);
-                program.tuples = gvar.decode_grid(id, simple.points.size(), simple.ends, false, remaining);
+                if (!base_only)
+                    program.tuples = gvar.decode_grid(id, simple.points.size(), simple.ends, false, remaining, location);
             } else {
                 simple = sfnt::read_simple(glyph, static_cast<unsigned>(count), points);
                 program.tuples = gvar.decode(id, simple.points, simple.ends, false, remaining);
@@ -66,20 +69,25 @@ template <class Output> struct Compiler {
         bool instructions = false;
         std::vector<Point> offsets;
         do {
-            const auto part = sfnt::read_component(cursor);
+            if constexpr (grid) {
+                program.components.push_back(sfnt::read_grid_component(cursor));
+            } else {
+                program.components.push_back(sfnt::read_component(cursor));
+                offsets.push_back(program.components.back().encoded_offset);
+            }
+            const auto &part = program.components.back();
             instructions |= (part.flags & 0x100) != 0;
-            if constexpr (!grid)
-                offsets.push_back(part.encoded_offset);
-            program.components.push_back(part);
             program.children.push_back(compile(part.id));
         } while (program.components.back().flags & 0x20);
         if (instructions)
             cursor.skip(cursor.u16());
         ancestors.pop_back();
-        if constexpr (grid)
-            program.tuples = gvar.decode_grid(id, program.components.size(), {}, true, remaining);
-        else
+        if constexpr (grid) {
+            if (!base_only)
+                program.tuples = gvar.decode_grid(id, program.components.size(), {}, true, remaining, location);
+        } else {
             program.tuples = gvar.decode(id, offsets, {}, true, remaining);
+        }
         return program;
     }
 };
@@ -327,12 +335,107 @@ VariableGlyph VariableFont::glyph(GlyphId id) const {
     return VariableGlyph(std::move(result));
 }
 
-FixedGlyph VariableFont::fixed_glyph(GlyphId id, unsigned ppem_scale) const {
-    impl_->check_id(id);
-    if (!ppem_scale || ppem_scale > 65535u / font().units_per_em())
+namespace {
+void check_grid_request(const sfnt::VariableTables &tables, unsigned upem, GlyphId id, unsigned ppem_scale) {
+    if (id >= tables.bearings.size())
+        throw std::out_of_range("Glyph ID is outside the font inventory");
+    if (!ppem_scale || ppem_scale > 65535u / upem)
         throw std::invalid_argument("Invalid ppem scale for units per em");
-    Compiler<sfnt::GridProgram> compiler{impl_->tables, impl_->gvar};
-    return FixedGlyph({id, font().units_per_em(), impl_->domains, compiler.compile(id)}, ppem_scale);
+}
+
+sfnt::GridGlyph compile_grid(const sfnt::VariableTables &tables, const sfnt::Gvar &gvar,
+                             const std::vector<Domain> &domains, unsigned upem, GlyphId id, unsigned ppem_scale) {
+    check_grid_request(tables, upem, id, ppem_scale);
+    Compiler<sfnt::GridProgram> compiler{tables, gvar};
+    return {id, upem, domains, compiler.compile(id)};
+}
+} // namespace
+
+FixedGlyph VariableFont::fixed_glyph(GlyphId id, unsigned ppem_scale) const {
+    return FixedGlyph(compile_grid(impl_->tables, impl_->gvar, impl_->domains, font().units_per_em(), id, ppem_scale),
+                      ppem_scale);
+}
+
+struct FixedFont::Impl {
+    FontFace source;
+    sfnt::VariableTables tables;
+    sfnt::AxisRecords records;
+    sfnt::Gvar gvar;
+    std::vector<Domain> domains;
+
+    explicit Impl(FontFace face)
+        : source(std::move(face)), tables(sfnt::VariableReader::open(source)), records(tables.fvar, tables.avar),
+          gvar(tables.gvar, static_cast<unsigned>(records.axes.size()), source.glyph_count()) {
+        // The presence of HVAR determines horizontal phantom handling.
+        if (tables.hvar)
+            (void)sfnt::Hvar(*tables.hvar, static_cast<unsigned>(records.axes.size()));
+        domains.reserve(records.axes.size());
+        for (const auto &entry : records.axes) {
+            const auto &a = entry.axis;
+            domains.push_back({a.minimum < a.default_value ? -1 : 0, a.default_value < a.maximum ? 1 : 0});
+        }
+    }
+};
+
+FixedFont::FixedFont(const std::filesystem::path &path) : FixedFont(FontFace(path)) {}
+FixedFont::FixedFont(std::span<const std::uint8_t> bytes) : FixedFont(FontFace(bytes)) {}
+FixedFont::FixedFont(FontFace face) : impl_(std::make_shared<Impl>(std::move(face))) {}
+FixedFont FixedFont::borrow(std::span<const std::uint8_t> bytes) { return FixedFont(FontFace::borrow(bytes)); }
+const FontFace &FixedFont::face() const noexcept { return impl_->source; }
+std::size_t FixedFont::axis_count() const noexcept { return impl_->records.axes.size(); }
+const FixedAxis &FixedFont::axis(std::size_t index) const { return impl_->records.axes.at(index).axis; }
+
+std::int16_t FixedFont::normalize(std::size_t index, std::int32_t user) const {
+    return impl_->records.axes.at(index).normalize(user);
+}
+
+std::optional<FixedRange> FixedFont::preimage(std::size_t index, std::int16_t first, std::int16_t last) const {
+    if (first > last || first < -16384 || last > 16384)
+        throw std::invalid_argument("Invalid inclusive tick interval");
+    const auto &item = impl_->records.axes.at(index);
+    // Monotonicity survives both rounding stages and flat avar pieces.
+    // The one-past-end sentinel can be INT32_MAX + 1. Never evaluate it.
+    const auto lower = [&](int tick) {
+        std::int64_t lo = item.axis.minimum, hi = std::int64_t(item.axis.maximum) + 1;
+        while (lo < hi) {
+            const auto mid = lo + (hi - lo) / 2;
+            if (item.normalize(static_cast<std::int32_t>(mid)) < tick)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        return lo;
+    };
+    const auto begin = lower(first), end = lower(int(last) + 1);
+    if (begin == end)
+        return std::nullopt;
+    return FixedRange{static_cast<std::int32_t>(begin), static_cast<std::int32_t>(end - 1)};
+}
+
+FixedGlyph FixedFont::fixed_glyph(GlyphId id, unsigned ppem_scale) const {
+    return FixedGlyph(compile_grid(impl_->tables, impl_->gvar, impl_->domains, face().units_per_em(), id, ppem_scale),
+                      ppem_scale);
+}
+
+FixedDrawing FixedFont::default_drawing(GlyphId id, unsigned ppem_scale) const {
+    check_grid_request(impl_->tables, face().units_per_em(), id, ppem_scale);
+    Compiler<sfnt::GridProgram> compiler{impl_->tables, impl_->gvar, {}, true};
+    auto program = compiler.compile(id);
+    return sfnt::draw_grid(program, {}, ppem_scale);
+}
+
+FixedDrawing FixedFont::draw(GlyphId id, std::span<const std::int16_t> ticks, unsigned ppem_scale) const {
+    check_grid_request(impl_->tables, face().units_per_em(), id, ppem_scale);
+    if (ticks.size() != axis_count())
+        throw std::invalid_argument("Expected one tick per axis");
+    for (std::size_t i = 0; i < ticks.size(); ++i) {
+        const auto &d = impl_->domains[i];
+        if (ticks[i] < d.lo * 16384 || ticks[i] > d.hi * 16384)
+            throw std::invalid_argument("Coordinate outside the normalized axis range");
+    }
+    Compiler<sfnt::GridProgram> compiler{impl_->tables, impl_->gvar, ticks};
+    auto program = compiler.compile(id);
+    return sfnt::draw_grid(program, ticks, ppem_scale);
 }
 
 Outline VariableFont::outline(GlyphId id, const std::map<std::string, Rational> &coordinates) const {

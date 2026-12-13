@@ -56,7 +56,8 @@ public:
                                                       std::size_t &remaining) const;
     [[nodiscard]] std::vector<GridTuple> decode_grid(unsigned gid, std::size_t points,
                                                      std::span<const unsigned> ends, bool composite,
-                                                     std::size_t &remaining) const;
+                                                     std::size_t &remaining,
+                                                     std::span<const std::int16_t> location = {}) const;
 
 private:
     unsigned axes_;
