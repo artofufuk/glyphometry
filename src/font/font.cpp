@@ -214,7 +214,8 @@ struct Font::Impl {
     sfnt::Snapshot snapshot{};
     std::optional<FontFace> retained;
     Bytes bytes;
-    sfnt::Directory tables;
+    std::optional<sfnt::Directory> directory;
+    const sfnt::Directory &tables;
     unsigned upem, count;
     std::string limited;
     sfnt::CmapIndex index;
@@ -241,11 +242,12 @@ struct Font::Impl {
         return bytes.slice(record.offset, record.length);
     }
     explicit Impl(sfnt::Snapshot owner)
-        : snapshot(std::move(owner)), bytes(snapshot.bytes()), tables(bytes, bytes.size()) {
+        : snapshot(std::move(owner)), bytes(snapshot.bytes()),
+          directory(std::in_place, bytes, bytes.size()), tables(*directory) {
         read();
     }
     explicit Impl(FontFace face)
-        : retained(std::move(face)), bytes{retained->single_bytes()}, tables(bytes, bytes.size()) {
+        : retained(std::move(face)), bytes{retained->single_bytes()}, tables(retained->directory()) {
         read();
     }
 

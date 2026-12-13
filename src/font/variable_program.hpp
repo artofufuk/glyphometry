@@ -2,6 +2,7 @@
 
 #include "glyf.hpp"
 #include "gvar.hpp"
+#include <glyphometry/grid_bounds.hpp>
 
 namespace glyphometry {
 struct FixedDrawing;
@@ -18,7 +19,17 @@ template <class Outline, class Tuple, class Part> struct GlyphProgram {
 
 using Program = GlyphProgram<SimpleGlyph, VariationTuple, Component>;
 using GridProgram = GlyphProgram<GridOutline, GridTuple, GridComponent>;
-FixedDrawing draw_grid(GridProgram &program, std::span<const std::int16_t> ticks, unsigned ppem_scale);
+inline constexpr std::size_t tuple_budget = 524288;
+struct VariableTables;
+struct GridLocation {
+    const VariableTables &tables;
+    const Gvar *gvar;
+    std::span<const std::int16_t> ticks;
+    unsigned multiplier;
+};
+FixedDrawing draw_grid(GridLocation location, GlyphId id);
+void measure_grid(GridLocation location, std::span<const GlyphId> ids, std::span<std::optional<GridBox>> output,
+                  bool trace);
 
 struct Domain {
     int lo, hi;

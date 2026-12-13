@@ -5,17 +5,32 @@ for a full snapshot. Use `VariableFont` for variation axes, instances
 or reusable glyph programs. A font already in memory can be supplied
 as a `std::span<const std::uint8_t>` to any of the three constructors.
 
+## choose who owns the bytes
+
+The ordinary path and span constructors take independent snapshots.
+For a standalone variable font, three alternatives keep the full reader
+and its opening checks while avoiding a second copy.
+
+- `VariableFont::adopt(std::move(bytes))` takes ownership of a
+  `std::vector<std::uint8_t>`. Stop using any writable aliases into it.
+- `VariableFont::borrow(bytes)` reads a contiguous buffer. Keep the
+  storage alive and unchanged for every reader that shares it.
+- `VariableFont::map_immutable(path)` maps a regular file on macOS and
+  Linux. The file must stay unchanged and untruncated for the same
+  lifetime. Use a snapshot when another writer may change the file.
+
+A reader can retain the bytes beyond the scope of the object that
+opened them. This includes a copy of the underlying `Font`. On macOS
+and Linux both snapshot and mapped opens reject nonregular files
+without waiting for a writer to connect to a named pipe.
+
 ## share a standalone face
 
-`Font{face}` retains the storage of a standalone `FontFace`. For example,
-`VariableFont reader{Font{FontFace::map_immutable(path)}}` prepares the
-full variable reader without copying the file. A mapped file must remain
-unchanged and untruncated for every reader sharing it. For a borrowed
-face the caller keeps the underlying bytes alive and immutable.
-
-The constructor rejects collection faces. Call `face.font()` to extract
-a selected collection face or take an independent copy. Ordinary path
-and span constructors still take snapshots.
+`Font{face}` shares a standalone `FontFace` and its table directory.
+The same ownership choices are available on `FontFace`, with an optional
+face index for collections. The sharing constructor rejects collection
+faces. Call `face.font()` to extract a selected collection face or take
+an independent copy.
 
 ## select by character
 

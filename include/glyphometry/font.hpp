@@ -20,6 +20,7 @@ public:
 
 namespace sfnt {
 struct VariableReader;
+class Directory;
 struct CmapIndex;
 std::vector<std::uint8_t> normalize_woff2(std::vector<std::uint8_t> decoded);
 }
@@ -101,6 +102,9 @@ public:
     // Opt in only for stable files. The underlying file must never
     // be modified or truncated while a mapped face is live.
     [[nodiscard]] static FontFace map_immutable(const std::filesystem::path &path, std::size_t index = 0);
+    // Transfer an existing buffer. Never modify its bytes through old
+    // pointers, even after the source vector has been moved from.
+    [[nodiscard]] static FontFace adopt(std::vector<std::uint8_t> &&bytes, std::size_t index = 0);
     [[nodiscard]] static FontFace borrow(std::span<const std::uint8_t> bytes, std::size_t index = 0);
     [[nodiscard]] std::size_t face_count() const noexcept;
     [[nodiscard]] std::size_t face_index() const noexcept;
@@ -116,6 +120,7 @@ public:
 private:
     struct Impl;
     friend class Font;
+    [[nodiscard]] const sfnt::Directory &directory() const noexcept;
     [[nodiscard]] std::span<const std::uint8_t> single_bytes() const;
     explicit FontFace(std::shared_ptr<const Impl> impl);
     std::shared_ptr<const Impl> impl_;

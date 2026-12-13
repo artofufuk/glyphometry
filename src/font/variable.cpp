@@ -21,14 +21,11 @@ namespace {
 using sfnt::Domain;
 using sfnt::Program;
 using sfnt::invalid;
-
-constexpr std::size_t tuple_budget = 524288;
+using sfnt::tuple_budget;
 
 template <class Output> struct Compiler {
     const sfnt::VariableTables &tables;
     const sfnt::Gvar &gvar;
-    std::span<const std::int16_t> location{};
-    bool base_only{};
     static constexpr bool grid = std::is_same_v<Output, sfnt::GridProgram>;
     std::vector<GlyphId> ancestors{};
     std::size_t visits{}, points{}, remaining = tuple_budget;
@@ -53,8 +50,7 @@ template <class Output> struct Compiler {
             auto &simple = program.simple;
             if constexpr (grid) {
                 simple = sfnt::read_grid(glyph, static_cast<unsigned>(count), points);
-                if (!base_only)
-                    program.tuples = gvar.decode_grid(id, simple.points.size(), simple.ends, false, remaining, location);
+                program.tuples = gvar.decode_grid(id, simple.points.size(), simple.ends, false, remaining);
             } else {
                 simple = sfnt::read_simple(glyph, static_cast<unsigned>(count), points);
                 program.tuples = gvar.decode(id, simple.points, simple.ends, false, remaining);
@@ -83,8 +79,7 @@ template <class Output> struct Compiler {
             cursor.skip(cursor.u16());
         ancestors.pop_back();
         if constexpr (grid) {
-            if (!base_only)
-                program.tuples = gvar.decode_grid(id, program.components.size(), {}, true, remaining, location);
+            program.tuples = gvar.decode_grid(id, program.components.size(), {}, true, remaining);
         } else {
             program.tuples = gvar.decode(id, offsets, {}, true, remaining);
         }
@@ -306,6 +301,7 @@ struct VariableFont::Impl {
           gvar(tables.gvar, static_cast<unsigned>(space.axes().size()), static_cast<unsigned>(source.glyph_count())) {
         if (tables.hvar)
             advances.emplace(*tables.hvar, static_cast<unsigned>(space.axes().size()));
+        domains.reserve(space.axes().size());
         for (const auto &a : space.axes())
             domains.push_back({a.minimum < a.default_value ? -1 : 0, a.default_value < a.maximum ? 1 : 0});
     }
@@ -319,6 +315,19 @@ struct VariableFont::Impl {
 VariableFont::VariableFont(const std::filesystem::path &path) : VariableFont(Font(path)) {}
 VariableFont::VariableFont(std::span<const std::uint8_t> bytes) : VariableFont(Font(bytes)) {}
 VariableFont::VariableFont(const Font &font) : impl_(std::make_shared<Impl>(font)) {}
+
+VariableFont VariableFont::adopt(std::vector<std::uint8_t> &&bytes) {
+    return VariableFont(Font(FontFace::adopt(std::move(bytes))));
+}
+
+VariableFont VariableFont::borrow(std::span<const std::uint8_t> bytes) {
+    return VariableFont(Font(FontFace::borrow(bytes)));
+}
+
+VariableFont VariableFont::map_immutable(const std::filesystem::path &path) {
+    return VariableFont(Font(FontFace::map_immutable(path)));
+}
+
 const Font &VariableFont::font() const noexcept { return impl_->source; }
 const AxisSpace &VariableFont::space() const noexcept { return impl_->space; }
 
@@ -362,6 +371,19 @@ struct FixedFont::Impl {
     sfnt::AxisRecords records;
     sfnt::Gvar gvar;
     std::vector<Domain> domains;
+
+    sfnt::GridLocation location(std::span<const std::int16_t> ticks, unsigned multiplier) const {
+        if (ticks.size() != domains.size())
+            throw std::invalid_argument("Expected one tick per axis");
+        if (!multiplier || multiplier > 65535u / source.units_per_em())
+            throw std::invalid_argument("Invalid ppem scale for units per em");
+        for (std::size_t i = 0; i < ticks.size(); ++i) {
+            const auto &d = domains[i];
+            if (ticks[i] < d.lo * 16384 || ticks[i] > d.hi * 16384)
+                throw std::invalid_argument("Coordinate outside the normalized axis range");
+        }
+        return {tables, &gvar, ticks, multiplier};
+    }
 
     explicit Impl(FontFace face)
         : source(std::move(face)), tables(sfnt::VariableReader::open(source)), records(tables.fvar, tables.avar),
@@ -419,23 +441,21 @@ FixedGlyph FixedFont::fixed_glyph(GlyphId id, unsigned ppem_scale) const {
 
 FixedDrawing FixedFont::default_drawing(GlyphId id, unsigned ppem_scale) const {
     check_grid_request(impl_->tables, face().units_per_em(), id, ppem_scale);
-    Compiler<sfnt::GridProgram> compiler{impl_->tables, impl_->gvar, {}, true};
-    auto program = compiler.compile(id);
-    return sfnt::draw_grid(program, {}, ppem_scale);
+    return sfnt::draw_grid({impl_->tables, nullptr, {}, ppem_scale}, id);
 }
 
 FixedDrawing FixedFont::draw(GlyphId id, std::span<const std::int16_t> ticks, unsigned ppem_scale) const {
-    check_grid_request(impl_->tables, face().units_per_em(), id, ppem_scale);
-    if (ticks.size() != axis_count())
-        throw std::invalid_argument("Expected one tick per axis");
-    for (std::size_t i = 0; i < ticks.size(); ++i) {
-        const auto &d = impl_->domains[i];
-        if (ticks[i] < d.lo * 16384 || ticks[i] > d.hi * 16384)
-            throw std::invalid_argument("Coordinate outside the normalized axis range");
-    }
-    Compiler<sfnt::GridProgram> compiler{impl_->tables, impl_->gvar, ticks};
-    auto program = compiler.compile(id);
-    return sfnt::draw_grid(program, ticks, ppem_scale);
+    return sfnt::draw_grid(impl_->location(ticks, ppem_scale), id);
+}
+
+void FixedFont::control_boxes(std::span<const GlyphId> ids, std::span<const std::int16_t> ticks,
+                              std::span<std::optional<GridBox>> output, unsigned ppem_scale) const {
+    sfnt::measure_grid(impl_->location(ticks, ppem_scale), ids, output, false);
+}
+
+void FixedFont::trace_boxes(std::span<const GlyphId> ids, std::span<const std::int16_t> ticks,
+                            std::span<std::optional<GridBox>> output, unsigned ppem_scale) const {
+    sfnt::measure_grid(impl_->location(ticks, ppem_scale), ids, output, true);
 }
 
 Outline VariableFont::outline(GlyphId id, const std::map<std::string, Rational> &coordinates) const {

@@ -124,6 +124,34 @@ void shared_and_private() {
     require(a.deltas[9] == Point{-70000, 0} && a.deltas[10] == Point{}, "phantom points never interpolate");
     require(b.deltas[1] == Point{} && b.deltas[12] == Point{0, -6}, "private points override shared points");
 
+    // Reuse the same buffers while changing location and switching
+    // between sparse and dense payloads. Compare before interpolation.
+    budget = 30;
+    const auto grid = parser.decode_grid(0, base.size(), ends, false, budget);
+    GridScratch scratch;
+    const auto sample = [&](std::array<std::int16_t, 2> ticks, const GridTuple *expected, std::int64_t factor) {
+        struct Check {
+            const GridTuple *tuple;
+            std::int64_t scalar;
+        } check{expected, factor};
+        budget = 30;
+        parser.decode_at(0, base.size(), ends, false, budget, ticks, scratch, &check,
+            [](void *context, std::int64_t scalar, std::span<const unsigned> refs,
+               std::span<const FixedPoint> deltas) {
+                auto &want = *static_cast<Check *>(context);
+                require(want.tuple && scalar == want.scalar, "streamed support");
+                require(std::ranges::equal(refs, want.tuple->references), "streamed point list");
+                require(std::ranges::equal(deltas, want.tuple->deltas), "streamed displacements");
+                want.tuple = nullptr;
+            });
+        require(!check.tuple && !budget, "streamed tuple count and budget");
+    };
+    sample({12288, -8192}, &grid.at(0), 16384);
+    sample({-8192, 0}, &grid.at(1), 65536);
+    sample({0, 0}, nullptr, 0);
+    sample({1, -1}, &grid.at(0), 0); // inside both supports, rounds to zero
+    sample({8192, -16384}, &grid.at(0), 65536);
+
     budget = 29;
     rejects<Unsupported>([&] { (void)parser.decode(0, base, ends, false, budget); }, "variation budget exceeded");
     require(budget == 29, "budget on failure");
@@ -222,6 +250,17 @@ void extended_counts() {
             "grid duplicate references");
 }
 
+void dense_runs() {
+    // Four phantoms. Each axis uses all three signed widths and one zero.
+    const auto bytes = table({0,
+        0, 0x80, 0x40, 0x7f, 0xff, 0xc0, 0x80, 0, 0, 0, 0x80,
+        0x80, 0xc0, 0x7f, 0xff, 0xff, 0xff, 0x40, 0x80, 0, 0, 0x7f});
+    const Gvar parser({bytes}, 1, 2);
+    std::size_t budget = 5;
+    const std::vector<FixedPoint> expected{{-128, 0}, {32767, 2147483647}, {-2147483648LL, -32768}, {0, 127}};
+    require(parser.decode_grid(1, 0, {}, false, budget).at(0).deltas == expected, "dense signed run widths");
+}
+
 void contracts() {
     const auto valid = table({0, 0x83, 0x83});
     const auto parse = [](const Data &bytes) {
@@ -265,6 +304,21 @@ void contracts() {
     bad({0, 0x83, 0x84});
     bad({0, 0x83, 0x83, 1});
     bad({0, 0x83, 0xc0, 0});
+    const auto trailing = table({0, 0x83, 0x83, 1});
+    const Gvar stream({trailing}, 1, 2);
+    GridScratch scratch;
+    const auto draw = [&](std::span<const std::int16_t> ticks) {
+        std::size_t remaining = 5;
+        stream.decode_at(1, 0, {}, false, remaining, ticks, scratch, nullptr,
+            [](void *, std::int64_t, std::span<const unsigned>, std::span<const FixedPoint>) {
+                throw std::logic_error("unexpected tuple callback");
+            });
+        require(!remaining, "inactive tuple budget");
+    };
+    rejects<std::invalid_argument>([&] { draw({}); }, "missing stream location");
+    draw(std::array<std::int16_t, 1>{0});
+    rejects([&] { draw(std::array<std::int16_t, 1>{8192}); }, "trailing data in active tuple");
+
     const Gvar parser({valid}, 1, 2);
     const std::array<Point, 2> base{};
     const std::array<unsigned, 2> wrong{1, 0};
@@ -283,6 +337,7 @@ int main() {
         all_reference_patterns();
         component_offsets();
         extended_counts();
+        dense_runs();
         contracts();
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';

@@ -10,7 +10,7 @@ if(TARGET glyphometry_c)
 endif()
 set(glyphometry_headers
     area.hpp atlas.hpp axes.hpp c_api.h components.hpp deviation.hpp fast_math.hpp fixed_font.hpp font.hpp freetype.hpp gaps.hpp geometry.hpp glyph_math.hpp grid_bounds.hpp ink.hpp
-    joins.hpp measure.hpp motion.hpp paired_clearance.hpp profile.hpp representation.hpp section.hpp shape.hpp support.hpp sweep.hpp variable.hpp)
+    joins.hpp measure.hpp motion.hpp paired_clearance.hpp placement.hpp profile.hpp representation.hpp section.hpp shape.hpp support.hpp sweep.hpp variable.hpp)
 if(TARGET glyphometry_verifier)
     install(TARGETS glyphometry_verifier glyphometry_motion_weights glyphometry_json
         EXPORT glyphometryTargets ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")

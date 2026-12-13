@@ -23,8 +23,8 @@ Bytes take(Cursor &cursor, std::size_t length) {
     return part;
 }
 
-bool read_support(Cursor &headers, unsigned flags, unsigned axes, Bytes shared,
-                  std::span<const std::int16_t> location, std::vector<GridRegion> &result) {
+template <typename Sink>
+bool read_support(Cursor &headers, unsigned flags, unsigned axes, Bytes shared, Sink &sink) {
     const std::size_t length = 2 * axes;
     const auto peak = (flags & embedded_peak) ? take(headers, length)
                                                : shared.slice((flags & low_bits) * length, length);
@@ -41,31 +41,26 @@ bool read_support(Cursor &headers, unsigned flags, unsigned axes, Bytes shared,
         // zero makes this axis inactive, not the entire tuple.
         if (a > p || p > b || (a < 0 && b > 0))
             continue;
-        if (!location.empty()) {
-            // Test the peak first: it can coincide with either boundary.
-            const int x = location[i];
-            if (x == p)
-                continue;
-            if (x <= a || x >= b)
-                return false;
-        }
-        result.push_back({i, a, p, b});
+        if (!sink.region({i, a, p, b}))
+            return false;
     }
     return true;
 }
 
 // Only the one-byte zero count denotes the full sequence. Other lists
 // are nondecreasing, with repeated indices permitted by OpenType.
-std::vector<unsigned> read_points(Cursor &data, std::size_t size) {
+void read_points(Cursor &data, std::size_t size, std::vector<unsigned> &result) {
     unsigned count = data.u8();
-    if (!count)
-        return {};
+    if (!count) {
+        result.clear();
+        return;
+    }
     if (count & 0x80)
         count = ((count & 0x7f) << 8) | data.u8();
     if (!count)
         invalid("empty extended gvar point list");
 
-    std::vector<unsigned> result(count);
+    result.resize(count);
     unsigned index = 0;
     for (unsigned at = 0; at < count;) {
         const auto control = data.u8();
@@ -80,37 +75,49 @@ std::vector<unsigned> read_points(Cursor &data, std::size_t size) {
             result[at++] = index;
         }
     }
-    return result;
 }
 
-void read_deltas(Cursor &data, std::span<const unsigned> points, std::span<FixedPoint> deltas, std::int64_t FixedPoint::*axis) {
-    const auto count = points.empty() ? deltas.size() : points.size();
+template <auto Axis, bool Sparse>
+void read_deltas(Cursor &data, std::span<const unsigned> points, std::span<FixedPoint> deltas) {
+    const auto count = Sparse ? points.size() : deltas.size();
     for (std::size_t at = 0; at < count;) {
         const auto control = data.u8();
         const unsigned run = 1 + (control & 0x3f);
         if (run > count - at)
             invalid("oversized gvar delta run");
-        const auto mode = control & 0xc0;
-        if (mode == 0x80) {
-            at += run;
-            continue;
-        }
-        const unsigned width = mode == 0xc0 ? 4 : mode == 0x40 ? 2 : 1;
-        const auto bytes = take(data, run * width);
-        for (unsigned i = 0; i < run; ++i, ++at) {
-            const auto index = points.empty() ? at : points[at];
-            // Repeated references accumulate before interpolation. The
-            // combined flag pattern is the 32-bit packed-delta extension.
-            // A list has at most 32767 entries, so even that many
-            // signed 32-bit values at the same index fit in int64_t.
-            auto &value = deltas[index].*axis;
-            if (mode == 0xc0)
-                value += static_cast<std::int32_t>(bytes.u32(4 * i));
-            else if (mode == 0x40)
-                value += bytes.i16(2 * i);
+        // Dense runs write consecutive slots. Sparse references may
+        // repeat, so they accumulate in the same slot before interpolation.
+        // Up to 32767 signed 32-bit deltas at one index fit in int64_t.
+        const auto write = [&](unsigned i, std::int32_t d) {
+            if constexpr (Sparse)
+                deltas[points[at + i]].*Axis += d;
             else
-                value += static_cast<std::int8_t>(bytes.data[i]);
+                deltas[at + i].*Axis = d;
+        };
+        switch (control >> 6) {
+        case 0: {
+            const auto *p = take(data, run).data.data();
+            for (unsigned i = 0; i < run; ++i)
+                write(i, static_cast<std::int8_t>(p[i]));
+            break;
         }
+        case 1: {
+            const auto *p = take(data, 2 * run).data.data();
+            for (unsigned i = 0; i < run; ++i)
+                write(i, static_cast<std::int16_t>((unsigned(p[2 * i]) << 8) | p[2 * i + 1]));
+            break;
+        }
+        case 2:
+            // A zero run leaves earlier contributions untouched.
+            break;
+        case 3: {
+            const auto bytes = take(data, 4 * run);
+            for (unsigned i = 0; i < run; ++i)
+                write(i, static_cast<std::int32_t>(bytes.u32(4 * i)));
+            break;
+        }
+        }
+        at += run;
     }
 }
 
@@ -281,18 +288,60 @@ std::vector<VariationTuple> Gvar::decode(unsigned gid, std::span<const Point> ba
     return result;
 }
 
-std::vector<GridTuple> Gvar::decode_grid(unsigned gid, std::size_t point_count, std::span<const unsigned> ends,
-                                         bool composite, std::size_t &remaining,
-                                         std::span<const std::int16_t> location) const {
-    if (!location.empty() && location.size() != axes_)
-        throw std::invalid_argument("Expected one tick per axis");
-    if (gid >= offsets_.size() - 1)
-        throw std::out_of_range("Glyph ID outside gvar inventory");
-    check_layout(point_count, ends, composite);
-    const auto glyph = glyphs_.slice(offsets_[gid], offsets_[gid + 1] - offsets_[gid]);
-    if (!glyph.size())
-        return {};
+namespace {
 
+// A compiled glyph owns all its tuples. A single-location drawing can
+// instead consume one tuple at a time and reuse the same delta storage.
+struct Collect {
+    std::vector<GridTuple> tuples;
+    std::vector<GridRegion> axes;
+
+    void reserve(unsigned count) { tuples.reserve(count); }
+    void begin() { axes.clear(); }
+    bool region(GridRegion axis) {
+        axes.push_back(axis);
+        return true;
+    }
+    void emit(GridScratch &scratch, bool local) {
+        if (!local)
+            scratch.local = scratch.shared;
+        tuples.push_back({std::move(axes), std::move(scratch.deltas), std::move(scratch.local), local});
+    }
+};
+
+struct Stream {
+    std::span<const std::int16_t> location;
+    void *context;
+    GridConsumer consume;
+    std::int64_t scalar{};
+
+    void reserve(unsigned) {}
+    void begin() { scalar = 65536; }
+    bool region(GridRegion axis) {
+        const auto [i, a, p, b] = axis;
+        const int x = location[i];
+        // Test the peak first. It can coincide with either boundary.
+        if (x == p)
+            return true;
+        if (x <= a || x >= b)
+            return false;
+        // Round each positive factor in axis order, matching the fixed
+        // evaluator. Even a scalar rounded to zero must validate its data.
+        const int width = x < p ? p - a : b - p;
+        const int distance = x < p ? x - a : b - x;
+        scalar = (scalar * distance + width / 2) / width;
+        return true;
+    }
+    void emit(const GridScratch &scratch, bool local) const {
+        consume(context, scalar, local ? scratch.local : scratch.shared, scratch.deltas);
+    }
+};
+
+template <typename Sink>
+void read_tuples(Bytes glyph, unsigned axes, Bytes peaks, std::size_t point_count,
+                 std::size_t &remaining, GridScratch &scratch, Sink &sink) {
+    if (!glyph.size())
+        return;
     const auto packed = glyph.u16(0);
     const unsigned count = packed & low_bits;
     const auto offset = glyph.u16(2);
@@ -300,47 +349,74 @@ std::vector<GridTuple> Gvar::decode_grid(unsigned gid, std::size_t point_count, 
         invalid("invalid gvar tuple header");
     Cursor headers{glyph.slice(0, offset), 4}, data{glyph.tail(offset)};
     const auto size = point_count + phantoms;
-    const auto cost = size + axes_;
+    const auto cost = size + axes;
     if (count > remaining / cost)
         throw Unsupported("Expanded glyph exceeds variation budget");
     std::size_t available = remaining - count * cost;
-    std::vector<unsigned> shared;
     if (packed & shared_points)
-        shared = read_points(data, size);
-
-    std::vector<GridTuple> result;
-    if (location.empty())
-        result.reserve(count);
+        read_points(data, size, scratch.shared);
+    sink.reserve(count);
     for (unsigned i = 0; i < count; ++i) {
         const auto length = headers.u16(), flags = headers.u16();
         if ((flags & 0x1000) || (!(flags & private_points) && !(packed & shared_points)))
             invalid("invalid gvar tuple flags");
-        std::vector<GridRegion> support;
-        const bool active = read_support(headers, flags, axes_, peaks_, location, support);
+        sink.begin();
+        const bool active = read_support(headers, flags, axes, peaks, sink);
         Cursor tuple{take(data, length)};
         if (!active)
             continue;
-        std::vector<unsigned> local;
-        if (flags & private_points)
-            local = read_points(tuple, size);
-        const auto &points = (flags & private_points) ? local : shared;
+        const bool local = (flags & private_points) != 0;
+        if (local)
+            read_points(tuple, size, scratch.local);
+        const auto &points = local ? scratch.local : scratch.shared;
         if (points.size() > size) {
             const auto extra = points.size() - size;
             if (extra > available)
                 throw Unsupported("Expanded glyph exceeds variation budget");
             available -= extra;
         }
-        std::vector<FixedPoint> deltas(size);
-        read_deltas(tuple, points, deltas, &FixedPoint::x);
-        read_deltas(tuple, points, deltas, &FixedPoint::y);
+        scratch.deltas.assign(size, {});
+        if (points.empty()) {
+            read_deltas<&FixedPoint::x, false>(tuple, points, scratch.deltas);
+            read_deltas<&FixedPoint::y, false>(tuple, points, scratch.deltas);
+        } else {
+            read_deltas<&FixedPoint::x, true>(tuple, points, scratch.deltas);
+            read_deltas<&FixedPoint::y, true>(tuple, points, scratch.deltas);
+        }
         if (tuple.pos != length)
             invalid("unexpected trailing gvar tuple data");
-        if (!(flags & private_points))
-            local = shared;
-        result.push_back({std::move(support), std::move(deltas), std::move(local), (flags & private_points) != 0});
+        sink.emit(scratch, local);
     }
     remaining = available;
-    return result;
+}
+
+Bytes record(Bytes glyphs, const GlyphOffsets &offsets, unsigned gid, std::size_t points,
+             std::span<const unsigned> ends, bool composite) {
+    if (gid >= offsets.size() - 1)
+        throw std::out_of_range("Glyph ID outside gvar inventory");
+    check_layout(points, ends, composite);
+    return glyphs.slice(offsets[gid], offsets[gid + 1] - offsets[gid]);
+}
+
+} // namespace
+
+std::vector<GridTuple> Gvar::decode_grid(unsigned gid, std::size_t point_count, std::span<const unsigned> ends,
+                                         bool composite, std::size_t &remaining) const {
+    const auto glyph = record(glyphs_, offsets_, gid, point_count, ends, composite);
+    GridScratch scratch;
+    Collect sink;
+    read_tuples(glyph, axes_, peaks_, point_count, remaining, scratch, sink);
+    return std::move(sink.tuples);
+}
+
+void Gvar::decode_at(unsigned gid, std::size_t point_count, std::span<const unsigned> ends,
+                     bool composite, std::size_t &remaining, std::span<const std::int16_t> location,
+                     GridScratch &scratch, void *context, GridConsumer consume) const {
+    if (location.size() != axes_)
+        throw std::invalid_argument("Expected one tick per axis");
+    const auto glyph = record(glyphs_, offsets_, gid, point_count, ends, composite);
+    Stream sink{location, context, consume};
+    read_tuples(glyph, axes_, peaks_, point_count, remaining, scratch, sink);
 }
 
 } // namespace glyphometry::sfnt

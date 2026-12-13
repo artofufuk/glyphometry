@@ -35,6 +35,17 @@ struct GridTuple {
     bool private_points{};
 };
 
+// Reusable across calls, private to one drawing operation. The callback
+// receives borrowed spans valid only until it returns, a 16.16 scalar,
+// and unscaled deltas including the four phantom points.
+struct GridScratch {
+    std::vector<unsigned> shared, local;
+    std::vector<FixedPoint> deltas;
+};
+
+using GridConsumer = void (*)(void *, std::int64_t scalar, std::span<const unsigned> references,
+                              std::span<const FixedPoint> deltas);
+
 [[nodiscard]] Rational tuple_scalar(std::span<const TupleAxis> support, std::span<const Rational> normalized);
 
 [[nodiscard]] Rational sampled_scalar(std::span<const TupleAxis> support, std::span<const Rational> normalized,
@@ -56,8 +67,10 @@ public:
                                                       std::size_t &remaining) const;
     [[nodiscard]] std::vector<GridTuple> decode_grid(unsigned gid, std::size_t points,
                                                      std::span<const unsigned> ends, bool composite,
-                                                     std::size_t &remaining,
-                                                     std::span<const std::int16_t> location = {}) const;
+                                                     std::size_t &remaining) const;
+    void decode_at(unsigned gid, std::size_t points, std::span<const unsigned> ends, bool composite,
+                   std::size_t &remaining, std::span<const std::int16_t> location,
+                   GridScratch &scratch, void *context, GridConsumer consume) const;
 
 private:
     unsigned axes_;

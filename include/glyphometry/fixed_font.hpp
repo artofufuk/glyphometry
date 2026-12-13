@@ -1,6 +1,6 @@
 #pragma once
 
-#include <glyphometry/variable.hpp>
+#include <glyphometry/grid_bounds.hpp>
 
 namespace glyphometry {
 
@@ -45,6 +45,13 @@ public:
     [[nodiscard]] FixedGlyph fixed_glyph(GlyphId id, unsigned ppem_scale = 1) const;
     // Single-location query. Only active tuple payloads are decoded.
     [[nodiscard]] FixedDrawing draw(GlyphId id, std::span<const std::int16_t> ticks, unsigned ppem_scale = 1) const;
+    // One location, one result per ID in input order. Empty outlines
+    // return nullopt. Both methods share work storage within the batch.
+    // On a decoding failure earlier elements may already have been written.
+    void control_boxes(std::span<const GlyphId> ids, std::span<const std::int16_t> ticks,
+                       std::span<std::optional<GridBox>> output, unsigned ppem_scale = 1) const;
+    void trace_boxes(std::span<const GlyphId> ids, std::span<const std::int16_t> ticks,
+                     std::span<std::optional<GridBox>> output, unsigned ppem_scale = 1) const;
     // Read the original glyf drawing directly, without applying gvar.
     [[nodiscard]] FixedDrawing default_drawing(GlyphId id, unsigned ppem_scale = 1) const;
 

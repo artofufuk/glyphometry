@@ -46,7 +46,10 @@ Hvar::Hvar(Bytes table, unsigned axes) : axes_(axes) {
     const std::size_t header = 8 + 4 * count;
     store.require(0, header);
     using Range = std::pair<std::size_t, std::size_t>;
-    std::vector<Range> ranges{{store_at, store_at + header}};
+    // Store header, optional map, region list and at most one range per set.
+    std::vector<Range> ranges;
+    ranges.reserve(3 + count);
+    ranges.emplace_back(store_at, store_at + header);
 
     if (map_at) {
         if (map_at < 20)

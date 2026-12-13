@@ -173,6 +173,14 @@ void lifetime() {
     const auto map = view.coverage().compile();
     const auto font = view.font();
     const Font retained{FontFace(bytes)};
+    auto transfer = bytes;
+    const auto *data = transfer.data();
+    const auto offset = view.table("glyf")->data() - bytes.data();
+    const auto adopted = FontFace::adopt(std::move(transfer));
+    check(adopted.table("glyf")->data() == data + offset, "adopt transfers byte storage");
+    const auto from_temporary = VariableFont::adopt(fixtures::variable_font());
+    rejects([&] { (void)FontFace::adopt({}); });
+    rejects<std::out_of_range>([&] { (void)FontFace::adopt(fixtures::variable_font(), 1); });
     {
         const Font shared{view};
         check(shared.sha256() == font.sha256() && shared.mappings() == font.mappings(), "borrowed full reader");
@@ -180,6 +188,8 @@ void lifetime() {
         check(variable.fixed_glyph(1).point_count() == 5, "variable borrowed reader");
     }
     std::fill(bytes.begin(), bytes.end(), 0);
+    check(from_temporary.font().sha256() == font.sha256() && from_temporary.fixed_glyph(1).point_count() == 5,
+          "adopted variable reader lifetime");
     check(retained.sha256() == font.sha256() && retained.names() == font.names(), "retained face lifetime");
     const std::array<char32_t, 7> text{0x49, 0x2161, 0xd800, 0x10ffff, 0x110000, 0xffffffff, 1};
     std::array<GlyphId, 7> result{};

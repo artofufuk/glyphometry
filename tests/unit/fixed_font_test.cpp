@@ -132,9 +132,63 @@ void drawings() {
     }
 }
 
+void batches() {
+    constexpr std::array<GlyphId, 7> ids{2, 0, 1, 1, 2, 1, 0};
+    std::array<std::optional<GridBox>, ids.size()> controls, traces;
+    for (const auto kind : {VariableCase::standard, VariableCase::quadratic, VariableCase::implied,
+                            VariableCase::coincident, VariableCase::attached, VariableCase::scaled,
+                            VariableCase::rotated, VariableCase::one_sided}) {
+        const FixedFont font(fixtures::variable_font(kind));
+        for (const auto scale : {1u, 16u, 65u}) {
+            for (Location pos : {Location{}, Location{8192, 8192}, Location{-16384, 0}, Location{0, 16384},
+                                 Location{8193, 16383}, Location{-1, 12345}}) {
+                font.control_boxes(ids, pos, controls, scale);
+                font.trace_boxes(ids, pos, traces, scale);
+                for (std::size_t i = 0; i < ids.size(); ++i) {
+                    const auto glyph = font.fixed_glyph(ids[i], scale);
+                    std::vector<FixedPoint> points(glyph.point_count());
+                    glyph.evaluate(pos, points);
+                    check(controls[i] == control_bounds(points), "batch controls");
+                    check(traces[i] == grid_bounds(points, glyph.flags(), glyph.ends()), "batch trace");
+                }
+            }
+        }
+    }
+    const FixedFont font(fixtures::variable_font());
+    font.control_boxes({}, Location{}, {});
+    font.trace_boxes({}, Location{}, {});
+    rejects<std::invalid_argument>([&] { font.control_boxes(ids, Location{}, {}); });
+    rejects<std::invalid_argument>([&] { font.trace_boxes({}, Location{}, traces); });
+    rejects<std::invalid_argument>([&] { font.trace_boxes({}, {}, {}); });
+    rejects<std::invalid_argument>([&] { font.control_boxes(ids, Location{-16385, 0}, controls); });
+    rejects<std::invalid_argument>([&] { font.trace_boxes(ids, Location{}, traces, 66); });
+    std::array<GlyphId, 7> invalid = ids;
+    invalid.back() = 3;
+    rejects<std::out_of_range>([&] { font.control_boxes(invalid, Location{}, controls); });
+    for (const auto kind : {VariableCase::cycle, VariableCase::bad_attachment, VariableCase::bad_point}) {
+        const FixedFont bad(fixtures::variable_font(kind));
+        rejects([&] { bad.control_boxes(ids, Location{16384, 0}, controls); });
+        rejects([&] { bad.trace_boxes(ids, Location{16384, 0}, traces); });
+    }
+}
+
 void limits(const char *path) {
     auto bytes = fixtures::variable_font();
     const FixedFont owned(bytes);
+    const VariableFont full(bytes);
+    const auto mapped_full = VariableFont::map_immutable(path);
+    {
+        const auto borrowed = VariableFont::borrow(bytes);
+        const auto check_full = [&](const VariableFont &other) {
+            check(other.font().sha256() == full.font().sha256(), "full reader identity");
+            check(other.font().mappings() == full.font().mappings(), "full reader mappings");
+            check(other.font().names() == full.font().names(), "full reader names");
+            check(other.space().instances().size() == full.space().instances().size(), "named instances");
+            check(other.advance(1) == full.advance(1), "full reader advance");
+        };
+        check_full(borrowed);
+        check_full(mapped_full);
+    }
     const auto independent = FixedFont::borrow(bytes).fixed_glyph(1);
     std::fill(bytes.begin(), bytes.end(), 0);
     check(owned.draw(1, Location{}).points.size() == independent.point_count(), "owned lifetime");
@@ -164,6 +218,7 @@ int main(int argc, char **argv) try {
         return 2;
     intervals();
     drawings();
+    batches();
     limits(argv[1]);
 } catch (const std::exception &e) {
     std::cerr << e.what() << '\n';

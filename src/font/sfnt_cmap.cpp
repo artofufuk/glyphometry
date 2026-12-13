@@ -2,11 +2,12 @@
 
 #include <algorithm>
 #include <array>
-#include <set>
+#include <optional>
 
 namespace glyphometry::sfnt {
 namespace {
 
+using Kind = CmapIndex::Kind;
 using Registry = std::map<Mapping, GlyphId>;
 
 bool scalar(std::uint32_t cp) {
@@ -31,12 +32,12 @@ public:
         auto &ranges = result.ranges;
         if (!ranges.empty()) {
             auto &r = ranges.back();
-            if (!r.constant && cp == r.last + 1 && gid == r.start + cp - r.first) {
+            if (r.kind == Kind::sequential && cp == r.last + 1 && gid == r.start + cp - r.first) {
                 r.last = cp;
                 return;
             }
         }
-        ranges.push_back({cp, cp, static_cast<GlyphId>(gid), false});
+        ranges.push_back({cp, cp, static_cast<GlyphId>(gid), Kind::sequential});
     }
 
     void base(Bytes sub) {
@@ -81,9 +82,9 @@ public:
                         invalid("cmap glyph outside inventory");
                     // Last-resort fonts can cover the entire surrogate block.
                     if (first < 0xd800)
-                        range(first, std::min(last, 0xd7ffu), start, true);
+                        range(first, std::min(last, 0xd7ffu), start, Kind::constant);
                     if (last > 0xdfff)
-                        range(std::max(first, 0xe000u), last, start, true);
+                        range(std::max(first, 0xe000u), last, start, Kind::constant);
                 }
                 previous = last;
             }
@@ -152,10 +153,10 @@ private:
         visits += count;
     }
 
-    void range(std::uint32_t first, std::uint32_t last, std::uint32_t start, bool constant) {
+    void range(std::uint32_t first, std::uint32_t last, std::uint32_t start, Kind kind) {
         // A validated base subtable has disjoint ranges within U+0000..10FFFF.
         visits += last - first + 1;
-        result.ranges.push_back({first, last, static_cast<GlyphId>(start), constant});
+        result.ranges.push_back({first, last, static_cast<GlyphId>(start), kind});
     }
 
     void insert(std::pair<std::uint32_t, std::uint32_t> key, std::uint32_t gid) {
@@ -178,7 +179,7 @@ private:
             return;
         if (first <= 0xdfff && last >= 0xd800)
             invalid("cmap character or glyph");
-        range(first, last, start, false);
+        range(first, last, start, Kind::sequential);
     }
 
     void segmented(Bytes sub) {
@@ -187,9 +188,8 @@ private:
         const unsigned n = bytes / 2;
         const unsigned glyph_array = 16 + 8 * n;
         const auto records = sub.slice(14, 2 + 8 * n).data;
-        // Reserve space for one direct range per segment and one range per
-        // stored glyph ID. Shared arrays can still grow beyond this estimate.
-        result.ranges.reserve(n + (sub.size() - glyph_array) / 2);
+        result.ranges.reserve(n);
+        result.glyphs.reserve((sub.size() - glyph_array) / 2);
         const auto word = [](const std::uint8_t *p) -> unsigned {
             return (unsigned(p[0]) << 8) | p[1];
         };
@@ -209,12 +209,32 @@ private:
             const auto start = 16 + 6 * n + 2 * i + offset;
             if (start < glyph_array)
                 invalid("cmap glyph array overlaps segment records");
-            const auto glyphs = sub.slice(start, 2 * (last - first + 1)).data;
-            for (unsigned cp = first; cp <= last; ++cp) {
-                const auto raw = word(glyphs.data() + 2 * (cp - first));
-                if (raw)
-                    simple(cp, (raw + delta) & 0xffffu);
+            const auto count = last - first + 1;
+            const auto glyphs = sub.slice(start, 2 * count).data;
+            // Sorted disjoint BMP segments store at most 65536 IDs, even
+            // if several segments share the same encoded array.
+            const auto pos = result.glyphs.size();
+            result.glyphs.resize(pos + count);
+            auto *out = result.glyphs.data() + pos;
+            unsigned mapped = 0, highest = 0;
+            for (unsigned j = 0; j < count; ++j) {
+                const auto raw = word(glyphs.data() + 2 * j);
+                const auto gid = raw ? (raw + delta) & 0xffffu : 0u;
+                highest = std::max(highest, gid);
+                mapped += gid != 0;
+                out[j] = static_cast<GlyphId>(gid);
             }
+            if (highest >= num_glyphs)
+                invalid("cmap character or glyph");
+            if (first <= 0xdfff && last >= 0xd800) {
+                const auto begin = std::max(first, 0xd800u) - first;
+                const auto end = std::min(last, 0xdfffu) - first + 1;
+                if (std::any_of(out + begin, out + end, [](auto id) { return id != 0; }))
+                    invalid("cmap character or glyph");
+            }
+            visits += mapped;
+            if (mapped)
+                result.ranges.push_back({first, last, static_cast<GlyphId>(pos), Kind::indexed});
         }
     }
 };
@@ -225,14 +245,16 @@ std::optional<GlyphId> CmapIndex::lookup(std::uint32_t scalar) const noexcept {
                                      [](const Range &r, auto cp) { return r.last < cp; });
     if (it == ranges.end() || scalar < it->first)
         return std::nullopt;
-    return static_cast<GlyphId>(it->start + (it->constant ? 0 : scalar - it->first));
+    const auto gid = at(*it, scalar);
+    return gid ? std::optional(gid) : std::nullopt;
 }
 
 Registry CmapIndex::materialize() const {
     Registry result;
     for (const auto &r : ranges)
         for (auto cp = r.first; cp <= r.last; ++cp)
-            result.emplace_hint(result.end(), Mapping{cp}, static_cast<GlyphId>(r.start + (r.constant ? 0 : cp - r.first)));
+            if (const auto gid = at(r, cp))
+                result.emplace_hint(result.end(), Mapping{cp}, gid);
     for (const auto &[key, gid] : sequences)
         result.emplace(Mapping{key.first, key.second}, gid);
     return result;
@@ -247,7 +269,7 @@ CmapIndex index_cmap(Bytes cmap, unsigned glyph_count) {
         {3, 10}, {0, 6}, {0, 4}, {3, 1}, {0, 3}, {0, 2}, {0, 1}, {0, 0}
     }};
     if (cmap.u16(0) != 0) invalid("cmap version");
-    std::set<std::size_t> variation_tables;
+    std::optional<std::size_t> variation_table;
     std::size_t best = priority.size(), chosen = 0;
     const auto records = cmap.u16(2);
     cmap.require(4, 8 * records);
@@ -257,8 +279,9 @@ CmapIndex index_cmap(Bytes cmap, unsigned glyph_count) {
         const auto offset = cmap.u32(rec + 4);
         if (offset < 4u + 8u * records) invalid("cmap subtable overlaps directory");
         if (cmap.u16(offset) == 14) {
-            variation_tables.insert(offset);
-            if (variation_tables.size() > 1) invalid("multiple Unicode variation subtables");
+            if (variation_table && *variation_table != offset)
+                invalid("multiple Unicode variation subtables");
+            variation_table = offset;
             continue;
         }
         const auto which = std::find(priority.begin(), priority.end(), key);
@@ -267,7 +290,7 @@ CmapIndex index_cmap(Bytes cmap, unsigned glyph_count) {
     }
     Decoder decoder(glyph_count);
     if (best < priority.size()) decoder.base(cmap.tail(chosen));
-    for (auto p : variation_tables) decoder.variations(cmap.tail(p));
+    if (variation_table) decoder.variations(cmap.tail(*variation_table));
     return std::move(decoder.result);
 }
 }

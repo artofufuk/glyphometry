@@ -8,6 +8,7 @@
 
 #if defined(__APPLE__) || defined(__linux__)
 #include <cerrno>
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -19,6 +20,20 @@ void check_size(std::size_t size) {
         invalid("empty font or file exceeds size limit");
 }
 
+#if defined(__APPLE__) || defined(__linux__)
+// Opening a FIFO must not block before the regular-file check.
+struct Descriptor {
+    int fd;
+    explicit Descriptor(const std::filesystem::path &path)
+        : fd(::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK)) {}
+    Descriptor(const Descriptor &) = delete;
+    Descriptor &operator=(const Descriptor &) = delete;
+    ~Descriptor() {
+        if (fd >= 0)
+            ::close(fd);
+    }
+};
+#else
 std::FILE *open_file(const std::filesystem::path &path) {
 #ifdef _WIN32
     return _wfopen(path.c_str(), L"rb");
@@ -26,21 +41,25 @@ std::FILE *open_file(const std::filesystem::path &path) {
     return std::fopen(path.c_str(), "rb");
 #endif
 }
+#endif
 
 // Keep reads on one handle. No file-backed view or caller buffer survives
 // construction, even if the original file changes or disappears.
 class File {
   public:
+#if defined(__APPLE__) || defined(__linux__)
+    explicit File(const std::filesystem::path &path) : file_(path) {
+        if (file_.fd < 0)
+            throw std::runtime_error("Cannot open font: " + path.string());
+        struct stat info{};
+        if (::fstat(file_.fd, &info) || !S_ISREG(info.st_mode) || info.st_size <= 0 ||
+            static_cast<std::uintmax_t>(info.st_size) > max_font_bytes)
+            invalid("invalid font size or file type");
+        size_ = static_cast<std::size_t>(info.st_size);
+#else
     explicit File(const std::filesystem::path &path) : file_(open_file(path), &std::fclose) {
         if (!file_)
             throw std::runtime_error("Cannot open font: " + path.string());
-#if defined(__APPLE__) || defined(__linux__)
-        struct stat info{};
-        if (fstat(fileno(file_.get()), &info) || info.st_size <= 0 ||
-            static_cast<std::uintmax_t>(info.st_size) > max_font_bytes)
-            invalid("invalid font size");
-        size_ = static_cast<std::size_t>(info.st_size);
-#else
         if (std::fseek(file_.get(), 0, SEEK_END) != 0)
             invalid("cannot seek font");
         const auto length = std::ftell(file_.get());
@@ -60,7 +79,7 @@ class File {
             return;
 #if defined(__APPLE__) || defined(__linux__)
         while (!bytes.empty()) {
-            const auto got = pread(fileno(file_.get()), bytes.data(), bytes.size(), static_cast<off_t>(offset));
+            const auto got = ::pread(file_.fd, bytes.data(), bytes.size(), static_cast<off_t>(offset));
             if (got < 0 && errno == EINTR)
                 continue;
             if (got <= 0)
@@ -78,9 +97,11 @@ class File {
     }
 
   private:
-    std::unique_ptr<std::FILE, decltype(&std::fclose)> file_;
     std::size_t size_{};
-#if !defined(__APPLE__) && !defined(__linux__)
+#if defined(__APPLE__) || defined(__linux__)
+    Descriptor file_;
+#else
+    std::unique_ptr<std::FILE, decltype(&std::fclose)> file_;
     std::size_t position_{};
 #endif
 };

@@ -132,6 +132,49 @@ void check_last_resort() {
            "scalar endpoints of a format 13 group spanning the surrogate block");
 }
 
+void check_shared_glyph_array() {
+    using glyphometry::fixtures::variable_data::words;
+    Buffer cmap;
+    words(cmap, {0, 1, 3, 1, 0, 12});
+    words(cmap, {4, 48, 0, 6, 4, 1, 2});
+    words(cmap, {0x101, 0xd800, 0xffff, 0});
+    words(cmap, {0xfe, 0xd7fd, 0xffff});
+    const auto deltas = cmap.size();
+    words(cmap, {0, -1, 1});
+    words(cmap, {6, 4, 0});
+    // The second segment shares the first segment's array. Its delta
+    // preserves holes and maps the last entry (a surrogate) to zero.
+    words(cmap, {2, 0, 2, 1});
+    const auto index = glyphometry::sfnt::index_cmap({cmap}, 3);
+    const auto mappings = index.materialize();
+    expect(mappings.size() == 5 && mappings.at({0xfe}) == 2 && mappings.at({0x100}) == 2 &&
+           mappings.at({0x101}) == 1 && mappings.at({0xd7fd}) == 1 && mappings.at({0xd7ff}) == 1,
+           "shared cmap array with different deltas");
+    auto tables = glyphometry::fixtures::variable_tables(glyphometry::fixtures::VariableCase::standard);
+    tables["cmap"] = cmap;
+    const auto pages = glyphometry::FontCoverage(glyphometry::fixtures::variable_data::sfnt(tables)).compile();
+    for (unsigned cp = 0; cp <= 0xffff; ++cp) {
+        const auto it = mappings.find({cp});
+        const auto expected = it == mappings.end() ? 0 : it->second;
+        expect(index.lookup(cp).value_or(0) == expected && pages.lookup(cp) == expected, "indexed cmap pages");
+    }
+    expect(!index.lookup(0xff) && !index.lookup(0xd7fe) && !index.lookup(0xd800), "explicit missing glyph");
+
+    const auto reject = [](const Buffer &data) {
+        try {
+            (void)glyphometry::sfnt::index_cmap({data}, 3);
+        } catch (const std::runtime_error &) {
+            return;
+        }
+        throw std::runtime_error("invalid indexed cmap accepted");
+    };
+    auto broken = cmap;
+    broken[deltas + 2] = broken[deltas + 3] = 0;
+    reject(broken);
+    cmap.back() = 3;
+    reject(cmap);
+}
+
 void check_lira(const char* path, unsigned expected_gid, int ymin, int ymax) {
     glyphometry::Font font(path);
     auto gid = font.mappings().at({0x20ba});
@@ -151,6 +194,7 @@ int main(int argc, char** argv) {
         if (argc != 3) throw std::runtime_error("Need both historical DejaVu Sans files");
         check_uvs_and_bounds();
         check_last_resort();
+        check_shared_glyph_array();
         check_lira(argv[1], 2959, 5, 1498);
         check_lira(argv[2], 2960, 0, 1493);
     } catch (const std::exception& error) {

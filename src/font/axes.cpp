@@ -3,9 +3,9 @@
 #include <glyphometry/font.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <iterator>
-#include <set>
 #include <stdexcept>
 #include <utility>
 
@@ -119,10 +119,10 @@ constexpr std::size_t max_axes = 256;
 constexpr std::size_t max_instance_values = 262144;
 constexpr std::size_t max_map_points = 262144;
 
-Rational fixed_value(std::int32_t value) {
-    if (value % 65536 == 0)
-        return value / 65536;
-    return {value, 65536};
+template <int Scale = 65536> Rational fixed_value(std::int32_t value) {
+    if (value % Scale == 0)
+        return value / Scale;
+    return {value, Scale};
 }
 
 bool valid_tag(const std::string &tag) {
@@ -241,11 +241,14 @@ AxisRecords::AxisRecords(Bytes fvar, std::optional<Bytes> avar) {
         invalid("fvar instance record size");
     const auto records = fvar.slice(offset, n * axis_size + count * size);
     axes.reserve(n);
-    std::set<std::uint32_t> tags;
+    // At most 256 tags. Keep the common one- and two-axis checks allocation-free.
+    std::array<std::uint32_t, max_axes> tags;
     for (std::size_t i = 0; i < n; ++i) {
         const auto record = records.slice(i * axis_size, axis_size);
-        if (n > 1 && !tags.insert(record.u32(0)).second)
+        const auto tag = record.u32(0);
+        if (std::find(tags.begin(), tags.begin() + i, tag) != tags.begin() + i)
             invalid("duplicate fvar axis tag");
+        tags[i] = tag;
         axes.push_back({read_axis(record), {}});
     }
     if (avar)
@@ -295,13 +298,9 @@ struct AxisReader {
         AxisSpace space;
         auto &axes = space.axes_;
         axes.reserve(n);
-        NamedInstance fallback;
-        fallback.name_id = 2;
-        fallback.postscript_name_id = 6;
-        fallback.implicit = true;
-        fallback.coordinates.reserve(n);
+
         for (const auto &[raw, map] : records.axes) {
-            VariationAxis axis;
+            auto &axis = axes.emplace_back();
             axis.tag = raw.tag;
             axis.minimum = fixed_value(raw.minimum);
             axis.default_value = fixed_value(raw.default_value);
@@ -309,29 +308,40 @@ struct AxisReader {
             axis.hidden = raw.hidden;
             axis.name_id = raw.name_id;
             axis.avar.reserve(map.size() / 4);
-            for (std::size_t pos = 0; pos < map.size(); pos += 4)
-                axis.avar.push_back({Rational(map.i16(pos), 16384), Rational(map.i16(pos + 2), 16384)});
-            fallback.coordinates.push_back(axis.default_value);
-            axes.push_back(std::move(axis));
+            for (std::size_t pos = 0; pos < map.size(); pos += 4) {
+                const auto from = map.i16(pos), to = map.i16(pos + 2);
+                const auto x = fixed_value<16384>(from);
+                axis.avar.push_back({x, from == to ? x : fixed_value<16384>(to)});
+            }
         }
         auto &instances = space.instances_;
         instances.reserve(records.instances.size() / records.stride + 1);
         bool has_default = false;
         for (std::size_t pos = 0; pos < records.instances.size(); pos += records.stride) {
             const auto record = records.instances.slice(pos, records.stride);
-            NamedInstance instance;
+            auto &instance = instances.emplace_back();
             instance.name_id = record.u16(0);
             instance.coordinates.reserve(n);
-            for (std::size_t i = 0; i < n; ++i)
-                instance.coordinates.push_back(fixed_value(static_cast<std::int32_t>(record.u32(4 + 4 * i))));
+            bool is_default = true;
+            for (std::size_t i = 0; i < n; ++i) {
+                const auto value = static_cast<std::int32_t>(record.u32(4 + 4 * i));
+                instance.coordinates.push_back(fixed_value(value));
+                is_default &= value == records.axes[i].axis.default_value;
+            }
             const auto postscript = 4 + 4 * n;
             if (record.size() > postscript && record.u16(postscript) != 0xffff)
                 instance.postscript_name_id = record.u16(postscript);
-            has_default |= instance.coordinates == fallback.coordinates;
-            instances.push_back(std::move(instance));
+            has_default |= is_default;
         }
-        if (!has_default)
-            instances.push_back(std::move(fallback));
+        if (!has_default) {
+            auto &fallback = instances.emplace_back();
+            fallback.name_id = 2;
+            fallback.postscript_name_id = 6;
+            fallback.implicit = true;
+            fallback.coordinates.reserve(n);
+            for (const auto &axis : axes)
+                fallback.coordinates.push_back(axis.default_value);
+        }
         return space;
     }
 };

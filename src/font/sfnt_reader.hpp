@@ -4,6 +4,9 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#if defined(__aarch64__) && defined(__ARM_NEON) && defined(__AARCH64EL__)
+#include <arm_neon.h>
+#endif
 
 namespace glyphometry::sfnt {
 
@@ -53,7 +56,11 @@ class GlyphOffsets {
 public:
     GlyphOffsets() = default;
     GlyphOffsets(Bytes table, std::size_t count, bool wide, std::size_t limit)
-        : bytes_(table.slice(0, count * (wide ? 4 : 2))), wide_(wide) {
+        : wide_(wide) {
+        const auto width = wide ? 4u : 2u;
+        if (count > table.size() / width)
+            invalid("truncated table");
+        bytes_ = table.slice(0, count * width);
         if (wide)
             validate<4>(count, limit);
         else
@@ -81,7 +88,41 @@ private:
                        (std::uint32_t(v[2]) << 8) | v[3];
         };
         unsigned descending = 0;
-        for (std::size_t i = 1; i < count; ++i)
+        std::size_t checked = 0;
+#if defined(__aarch64__) && defined(__ARM_NEON) && defined(__AARCH64EL__)
+        // Shift the last offset of each block into the next comparison.
+        // Keep the encoded scale throughout. Doubling every 16-bit offset
+        // leaves its ordering unchanged. The initial zero cannot exceed
+        // the first unsigned entry, including a nonzero initial offset.
+        const auto *begin = bytes_.data.data();
+        if constexpr (Width == 2) {
+            auto previous = vdupq_n_u16(0);
+            auto descents = vdupq_n_u16(0);
+#if defined(__clang__)
+#pragma clang loop unroll_count(4)
+#endif
+            for (; checked + 8 <= count; checked += 8) {
+                const auto next = vreinterpretq_u16_u8(vrev16q_u8(vld1q_u8(begin + checked * 2)));
+                descents = vorrq_u16(descents, vcgtq_u16(vextq_u16(previous, next, 7), next));
+                previous = next;
+            }
+            descending = vmaxvq_u16(descents);
+        } else {
+            auto previous = vdupq_n_u32(0);
+            auto descents = vdupq_n_u32(0);
+#if defined(__clang__)
+#pragma clang loop unroll_count(4)
+#endif
+            for (; checked + 4 <= count; checked += 4) {
+                const auto next = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(begin + checked * 4)));
+                descents = vorrq_u32(descents, vcgtq_u32(vextq_u32(previous, next, 3), next));
+                previous = next;
+            }
+            descending = vmaxvq_u32(descents);
+        }
+#endif
+        // The first tail comparison also checks the block boundary.
+        for (std::size_t i = checked ? checked : 1; i < count; ++i)
             descending |= at(i - 1) > at(i);
         if (!count || descending || at(count - 1) > limit)
             invalid("invalid glyph offsets");

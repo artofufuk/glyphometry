@@ -114,6 +114,14 @@ public:
     explicit VariableFont(const std::filesystem::path &path);
     explicit VariableFont(std::span<const std::uint8_t> bytes);
     explicit VariableFont(const Font &font);
+    // Transfer a standalone font without copying the bytes. Pointers
+    // into the old vector must no longer be used to modify the data.
+    [[nodiscard]] static VariableFont adopt(std::vector<std::uint8_t> &&bytes);
+    // Full readers for a standalone font, with the same table checks as
+    // the owning constructors. Bytes must remain alive and immutable.
+    // A mapped file must not be edited or truncated while in use.
+    [[nodiscard]] static VariableFont borrow(std::span<const std::uint8_t> bytes);
+    [[nodiscard]] static VariableFont map_immutable(const std::filesystem::path &path);
 
     [[nodiscard]] const Font &font() const noexcept;
     [[nodiscard]] const AxisSpace &space() const noexcept;

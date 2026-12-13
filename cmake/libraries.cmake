@@ -19,6 +19,7 @@ add_library(glyphometry STATIC
     src/font/hvar.cpp
     src/font/variable.cpp
     src/font/fixed.cpp
+    src/font/drawing.cpp
     src/font/advance_fit.cpp
     src/font/sfnt_cmap.cpp
     src/geometry/gaps.cpp
@@ -44,6 +45,7 @@ add_library(glyphometry STATIC
     src/geometry/lattice.cpp
     src/geometry/grid_bounds.cpp
     src/geometry/atlas.cpp
+    src/geometry/placement.cpp
     src/geometry/glyph_tools.cpp
     src/geometry/master_hazards.cpp
     src/geometry/self_intersection.cpp

@@ -20,7 +20,7 @@ cmake --install build --prefix "$PWD/install"
 ## use with cmake
 
 ```cmake
-find_package(glyphometry 0.26 CONFIG REQUIRED COMPONENTS core)
+find_package(glyphometry 0.27 CONFIG REQUIRED COMPONENTS core)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry)
 ```
 
@@ -67,6 +67,11 @@ also reports the limiting glyph and edge for the full range.
 Use [FixedFont](docs/fixed-font.md) to draw one glyph at a chosen
 weight or compile it for a sweep. Given a run of normalized ticks,
 `preimage` returns the full range of user coordinates that reaches it.
+
+For one location, [measure a batch](docs/fixed-font.md#measuring-a-batch)
+of glyphs and [fit a positioned run](docs/placement.md) inside a viewport.
+For a slider, `fit_slots` finds the minimum shared padding when only a
+limited number of atlas origins can move.
 
 Use the bundled Raleway font to find all weights where the unpositioned
 advances of A, V and A add up to 2028 through 2030 font units.

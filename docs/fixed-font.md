@@ -87,3 +87,43 @@ Compile with `fixed_glyph` to decode all tuples of that glyph and its
 components. A successful query makes no assertion about unused tables
 or other glyphs. Use [VariableFont](variable.md) for rational outlines,
 named instances and advance queries.
+
+## measuring a batch
+
+When several glyphs share a location, use `control_boxes` for stored
+points or `trace_boxes` for tight quadratic bounds. Supply one optional
+result per ID, including repeated IDs. Both calls use the same normalized
+coordinates and grid multiplier as `draw`.
+
+```cpp
+#include <glyphometry/fixed_font.hpp>
+#include <array>
+#include <iostream>
+
+int main() {
+    using namespace glyphometry;
+    const FixedFont font("fixtures/raleway/source/Raleway.ttf");
+    const std::array<GlyphId, 3> ids{1043, 0, 1043};
+    const std::array ticks{font.normalize(0, 500 * 65536)};
+    std::array<std::optional<GridBox>, ids.size()> boxes;
+    font.trace_boxes(ids, ticks, boxes);
+    if (boxes.front())
+        std::cout << Rational(boxes.front()->xmin, 64) << '\n';
+    return boxes.front() == boxes.back() ? 0 : 1;
+}
+```
+
+An empty outline produces no box. A lone on-curve point contributes to
+control bounds only. The output is ordered by input position. If a glyph
+fails to decode, earlier outputs may already have been written. The work
+limits for points, components and tuples apply separately to each glyph.
+Scratch buffers belong to a single call. No mutable location or glyph
+cache is shared between threads.
+
+The decoder accumulates the active tuples while reading them. It keeps
+the original points for sparse interpolation. For a simple glyph, a
+positive scale and monotone rounding commute with the minimum and
+maximum. The control query can round four extrema after reduction.
+For composite glyphs the child grid rounding, transform and attachment
+operations must precede the final reduction. A [positioned run](placement.md)
+can use trace boxes and origins from an external shaping engine.

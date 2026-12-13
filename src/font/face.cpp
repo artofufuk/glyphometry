@@ -120,6 +120,11 @@ FontFace::FontFace(std::span<const std::uint8_t> data, std::size_t index) {
     impl_ = std::make_shared<Impl>(owner, owner->bytes(), index);
 }
 
+FontFace FontFace::adopt(std::vector<std::uint8_t> &&data, std::size_t index) {
+    auto owner = std::make_shared<const std::vector<std::uint8_t>>(std::move(data));
+    return FontFace(std::make_shared<Impl>(owner, Bytes{*owner}, index));
+}
+
 FontFace FontFace::borrow(std::span<const std::uint8_t> data, std::size_t index) {
     return FontFace(std::make_shared<Impl>(nullptr, Bytes{data}, index));
 }
@@ -291,6 +296,8 @@ std::vector<std::uint8_t> sfnt::normalize_woff2(std::vector<std::uint8_t> decode
         invalid("invalid decoded loca end");
     return repack(bytes, 0, tables, LocaEnd{wide, glyf->length});
 }
+
+const sfnt::Directory &FontFace::directory() const noexcept { return impl_->tables; }
 
 std::span<const std::uint8_t> FontFace::single_bytes() const {
     if (impl_->face.offset)

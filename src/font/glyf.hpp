@@ -36,6 +36,8 @@ struct Component {
 
 SimpleGlyph read_simple(Bytes glyph, unsigned count, std::size_t &expanded_points);
 GridOutline read_grid(Bytes glyph, unsigned count, std::size_t &expanded_points);
+// Reuse the destination's buffers. A failed read leaves no usable outline.
+void read_grid_into(Bytes glyph, unsigned count, std::size_t &expanded_points, GridOutline &out);
 void append_contours(const SimpleGlyph &glyph, std::vector<Contour> &out, bool keep_zero_lines);
 Component read_component(Cursor &cursor);
 GridComponent read_grid_component(Cursor &cursor);

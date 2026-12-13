@@ -1,5 +1,11 @@
 #include "glyf.hpp"
 #include <algorithm>
+#include <array>
+#include <cstring>
+#include <type_traits>
+#if defined(__aarch64__) && defined(__ARM_NEON) && defined(__AARCH64EL__)
+#include <arm_neon.h>
+#endif
 
 namespace glyphometry::sfnt {
 namespace {
@@ -41,11 +47,138 @@ Contour quadratic_contour(std::span<const Point> points, std::span<const std::ui
     return segments;
 }
 
+// A flag selects a big-endian word, a signed magnitude byte or no bytes.
+// The coefficients retain the used octets and zero any preceding bytes.
+struct Encoding {
+    std::uint8_t bytes;
+    std::int8_t low;
+    std::int16_t high;
+};
+
+constexpr Encoding encoding(unsigned flag, unsigned short_bit, unsigned same_bit) {
+    const bool same = (flag & same_bit) != 0;
+    if (flag & short_bit)
+        return {1, static_cast<std::int8_t>(same ? 1 : -1), 0};
+    return same ? Encoding{} : Encoding{2, 1, 256};
+}
+
+struct PointEncoding {
+    Encoding x, y;
+};
+
+constexpr auto encodings = [] {
+    std::array<PointEncoding, 128> result{};
+    for (unsigned flag = 0; flag < result.size(); ++flag)
+        result[flag] = {encoding(flag, 2, 16), encoding(flag, 4, 32)};
+    return result;
+}();
+
+// Pack the two byte counts into separate 32-bit lanes. Each sum is at
+// most 65536 * 2, so a repeated flag cannot carry into the other lane.
+constexpr auto widths = [] {
+    std::array<std::uint64_t, 128> result{};
+    for (unsigned i = 0; i < result.size(); ++i)
+        result[i] = encodings[i].x.bytes + (std::uint64_t{encodings[i].y.bytes} << 32);
+    return result;
+}();
+
+int delta(const std::uint8_t *&next, Encoding code) {
+    // The window ends at the last consumed byte. The header and flags
+    // precede it even when both coordinate streams are empty.
+    next += code.bytes;
+    return static_cast<std::int16_t>(next[-2] * code.high + next[-1] * code.low);
+}
+
+#if defined(__aarch64__) && defined(__ARM_NEON) && defined(__AARCH64EL__)
+// Accumulate two pairs of signed deltas in 32-bit lanes. Carry the last
+// pair to the next group and widen when writing the stored points.
+void add_pair(int32x4_t d, int32x4_t &origin, FixedPoint *out) {
+    const auto both = vaddq_s32(origin, vaddq_s32(d, vextq_s32(vdupq_n_s32(0), d, 2)));
+    origin = vcombine_s32(vget_high_s32(both), vget_high_s32(both));
+    out[0] = {vgetq_lane_s32(both, 0), vgetq_lane_s32(both, 1)};
+    out[1] = {vgetq_lane_s32(both, 2), vgetq_lane_s32(both, 3)};
+}
+
+void read_eight(const std::uint8_t *flags, const std::uint8_t *&xs, const std::uint8_t *&ys,
+                int32x4_t &origin, FixedPoint *out) {
+    // Put x and y fields in even and odd bytes with matching bit positions.
+    const auto f = vmovl_u8(vld1_u8(flags));
+    const auto fields = vreinterpretq_u8_u16(vorrq_u16(f, vshlq_n_u16(f, 7)));
+    const auto one = vdupq_n_u8(1), two = vdupq_n_u8(2), zero = vdupq_n_u8(0);
+    const auto byte = vtstq_u8(fields, two);
+    const auto same = vtstq_u8(fields, vdupq_n_u8(16));
+    const auto width = vbslq_u8(byte, one, vbicq_u8(two, same));
+    // Parallel prefix sums within the interleaved x and y streams.
+    auto end = vaddq_u8(width, vextq_u8(zero, width, 14));
+    end = vaddq_u8(end, vextq_u8(zero, end, 12));
+    end = vaddq_u8(end, vextq_u8(zero, end, 8));
+    const uint8x16x2_t table{{vld1q_u8(xs), vld1q_u8(ys)}};
+    xs += vgetq_lane_u8(end, 14);
+    ys += vgetq_lane_u8(end, 15);
+    // X offsets start at zero and Y offsets at byte 16.
+    // A lookup beyond the 32-byte table gives zero for absent octets.
+    const auto index = vaddq_u8(end, vreinterpretq_u8_u16(vdupq_n_u16(0x1000)));
+    const auto lo = vqtbl2q_u8(table, vorrq_u8(vsubq_u8(index, one), vceqq_u8(width, zero)));
+    const auto hi = vqtbl2q_u8(table, vorrq_u8(vsubq_u8(index, two), vorrq_u8(byte, same)));
+    const auto neg = vreinterpretq_s8_u8(vbicq_u8(byte, same));
+    const auto signed_step = [](uint8x16_t raw, int8x8_t negative) {
+        const auto mask = vmovl_s8(negative);
+        return vsubq_s16(veorq_s16(vreinterpretq_s16_u8(raw), mask), mask);
+    };
+    const auto first = signed_step(vzip1q_u8(lo, hi), vget_low_s8(neg));
+    const auto last = signed_step(vzip2q_u8(lo, hi), vget_high_s8(neg));
+    add_pair(vmovl_s16(vget_low_s16(first)), origin, out);
+    add_pair(vmovl_high_s16(first), origin, out + 2);
+    add_pair(vmovl_s16(vget_low_s16(last)), origin, out + 4);
+    add_pair(vmovl_high_s16(last), origin, out + 6);
+}
+#endif
+
+struct StreamSizes {
+    unsigned x, y;
+};
+
+StreamSizes read_flags(Cursor &cursor, std::span<std::uint8_t> flags) {
+    std::uint64_t sizes = 0;
+    for (std::size_t pos = 0; pos < flags.size();) {
+        // Copy four ordinary flags together if none has a run or cubic bit.
+        if (flags.size() - pos >= 4 && cursor.bytes.size() - cursor.pos >= 4) {
+            std::uint32_t word;
+            const auto *p = cursor.bytes.data.data() + cursor.pos;
+            std::memcpy(&word, p, 4);
+            if (!(word & 0x88888888u)) {
+                sizes += widths[p[0]] + widths[p[1]] + widths[p[2]] + widths[p[3]];
+                std::memcpy(flags.data() + pos, &word, 4);
+                pos += 4;
+                cursor.pos += 4;
+                continue;
+            }
+        }
+        const auto value = cursor.u8();
+        if (value & 0x80)
+            throw Unsupported("Cubic glyf flag is unsupported");
+        flags[pos++] = value;
+        sizes += widths[value];
+        if (value & 8) {
+            const auto extra = cursor.u8();
+            if (extra > flags.size() - pos)
+                invalid("oversized point flag run");
+            std::fill_n(flags.data() + pos, extra, value);
+            pos += extra;
+            sizes += extra * widths[value];
+        }
+    }
+    return {static_cast<std::uint32_t>(sizes), static_cast<std::uint32_t>(sizes >> 32)};
+}
+
 template <typename Shape>
-Shape read_shape(Bytes glyph, unsigned count, std::size_t &expanded_points) {
-    Shape shape;
-    if (!count)
-        return shape;
+void read_shape(Bytes glyph, unsigned count, std::size_t &expanded_points, Shape &shape) {
+    if (!count) {
+        shape.ends.clear();
+        shape.flags.clear();
+        shape.points.clear();
+        return;
+    }
     Cursor cursor{glyph, 10};
     shape.ends.resize(count);
     for (unsigned i = 0; i < count; ++i) {
@@ -59,53 +192,51 @@ Shape read_shape(Bytes glyph, unsigned count, std::size_t &expanded_points) {
         throw Unsupported("Expanded glyph exceeds point budget");
     cursor.skip(cursor.u16());
     shape.flags.resize(n);
-    unsigned coord_bytes = 0;
-    for (unsigned pos = 0; pos < n;) {
-        const auto value = cursor.u8();
-        if (value & 0x80)
-            throw Unsupported("Cubic glyf flag is unsupported");
-        const auto run = 1u + ((value & 8) ? cursor.u8() : 0);
-        if (run > n - pos)
-            invalid("oversized point flag run");
-        // At most 65536 points, each with at most four coordinate bytes.
-        const unsigned x = (value & 2) ? 1 : (value & 16) ? 0 : 2;
-        const unsigned y = (value & 4) ? 1 : (value & 32) ? 0 : 2;
-        coord_bytes += run * (x + y);
-        if (run == 1)
-            shape.flags[pos] = value;
-        else
-            std::fill_n(shape.flags.data() + pos, run, value);
-        pos += run;
-    }
-    const auto coordinates = glyph.slice(cursor.pos, coord_bytes);
-    const auto *next = coordinates.data.data();
+    const auto [x_bytes, y_bytes] = read_flags(cursor, shape.flags);
+    glyph.require(cursor.pos, x_bytes + y_bytes);
+    auto *xs = glyph.data.data() + cursor.pos;
+    auto *ys = xs + x_bytes;
     shape.points.resize(n);
-    for (unsigned axis = 0; axis < 2; ++axis) {
-        const unsigned short_bit = 2u << axis, same_bit = 16u << axis;
-        std::int64_t coordinate = 0;
-        for (unsigned i = 0; i < n; ++i) {
-            const auto flag = shape.flags[i];
-            if (flag & short_bit) {
-                const int step = *next++;
-                coordinate += (flag & same_bit) ? step : -step;
-            } else if (!(flag & same_bit)) {
-                coordinate += static_cast<std::int16_t>((unsigned(next[0]) << 8) | next[1]);
-                next += 2;
-            }
-            (axis == 0 ? shape.points[i].x : shape.points[i].y) = coordinate;
+    // Even 65536 consecutive -32768 deltas fit a signed 32-bit sum.
+    std::int32_t x = 0, y = 0;
+    unsigned i = 0;
+#if defined(__aarch64__) && defined(__ARM_NEON) && defined(__AARCH64EL__)
+    if constexpr (std::is_same_v<Shape, GridOutline>) {
+        auto origin = vdupq_n_s32(0);
+        const auto *end = ys + y_bytes;
+        // X never advances past Y. Both loads stay inside the verified bytes.
+        while (n - i >= 8 && end - ys >= 16) {
+            read_eight(shape.flags.data() + i, xs, ys, origin, shape.points.data() + i);
+            i += 8;
         }
+        x = vgetq_lane_s32(origin, 0);
+        y = vgetq_lane_s32(origin, 1);
     }
-    return shape;
+#endif
+    for (; i < n; ++i) {
+        const auto code = encodings[shape.flags[i]];
+        x += delta(xs, code.x);
+        y += delta(ys, code.y);
+        shape.points[i] = {x, y};
+    }
 }
 
 } // namespace
 
 SimpleGlyph read_simple(Bytes glyph, unsigned count, std::size_t &expanded_points) {
-    return read_shape<SimpleGlyph>(glyph, count, expanded_points);
+    SimpleGlyph shape;
+    read_shape(glyph, count, expanded_points, shape);
+    return shape;
 }
 
 GridOutline read_grid(Bytes glyph, unsigned count, std::size_t &expanded_points) {
-    return read_shape<GridOutline>(glyph, count, expanded_points);
+    GridOutline shape;
+    read_grid_into(glyph, count, expanded_points, shape);
+    return shape;
+}
+
+void read_grid_into(Bytes glyph, unsigned count, std::size_t &expanded_points, GridOutline &out) {
+    read_shape(glyph, count, expanded_points, out);
 }
 
 void append_contours(const SimpleGlyph &glyph, std::vector<Contour> &out, bool keep_zero_lines) {

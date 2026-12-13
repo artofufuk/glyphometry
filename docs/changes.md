@@ -1,5 +1,21 @@
 changes
 
+0.27.0
+
+- measure control and tight trace boxes for a batch of glyphs at one
+  [location](fixed-font.md#measuring-a-batch). stream active variation
+  data and reuse scratch space within a call. preserve point attachment,
+  component rounding and limits on work for each glyph.
+- [fit positioned text](placement.md) in a viewport, identify the glyph
+  at each limiting edge and lock a box anchor across weight changes.
+  minimize uniform atlas padding with a limit on how many origins move.
+- [open variable fonts](font-access.md#choose-who-owns-the-bytes) from
+  a transferred buffer, borrowed bytes or an immutable file. share the
+  table directory and compact format 4 mappings. reject nonregular files
+  for snapshot reads on macOS and Linux.
+- accelerate packed point decoding and offset checks on supported Arm
+  targets. keep scalar paths and test them against the same data.
+
 0.26.0
 
 - find the widest safe axis interval for a set of [atlas slots](atlas.md)

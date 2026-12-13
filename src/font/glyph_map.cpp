@@ -8,6 +8,7 @@
 namespace glyphometry {
 
 struct GlyphMap::Impl {
+    using Kind = sfnt::CmapIndex::Kind;
     using Page = std::array<GlyphId, 256>;
     // Page zero is the missing glyph for every unassigned block.
     std::vector<std::uint16_t> index;
@@ -31,7 +32,9 @@ struct GlyphMap::Impl {
                 auto &page = pages[index[first >> 8]];
                 const auto count = std::min(256u - (first & 255u), range.last - first + 1);
                 auto *dst = page.data() + (first & 255u);
-                if (range.constant)
+                if (range.kind == Kind::indexed)
+                    std::copy_n(source.glyphs.data() + (range.start + first - range.first), count, dst);
+                else if (range.kind == Kind::constant)
                     std::fill_n(dst, count, range.start);
                 else
                     for (unsigned i = 0; i < count; ++i)

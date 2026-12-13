@@ -1,4 +1,166 @@
-# glyphometry 0.26.0 validation
+# glyphometry 0.27.0 validation
+
+## one weight
+
+Given known glyph IDs and one normalized weight, open a fresh reader
+on borrowed bytes, measure the stored control points, close the reader
+and compute outward-rounded 32 ppem slots. The new [batch query](docs/fixed-font.md#measuring-a-batch)
+shares work buffers across the glyphs. The direct query calls `draw`
+and `control_bounds` separately for each glyph.
+
+The test uses 252 font and glyph pairs from the same 30 variable
+TrueType fonts as in 0.26.0. The weight tick is +8192, or -8192 when
+the default is at the maximum. Other axes stay at their defaults.
+
+```text
+paired median reference time / glyphometry time and fonts won
+query                     FreeType          HarfBuzz          Skrifa
+0.26.0 direct          2.014 30/30      0.788  0/30      0.521  0/30
+0.27.0 direct          2.925 30/30      1.186 30/30      0.778  0/30
+0.27.0 batch           4.564 30/30      1.813 30/30      1.175 30/30
+```
+
+Each row measures all four libraries in the same process. A ratio
+above one favours Glyphometry. Each font has a warm-up followed by
+24 timed rounds in balanced order per process. Five processes give
+120 samples per method and font. The process order changes between
+passes. Each ratio is the median across fonts of reference time
+divided by Glyphometry time, using the median of each font's samples.
+
+In the primary batch trial each of the 150 font and process pairs
+had a lower median time than all three references. The smallest
+pooled margin against Skrifa was a ratio of 1.026. An earlier batch
+pilot during concurrent builds had a median ratio of 1.118 against
+Skrifa with 29 of 30 fonts and 132 of 150 font and process pairs
+faster. Its raw logs are supplied separately under `timing/under-load`.
+
+Raw 26.6 control boxes matched FreeType and Skrifa on every query.
+HarfBuzz native extents differed on 54 pairs by up to 32 ticks. The
+final pixel boxes matched across all four engines at 32, 48 and 64
+ppem. Only 32 ppem was timed. These measurements omit shaping, tight
+quadratic bounds, hinting and rasterization. The slot agreement is
+specific to these inputs and sizes.
+
+## opening a full variable reader
+
+The [full reader](docs/font-access.md#choose-who-owns-the-bytes)
+opens the same 30 fonts. Open reads the glyph count. Inspect adds
+the nominal glyph ID for U+0041 and the axis count. Each result must
+agree. Both tasks include construction through the final read. The
+archive also reports times including destruction. The libraries have
+different validation policies. Opening a reader does not decode all
+glyphs or materialize all names.
+
+```text
+paired median FreeType time / glyphometry time and fonts won
+glyphometry source     FreeType source           open            inspect
+mapped file            native file           1.0365 22/30    1.057 23/30
+borrowed bytes         native memory         1.1796 20/30    1.252 23/30
+file snapshot          native file           0.821  2/30    0.823  2/30
+memory snapshot        native memory         0.491  1/30    0.536  1/30
+file snapshot          file snapshot         1.023 21/30    1.039 24/30
+memory snapshot        memory snapshot       1.086 22/30    1.107 24/30
+```
+
+For the same full-reader comparison, the 0.26.0 mapped file ratio
+was 0.966 with 9 of 30 wins. The 0.26.0 borrowed memory ratio was
+0.864 with 4 of 30 wins. In 0.27.0 the default owning file constructor
+still took longer than native FreeType opening on 28 of 30 fonts.
+
+File data was warm. Native FreeType file and memory rows use
+`FT_New_Face` and `FT_New_Memory_Face`. Mapping requires an immutable
+file. Borrowing requires live immutable bytes. The ordinary owning
+constructors take a private copy. The last two rows measure an
+application that needs an independent snapshot in both cases. They
+charge FreeType for the same read or copy helper before opening the
+resulting memory face. All four opening methods run in all 24 orders
+per input and pass. The small differences can change with system load.
+
+## repeated measurements
+
+Separate trials repeat the 0.26.0 protocol from one through 1025 weight
+positions, with three processes and eight measured rounds per font.
+At multiple positions the driver compiles each glyph once per trial
+and then evaluates it at each tick. The file test opens a warm file
+using each library's own API. The Skrifa trial uses borrowed memory.
+
+```text
+paired median reference time / glyphometry time
+source    positions     FreeType     HarfBuzz draw     HarfBuzz extents     Skrifa
+memory            1        4.456             2.118                1.687      1.109
+memory           17        3.929             3.365                2.154      1.965
+memory           65        5.882             5.123                3.350      2.904
+memory          257        6.974             6.288                4.087      3.412
+memory         1025        7.289             6.618                4.165      3.543
+file              1        1.604             1.162                1.087          -
+file             17        2.716             2.286                1.640          -
+file             65        4.639             4.138                2.769          -
+file            257        6.359             5.670                3.762          -
+file           1025        6.862             6.115                4.064          -
+```
+
+The separate two-engine Skrifa test alternates the starting engine.
+With 24 samples per font it favoured the batch on 27 of 30 fonts at
+one position, with a median ratio of 1.109. The five-pass four-engine
+trial above used 120 samples per font. Small leads can change across
+these schedules. At 17 or more positions every listed comparison
+favoured Glyphometry on all 30 fonts. Across the five schedules all
+343980 raw boxes agreed with both FreeType and Skrifa. Final slots
+agreed at all three tested sizes across all measured engines.
+
+All timings are local to macOS arm64 with Apple Clang 17, FreeType
+2.15.0, HarfBuzz 15.2.0 and Skrifa 0.40.0. The Rust adapter is confined
+to the comparison download. The C++20 library has no Rust dependency.
+
+## drawing checks
+
+A second program visited all 103567 glyph IDs in the 30 fonts and
+face zero of the Noto Sans CJK variable TrueType collection. It ran
+856144 queries with repeated IDs, four normalized locations and two
+grid scales. Some locations coincide. The streamed and compiled paths
+agreed with FreeType on 69663800 stored points, their tags and 7174040
+contour ends. Both batch results matched on all queries.
+
+For control boxes the reference is `FT_Outline_Get_CBox`. For tight
+trace bounds, decompose the outline at double resolution to preserve
+implied half ticks. For a quadratic with signed distances a, b and c
+from one edge, containment requires a and c nonnegative and either
+b nonnegative or b squared at most a times c. Check every edge and
+require containment to fail after moving any edge one tick inward.
+The separate character lookup check covered 80068608 Unicode scalar
+queries across 72 faces with FreeType and HarfBuzz.
+
+## moving atlas origins
+
+[Slot placement](docs/placement.md#moving-a-limited-number-of-atlas-slots)
+keeps endpoint frames and uses a uniform margin. Scale both frames
+and full-axis envelopes outwards to pixels before solving. A renderer
+compensates each move at lookup. The three full-axis reports reproduced
+the 0.26.0 JSON byte for byte.
+
+At 64 ppem, moving just Raleway glyph 1043 one pixel right reduces the
+margin from two pixels to one across all 1060 nonempty slots. The sum
+of padded rectangle areas falls from 2279159 to 2089197 square pixels
+(8.335 percent). At 128 ppem it falls by 4.341 percent. Raleway at
+16, 32 and 48 ppem and the five tested sizes of Fraunces and Source
+Sans 3 needed no moves. These areas precede packing, filtering and
+rasterization. The 0.26.0 area experiment uses a different rounding
+order and permits individual margins.
+
+An independent search tried 23096302 translations across 25000
+generated sets, checking the chosen moves and minimum padding for
+124875 move budgets. All results matched. A second search checked
+the three real fonts on the original grid and at five pixel sizes.
+
+## reproduction
+
+The [validation archive](https://github.com/artofufuk/glyphometry/releases/download/v0.27.0/glyphometry-0.27.0-validation.zip)
+includes the comparison drivers, raw durations, per-font results,
+font manifests, replay programs and local test logs. Start with
+README.txt. Recompute the timing summaries with a C++20 compiler
+without downloading fonts or installing the reference libraries.
+
+## glyphometry 0.26.0 validation
 
 ## full slider coverage
 
