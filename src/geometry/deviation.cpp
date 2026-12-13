@@ -18,7 +18,8 @@ struct Grid {
     std::size_t cells = 1, vertices = 1, corners = 1;
 };
 
-Grid partition(const VariableGlyph &glyph, const DeviationOptions &options, const ComparisonBudget &budget) {
+Grid partition(const VariableGlyph &glyph, const DeviationOptions &options, const ComparisonBudget &budget,
+               std::span<const AxisSample> additional = {}) {
     if (options.ranges.empty() || options.ranges.size() > glyph.axis_count())
         throw std::invalid_argument("Expected at least one distinct varying axis");
     if (!options.fixed.empty() && options.fixed.size() != glyph.axis_count())
@@ -53,8 +54,29 @@ Grid partition(const VariableGlyph &glyph, const DeviationOptions &options, cons
     }
     budget.visit(glyph.evaluation_work());
     auto knots = glyph.partition(box);
+    if (!additional.empty()) {
+        // Deduplicate before copying coordinates into the grid. The sum
+        // of interior knot counts cannot exceed the vertex product.
+        std::set<std::pair<std::size_t, Rational>> unique;
+        for (const auto &[axis, x] : additional) {
+            budget.visit();
+            coordinate(x);
+            if (axis >= active.size() || !active[axis] || x < box[axis].lower || x > box[axis].upper)
+                throw std::invalid_argument("Sample must lie on a varying axis inside the requested range");
+            if (x != box[axis].lower && x != box[axis].upper)
+                unique.emplace(axis, x);
+            if (unique.size() > options.max_vertices)
+                throw StopReason::work_limit;
+        }
+        for (const auto &[axis, x] : unique)
+            knots[axis].push_back(x);
+    }
     for (const auto &range : options.ranges) {
         auto &values = knots[range.axis];
+        if (!additional.empty()) {
+            std::sort(values.begin(), values.end());
+            values.erase(std::unique(values.begin(), values.end()), values.end());
+        }
         if (grid.vertices > options.max_vertices / values.size())
             throw StopReason::work_limit;
         grid.vertices *= values.size();
@@ -101,12 +123,13 @@ struct Search {
     const DeviationOptions &options;
     const ComparisonBudget &budget;
     const Rational limit;
+    const OutlineSampling sampling;
     std::vector<Outline> corners{};
     InterpolationDeviation result{};
 
     Outline instance(std::span<const Rational> location) const {
         budget.visit(glyph.evaluation_work());
-        auto outline = glyph.at(location);
+        auto outline = glyph.sample(location, sampling);
         budget.stats.left_segments = budget.validate_input(outline);
         return outline;
     }
@@ -170,9 +193,8 @@ struct Search {
         result.relation = limit == 0 ? Relation::equal : Relation::below;
         result.vertices = grid.vertices;
         result.cells = grid.cells;
-        // For fixed segment and t the residual is multi-affine on each
-        // knot box. Its norm is bounded by the largest vertex norm.
-        // With no interior knots the two models are identical everywhere.
+        // Only the exact model extends the vertex maximum to entire cells.
+        // For rounded instances even an affine span may have interior jumps.
         if (grid.vertices == grid.corners) {
             (void)instance(grid.fixed);
             return result;
@@ -193,10 +215,9 @@ struct Search {
     }
 };
 
-} // namespace
-
-DeviationResult interpolation_deviation(const VariableGlyph &glyph, const DeviationOptions &options,
-                                        const ComparisonLimits &limits, std::stop_token stop) {
+DeviationResult measure_deviation(const VariableGlyph &glyph, const DeviationOptions &options,
+                                  OutlineSampling sampling, std::span<const AxisSample> additional,
+                                  const ComparisonLimits &limits, std::stop_token stop) {
     if (options.bits > 64 || options.threshold < 0)
         throw std::invalid_argument("Expected a nonnegative distance and 0..64 bits");
     DeviationResult result;
@@ -206,8 +227,8 @@ DeviationResult interpolation_deviation(const VariableGlyph &glyph, const Deviat
         result.stats.max_input_bits = detail::bit_size(options.threshold);
         if (result.stats.max_input_bits > limits.max_coordinate_bits)
             throw StopReason::coordinate_bits;
-        const auto grid = partition(glyph, options, budget);
-        Search search{glyph, options, budget, budget.bounded(options.threshold * options.threshold)};
+        const auto grid = partition(glyph, options, budget, additional);
+        Search search{glyph, options, budget, budget.bounded(options.threshold * options.threshold), sampling};
         auto report = search.run(grid);
         budget.visit();
         result.report = std::move(report);
@@ -215,6 +236,21 @@ DeviationResult interpolation_deviation(const VariableGlyph &glyph, const Deviat
         result.stop_reason = reason;
     }
     return result;
+}
+
+} // namespace
+
+DeviationResult interpolation_deviation(const VariableGlyph &glyph, const DeviationOptions &options,
+                                        const ComparisonLimits &limits, std::stop_token stop) {
+    return measure_deviation(glyph, options, {OutlinePrecision::exact}, {}, limits, stop);
+}
+
+DeviationResult sampled_deviation(const VariableGlyph &glyph, const DeviationOptions &options,
+                                  OutlineSampling sampling, std::span<const AxisSample> additional,
+                                  const ComparisonLimits &limits, std::stop_token stop) {
+    if (sampling.precision != OutlinePrecision::fixed_26_6 && sampling.precision != OutlinePrecision::binary32)
+        throw std::invalid_argument("Expected 26.6 or binary32 samples");
+    return measure_deviation(glyph, options, sampling, additional, limits, stop);
 }
 
 namespace {

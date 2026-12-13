@@ -1,7 +1,7 @@
 #pragma once
 
 #include "sfnt_reader.hpp"
-#include <glyphometry/geometry.hpp>
+#include <glyphometry/variable.hpp>
 
 namespace glyphometry::sfnt {
 
@@ -16,9 +16,17 @@ struct TupleAxis {
 struct VariationTuple {
     std::vector<TupleAxis> support;
     std::vector<Point> deltas;
+    // Explicit references are needed to replay sparse interpolation after
+    // scaling the tuple. An empty list denotes a dense tuple.
+    std::vector<unsigned> references;
 };
 
 [[nodiscard]] Rational tuple_scalar(std::span<const TupleAxis> support, std::span<const Rational> normalized);
+
+[[nodiscard]] Rational sampled_scalar(std::span<const TupleAxis> support, std::span<const Rational> normalized,
+                                       OutlinePrecision precision);
+void sampled_deltas(const VariationTuple &tuple, const Rational &scalar, std::span<const Point> base,
+                    std::span<const unsigned> ends, OutlinePrecision precision, std::vector<Point> &deltas);
 
 // The enclosing font owns the table bytes. Keep encoded shared coordinates
 // until a glyph actually references them.

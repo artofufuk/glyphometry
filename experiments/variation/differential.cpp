@@ -21,10 +21,11 @@ using Axes = std::span<const VariationAxis>;
 using Position = std::vector<Rational>;
 
 constexpr std::string_view usage =
-    "usage: glyphometry-variable-differential FONT [--all | GID ...] [--at TAG=DECIMAL ...] [--join C S] [--exact]\n"
+    "usage: glyphometry-variable-differential FONT [--all | GID ...] [--at TAG=DECIMAL ...] [--join C S] [--exact] [--fixed]\n"
     "Default sample: up to 32 glyphs. Coordinates are normalized, after avar, on the 2.14 grid.\n"
     "Use --join C S with one glyph ID for the tangent at contour C, segment S. Both indices start at 0.\n"
-    "Use --at for one position with other axes at zero. --exact fails on any coordinate difference.\n";
+    "Use --at for one position with other axes at zero. --exact fails on any coordinate difference.\n"
+    "Use --fixed to compare 26.6 sampled outlines only with unhinted UPEM output.\n";
 
 void check_face(const Library &lib, const Face &ref, const VariableFont &native) {
     if (native.font().units_per_em() != ref.face->units_per_EM ||
@@ -136,7 +137,7 @@ struct Options {
     std::set<GlyphId> ids;
     std::vector<Position> locations;
     std::optional<Join> join;
-    bool exact{};
+    bool exact{}, fixed{};
 };
 
 Options parse(int argc, char **argv, Axes axes, std::size_t count) {
@@ -150,6 +151,8 @@ Options parse(int argc, char **argv, Axes axes, std::size_t count) {
             all = true;
         } else if (s == "--exact" && !result.exact) {
             result.exact = true;
+        } else if (s == "--fixed" && !result.fixed) {
+            result.fixed = true;
         } else if (s == "--join" && !result.join && i + 2 < argc) {
             result.join = Join{index_argument(argv[i + 1]), index_argument(argv[i + 2])};
             i += 2;
@@ -294,8 +297,9 @@ int run(const VariableFont &native, const Face &ref, const Options &opts) {
         std::size_t unsupported = 0;
         for (const auto id : opts.ids) {
             try {
-                const auto shape = native.glyph(id).at(pos);
-                for (std::size_t m = 0; m < stats.size(); ++m) {
+                const auto precision = opts.fixed ? OutlinePrecision::fixed_26_6 : OutlinePrecision::exact;
+                const auto shape = native.glyph(id).sample(pos, {precision});
+                for (std::size_t m = opts.fixed ? 1 : 0; m < stats.size(); ++m) {
                     const auto reference = read(ref, id, scale[m]);
                     if (!stats[m].compare(id, shape, reference, scale[m])) {
                         if (!stats[m].structure++)
@@ -312,7 +316,7 @@ int run(const VariableFont &native, const Face &ref, const Options &opts) {
                 failed = true;
             }
         }
-        for (std::size_t m = 0; m < stats.size(); ++m) {
+        for (std::size_t m = opts.fixed ? 1 : 0; m < stats.size(); ++m) {
             std::cout << "position=";
             for (std::size_t i = 0; i < axes.size(); ++i)
                 std::cout << (i ? "," : "") << axes[i].tag << '=' << pos[i];
@@ -339,7 +343,8 @@ int main(int argc, char **argv) {
         int major, minor, patch;
         FT_Library_Version(lib.lib, &major, &minor, &patch);
         std::cout << "FreeType=" << major << '.' << minor << '.' << patch << " sha256=" << native.font().sha256()
-                  << " glyphs=" << opts.ids.size() << " positions=" << opts.locations.size() << '\n';
+                  << " glyphs=" << opts.ids.size() << " positions=" << opts.locations.size()
+                  << (opts.fixed ? " precision=26.6" : "") << '\n';
         return run(native, ref, opts);
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';

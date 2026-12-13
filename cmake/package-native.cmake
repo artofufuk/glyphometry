@@ -51,6 +51,7 @@ bin/glyphometry axes "$vf"
 bin/glyphometry fit "$vf" U+0041 U+0056 U+0041 --axis wght=100:900 --target 2028:2030
 bin/glyphometry instance "$vf" U+0041 --at wght=650 --json
 bin/glyphometry deviation "$vf" U+0041 --axis wght=100:900 --threshold 1
+bin/glyphometry deviation "$vf" U+0041 --axis wght=100:900 --sampled 26.6 --threshold 1
 bin/glyphometry plan "$vf" --all --axis wght=100:900 --threshold 1
 old=share/glyphometry/fixtures/historical/DejaVuSans-2.35.ttf
 new=share/glyphometry/fixtures/historical/DejaVuSans-2.36.ttf

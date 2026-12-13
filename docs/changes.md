@@ -1,5 +1,17 @@
 changes
 
+0.20.0
+
+- reproduce the effect of fixed-point and binary32 arithmetic on
+  [sampled outlines](variable.md#sampled-outlines). keep continuous
+  interpolation, advance fitting and knot planning exact.
+- add `VariableGlyph::sample`, `sampled_deviation` and the `--sampled`
+  option for `instance` and `deviation`. sampled reports have separate
+  schemas and can include additional normalized axis positions.
+- check curve displacement against FreeType and HarfBuzz using an
+  independent subdivision algorithm. include offline regressions for
+  stored points, component offsets and implied quadratic endpoints.
+
 0.19.0
 
 - read [variable TrueType outlines](variable.md) and horizontal advances

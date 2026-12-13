@@ -1,7 +1,9 @@
 #include "gvar.hpp"
+#include "grid.hpp"
 #include <glyphometry/font.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <utility>
 
@@ -101,7 +103,7 @@ void read_deltas(Cursor &data, std::span<const unsigned> points, std::span<Point
 }
 
 Rational inferred(const Rational &x, const Rational &a, const Rational &b, const Rational &da,
-                  const Rational &db) {
+                  const Rational &db, OutlinePrecision precision) {
     if (da == db)
         return da;
     if (a == b)
@@ -110,6 +112,18 @@ Rational inferred(const Rational &x, const Rational &a, const Rational &b, const
         return a < b ? da : db;
     if (x >= std::max(a, b))
         return a < b ? db : da;
+    if (precision == OutlinePrecision::fixed_26_6) {
+        // Quantize the slope between displaced positions, with ties
+        // away from zero. The lower coordinate is the fixed anchor.
+        const Rational slope = 1 + (db - da) / (b - a);
+        const auto rounded = on_grid(abs(slope), 65536);
+        const Rational change = (slope < 0 ? -rounded : rounded) - 1;
+        return a < b ? da + (x - a) * change : db + (x - b) * change;
+    }
+    if (precision == OutlinePrecision::binary32) {
+        const float ratio = (x - a).convert_to<float>() / (b - a).convert_to<float>();
+        return Rational(std::fma(ratio, (db - da).convert_to<float>(), da.convert_to<float>()));
+    }
     return da + (x - a) * (db - da) / (b - a);
 }
 
@@ -117,12 +131,12 @@ Rational inferred(const Rational &x, const Rational &a, const Rational &b, const
 // Only stored outline points participate. Each gap uses the original
 // coordinates, never a position adjusted by a previous tuple.
 void interpolate_deltas(std::span<const Point> base, std::span<const unsigned> ends,
-                        std::span<const unsigned> points, std::span<Point> deltas) {
+                        std::span<const unsigned> points, std::span<Point> deltas, OutlinePrecision precision) {
     const auto fill = [&](unsigned left, unsigned right, unsigned begin, unsigned end) {
         for (unsigned i = begin; i < end; ++i) {
             for (auto axis : {&Point::x, &Point::y})
                 deltas[i].*axis = inferred(base[i].*axis, base[left].*axis, base[right].*axis,
-                                           deltas[left].*axis, deltas[right].*axis);
+                                           deltas[left].*axis, deltas[right].*axis, precision);
         }
     };
     std::size_t at = 0;
@@ -161,6 +175,11 @@ void check_layout(std::size_t count, std::span<const unsigned> ends, bool compos
 } // namespace
 
 Rational tuple_scalar(std::span<const TupleAxis> support, std::span<const Rational> normalized) {
+    return sampled_scalar(support, normalized, OutlinePrecision::exact);
+}
+
+Rational sampled_scalar(std::span<const TupleAxis> support, std::span<const Rational> normalized,
+                        OutlinePrecision precision) {
     if (support.size() != normalized.size())
         throw std::invalid_argument("Expected one normalized coordinate per variation axis");
     Rational scalar = 1;
@@ -171,12 +190,40 @@ Rational tuple_scalar(std::span<const TupleAxis> support, std::span<const Ration
             continue;
         if (x <= axis.start || x >= axis.end)
             return 0;
-        if (x < axis.peak)
-            scalar *= (x - axis.start) / (axis.peak - axis.start);
+        const Rational factor = x < axis.peak ? (x - axis.start) / (axis.peak - axis.start)
+                                              : (axis.end - x) / (axis.end - axis.peak);
+        if (precision == OutlinePrecision::binary32)
+            scalar = scalar.convert_to<float>() * factor.convert_to<float>();
         else
-            scalar *= (axis.end - x) / (axis.end - axis.peak);
+            scalar *= factor;
+        if (precision == OutlinePrecision::fixed_26_6)
+            scalar = on_grid(scalar, 65536);
     }
     return scalar;
+}
+
+void sampled_deltas(const VariationTuple &tuple, const Rational &scalar, std::span<const Point> base,
+                    std::span<const unsigned> ends, OutlinePrecision precision, std::vector<Point> &deltas) {
+    const auto scaled = [&](const Rational &d) -> Rational {
+        if (d == 0)
+            return 0;
+        if (precision == OutlinePrecision::binary32)
+            return Rational(d.convert_to<float>() * scalar.convert_to<float>());
+        return d * scalar;
+    };
+    deltas.assign(tuple.deltas.size(), {});
+    const auto set = [&](std::size_t i) {
+        const auto &d = tuple.deltas[i];
+        deltas[i] = {scaled(d.x), scaled(d.y)};
+    };
+    if (tuple.references.empty()) {
+        for (std::size_t i = 0; i < tuple.deltas.size(); ++i)
+            set(i);
+    } else {
+        for (const auto i : tuple.references)
+            set(i);
+        interpolate_deltas(base, ends, tuple.references, deltas, precision);
+    }
 }
 
 Gvar::Gvar(Bytes table, unsigned axes, unsigned glyph_count) : axes_(axes) {
@@ -255,8 +302,8 @@ std::vector<VariationTuple> Gvar::decode(unsigned gid, std::span<const Point> ba
         if (tuple.pos != length)
             invalid("unexpected trailing gvar tuple data");
         if (!composite && !points.empty())
-            interpolate_deltas(base, ends, points, deltas);
-        result.push_back({std::move(support), std::move(deltas)});
+            interpolate_deltas(base, ends, points, deltas, OutlinePrecision::exact);
+        result.push_back({std::move(support), std::move(deltas), points});
     }
     remaining = available;
     return result;

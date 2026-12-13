@@ -6,6 +6,17 @@
 
 namespace glyphometry {
 
+// Finite precision applies to instances only. Rounding can introduce
+// jumps between variation knots, even on an otherwise affine interval.
+enum class OutlinePrecision { exact, fixed_26_6, binary32 };
+
+struct OutlineSampling {
+    OutlinePrecision precision = OutlinePrecision::fixed_26_6;
+    // Integer pixels-per-em multiplier for fixed-point component transforms.
+    // Output always stays in design units. Other modes require 1.
+    unsigned ppem_scale = 1;
+};
+
 // A compiled glyph owns its tuple deltas and can outlive its source font.
 // Calls are independent and do not mutate a global variation location.
 class VariableGlyph {
@@ -18,6 +29,10 @@ public:
     // Coordinates are normalized, post-avar and in fvar axis order.
     // Keep exact unhinted control positions and stored point identities.
     [[nodiscard]] Outline at(std::span<const Rational> normalized) const;
+
+    // As for at(), use post-avar coordinates in fvar order. Round stored
+    // points before constructing implied points. Output is in font units.
+    [[nodiscard]] Outline sample(std::span<const Rational> normalized, OutlineSampling sampling) const;
 
     // Sorted unique knots of all contributing component programs, including
     // zero and the reachable endpoints of the selected normalized axis.

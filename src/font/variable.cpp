@@ -3,12 +3,16 @@
 #include "axes.hpp"
 #include "comparison_limits.hpp"
 #include "glyf.hpp"
+#include "grid.hpp"
 #include "gvar.hpp"
 #include "hvar.hpp"
 #include "variable_tables.hpp"
 
 #include <algorithm>
+#include <cfenv>
+#include <cmath>
 #include <iterator>
+#include <limits>
 #include <utility>
 
 namespace glyphometry {
@@ -18,6 +22,7 @@ using sfnt::invalid;
 
 struct Program {
     int origin_shift{};
+    bool hvar{};
     sfnt::SimpleGlyph simple;
     std::vector<sfnt::Component> components;
     std::vector<Program> children;
@@ -43,6 +48,7 @@ struct Compiler {
         const auto pos = tables.offsets[id];
         const auto glyph = tables.glyf.slice(pos, tables.offsets[id + 1] - pos);
         Program program;
+        program.hvar = tables.hvar.has_value();
         if (glyph.size())
             glyph.require(0, 10);
         const int count = glyph.size() ? glyph.i16(0) : 0;
@@ -88,31 +94,83 @@ void check_precision(const Point &point) {
         throw Unsupported("Variation arithmetic exceeds precision budget");
 }
 
-// Accumulate in the stored frame. Components never inherit their child's
-// origin translation unless USE_MY_METRICS explicitly selects it.
-Rational expand(const Program &program, std::span<const Rational> location, sfnt::SimpleGlyph &out) {
-    const auto first = out.points.size();
+Rational binary32(const Rational &x) {
+    const float value = x.convert_to<float>();
+    if (!std::isfinite(value))
+        throw Unsupported("Outline exceeds binary32 range");
+    return Rational(value);
+}
+
+Point placed(const Affine &t, const Point &p, OutlineSampling sampling) {
+    const auto precision = sampling.precision;
+    if (precision == OutlinePrecision::exact)
+        return t.apply(p);
+    if (precision == OutlinePrecision::binary32)
+        return {binary32(binary32(t.xx * p.x + t.xy * p.y) + t.dx),
+                binary32(binary32(t.yx * p.x + t.yy * p.y) + t.dy)};
+    const auto product = [scale = 64 * sampling.ppem_scale](const Rational &a, const Rational &x) -> Rational {
+        const Rational v = a * x;
+        return v < 0 ? -sfnt::on_grid(-v, scale) : sfnt::on_grid(v, scale);
+    };
+    return {product(t.xx, p.x) + product(t.xy, p.y) + t.dx,
+            product(t.yx, p.x) + product(t.yy, p.y) + t.dy};
+}
+
+// The fixed-point model accumulates before rounding a stored point or
+// component. The two use different grids even at the same size.
+Rational vary(const Program &program, std::span<const Rational> location, OutlinePrecision precision,
+              std::vector<Point> &varied) {
     const auto &base = program.simple;
     const bool composite = !program.components.empty();
-    const auto count = composite ? program.components.size() : base.points.size();
-    std::vector<Point> varied = composite ? std::vector<Point>(count) : base.points;
-    Rational shift = program.origin_shift;
+    const auto count = varied.size();
+    Rational left{};
+    std::vector<Point> scaled;
     for (const auto &tuple : program.tuples) {
-        const Rational scalar = sfnt::tuple_scalar(tuple.support, location);
+        const auto scalar = sfnt::sampled_scalar(tuple.support, location, precision);
         if (scalar == 0)
             continue;
-        shift -= scalar * tuple.deltas[count].x;
-        if (detail::bit_size(shift) > 16384)
+        if (precision != OutlinePrecision::exact)
+            sfnt::sampled_deltas(tuple, scalar, base.points, base.ends, precision, scaled);
+        const auto add = [&](Rational &value, std::size_t i, Rational Point::*axis) {
+            if (precision == OutlinePrecision::exact) {
+                const auto &delta = tuple.deltas[i].*axis;
+                if (delta != 0)
+                    value += scalar * delta;
+            } else if (scaled[i].*axis != 0) {
+                value += scaled[i].*axis;
+                if (precision == OutlinePrecision::binary32)
+                    value = binary32(value);
+            }
+        };
+        add(left, count, &Point::x);
+        if (detail::bit_size(left) > 16384)
             throw Unsupported("Variation origin exceeds precision budget");
         for (std::size_t i = 0; i < count; ++i) {
-            const auto &d = tuple.deltas[i];
-            if (d.x != 0)
-                varied[i].x += scalar * d.x;
-            if (d.y != 0)
-                varied[i].y += scalar * d.y;
+            add(varied[i].x, i, &Point::x);
+            add(varied[i].y, i, &Point::y);
             check_precision(varied[i]);
         }
     }
+    if (precision == OutlinePrecision::fixed_26_6) {
+        const unsigned scale = composite ? 1 : 64;
+        for (auto &p : varied)
+            p = {sfnt::on_grid(p.x, scale), sfnt::on_grid(p.y, scale)};
+        // With HVAR the reference loader suppresses horizontal phantom deltas.
+        left = program.hvar ? Rational(0) : sfnt::on_grid(left, scale);
+    }
+    return program.origin_shift - left;
+}
+
+// Accumulate in the stored frame. Components never inherit their child's
+// origin translation unless USE_MY_METRICS explicitly selects it.
+Rational expand(const Program &program, std::span<const Rational> location, sfnt::SimpleGlyph &out,
+                OutlineSampling sampling) {
+    const auto precision = sampling.precision;
+    const auto first = out.points.size();
+    const auto &base = program.simple;
+    const bool composite = !program.components.empty();
+    std::vector<Point> varied = composite ? std::vector<Point>(program.components.size()) : base.points;
+    auto shift = vary(program, location, precision, varied);
     if (!composite) {
         out.points.insert(out.points.end(), std::make_move_iterator(varied.begin()), std::make_move_iterator(varied.end()));
         out.flags.insert(out.flags.end(), base.flags.begin(), base.flags.end());
@@ -121,15 +179,21 @@ Rational expand(const Program &program, std::span<const Rational> location, sfnt
         return shift;
     }
 
-    for (std::size_t i = 0; i < count; ++i) {
+    for (std::size_t i = 0; i < varied.size(); ++i) {
         const auto &part = program.components[i];
         const auto start = out.points.size();
-        const auto child_shift = expand(program.children[i], location, out);
+        const auto child_shift = expand(program.children[i], location, out, sampling);
         if (part.flags & 0x200)
             shift = child_shift;
         Affine t;
         if (part.flags & 2) {
             t = part.placed(varied[i]);
+            if (precision == OutlinePrecision::fixed_26_6 && (part.flags & 0x0800)) {
+                if (t.xy != 0 || t.yx != 0 || t.xx < 0 || t.yy < 0)
+                    throw Unsupported("Scaled component offsets require a nonnegative diagonal transform");
+                t.dx = t.dx < 0 ? -sfnt::on_grid(-t.dx, 1) : sfnt::on_grid(t.dx, 1);
+                t.dy = t.dy < 0 ? -sfnt::on_grid(-t.dy, 1) : sfnt::on_grid(t.dy, 1);
+            }
         } else {
             // With point attachment the component delta is ignored. Match
             // the transformed child point to an earlier point in this parent.
@@ -137,12 +201,12 @@ Rational expand(const Program &program, std::span<const Rational> location, sfnt
                 throw Unsupported("Point attachment outside stored outline points");
             t = part.transform;
             const auto &parent = out.points[first + part.parent_point];
-            const auto child = t.apply(out.points[start + part.child_point]);
+            const auto child = placed(t, out.points[start + part.child_point], sampling);
             t.dx = parent.x - child.x;
             t.dy = parent.y - child.y;
         }
         for (std::size_t p = start; p < out.points.size(); ++p) {
-            out.points[p] = t.apply(out.points[p]);
+            out.points[p] = placed(t, out.points[p], sampling);
             check_precision(out.points[p]);
         }
     }
@@ -304,17 +368,46 @@ AdvanceFitResult VariableFont::fit_advances(std::span<const GlyphId> run, const 
 }
 
 Outline VariableGlyph::at(std::span<const Rational> normalized) const {
+    return sample(normalized, {OutlinePrecision::exact});
+}
+
+Outline VariableGlyph::sample(std::span<const Rational> normalized, OutlineSampling sampling) const {
+    const auto precision = sampling.precision;
+    if (!sampling.ppem_scale || sampling.ppem_scale > 65535u / impl_->upem ||
+        (sampling.ppem_scale != 1 && precision != OutlinePrecision::fixed_26_6))
+        throw std::invalid_argument("Invalid ppem scale for outline precision or units per em");
+    if (precision != OutlinePrecision::exact && precision != OutlinePrecision::fixed_26_6 &&
+        precision != OutlinePrecision::binary32)
+        throw std::invalid_argument("Unknown outline precision");
+    if (precision == OutlinePrecision::binary32 &&
+        (!std::numeric_limits<float>::is_iec559 || std::numeric_limits<float>::digits != 24 ||
+         std::fegetround() != FE_TONEAREST))
+        throw Unsupported("binary32 requires IEEE single precision with round-to-nearest");
     check_location(impl_->domains, normalized);
     sfnt::SimpleGlyph drawing;
     drawing.points.reserve(impl_->point_count);
     drawing.flags.reserve(impl_->point_count);
-    const auto shift = expand(impl_->root, normalized, drawing);
-    if (shift != 0)
-        for (auto &point : drawing.points)
+    const auto shift = expand(impl_->root, normalized, drawing, sampling);
+    if (shift != 0) {
+        for (auto &point : drawing.points) {
             point.x += shift;
+            if (precision == OutlinePrecision::binary32)
+                point.x = binary32(point.x);
+        }
+    }
     Outline result;
     result.units_per_em = impl_->upem;
     sfnt::append_contours(drawing, result.contours, true);
+    if (precision == OutlinePrecision::binary32) {
+        // Drawing callbacks also receive implied midpoints as floats.
+        for (auto &contour : result.contours) {
+            for (std::size_t i = 0; i < contour.size(); ++i) {
+                auto &p = contour[i].front();
+                p = {binary32(p.x), binary32(p.y)};
+                contour[i ? i - 1 : contour.size() - 1].back() = p;
+            }
+        }
+    }
     return result;
 }
 

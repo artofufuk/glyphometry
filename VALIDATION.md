@@ -1,4 +1,114 @@
-# glyphometry 0.19.0 validation
+# glyphometry 0.20.0 validation
+
+## rounding at variation knots
+
+The [sampled queries](docs/variable.md#sampled-outlines) were compared
+with unhinted FreeType 2.15.0 and HarfBuzz 15.2.0 on the six font
+revisions and axis ranges listed below. An error strictly above one
+font unit fails the comparison. Equality passes.
+
+```text
+reference          arithmetic       glyphs    above    decisions differ    disjoint peaks
+FreeType, 1x       26.6               7961     4440                   0                 0
+FreeType, 16x      26.6               7961     4440                   0                 0
+HarfBuzz           binary32           7961     4432                   0                 0
+```
+
+Each row compares a new sampled report with its corresponding engine.
+The exact continuous reports retain their original 4432 crossings.
+Comparing those reports directly with FreeType at 1x gave eight different
+decisions and 3240 disjoint peak intervals. HarfBuzz agreed with every
+threshold decision but had 263 disjoint peak intervals. The rounded
+models change the input drawings to the comparison. The threshold
+and the curve solver are unchanged.
+
+The [separate checker](experiments/variation/check_samples.cpp) reads
+the font-wide knot grid from raw gvar headers. It obtains the control
+points from FreeType or the drawing callbacks from HarfBuzz. It uses
+rational de Casteljau subdivision to bound the squared displacement
+between corresponding curves. The endpoint norms bound the maximum
+from below and the control hull bounds it from above. The checker
+requires a squared interval no wider than 2^(-32), a definite decision
+on the strict threshold and overlap with the reported bounds. The
+checker links neither the Glyphometry reader nor its curve solver.
+
+The tested grids contain at most one interior coordinate per axis.
+The Archivo slice has only outer corners. Its 834 residuals are zero
+by construction. They supply no interior observations. An overlapping
+pair of bounds does not imply bitwise equality or bound rounding
+between grid positions.
+
+A separate control-by-control comparison covered 51 font and location
+pairs at 1x. All 3286082 control positions across 59750 glyph instances
+agreed with FreeType. These totals count a shared endpoint only once.
+
+## regression cases
+
+- In Roboto at normalized width -1 and weight 1421/2048, gid 45 has a
+  horizontal ramp of -49 units and a local change of -1. The combined
+  displacement rounds to -35. Its distance from the ramp is 2051/2048.
+  The same stem occurs in gids 943, 972, 1040 and 1043. Gids 450 and
+  478 have a ramp of -6 and a local change of 1, giving 1031/1024.
+  All seven exact distances are 1.
+- In Source Sans 3 gid 653 the component delta is (98,22) times the
+  normalized weight. At 4915/8192 the fixed-point placement rounds to
+  (59,13). The squared peak changes from 6735485/8388608 to
+  5727725/4194304. The distance crosses from about 0.896065 to 1.168587.
+- Source Sans 3 gid 1844 scales a component vertically by 13107/16384.
+  The squared peak is 4758583441/68719476736 at 1x and
+  1188034985617/17592186044416 at 16x. Matrix products round on the
+  scaled grid. Both values stay below the threshold.
+- In the binary32 path an implied endpoint must itself be representable
+  as a float. The exact midpoint of two representable controls can land
+  between adjacent values. The [offline tests](tests/unit/sample_test.cpp)
+  exercise this case along with component transforms and threshold ties.
+
+## reproduce the comparisons
+
+The release preset enables experiments. The following commands build
+the checkers and run the pinned six-font experiment. The HarfBuzz
+comparison needs pkg-config and HarfBuzz 11.2 or newer. Without it the
+script reports that it skipped the binary32 check. The script downloads
+five fonts on first use and verifies their SHA-256 hashes. Ordinary
+builds and tests require no downloads.
+
+```sh
+cmake --preset release
+cmake --build --preset release --parallel 4 --target check_samples
+cmake -DBIN="$PWD/out/build/release" -DWORK="$PWD/out/variation" -DCHECK_SAMPLES=ON -P experiments/variation/reproduce.cmake
+```
+
+For a single counterexample, run the following commands from the same
+directory. Adding `--ci` makes the first command return 0 and the second
+return 1.
+
+```sh
+font=out/variation/sourcesans3.ttf
+out/build/release/glyphometry deviation "$font" 653 --axis wght=200:900 --threshold 1
+out/build/release/glyphometry deviation "$font" 653 --axis wght=200:900 --threshold 1 --sampled 26.6
+```
+
+As a negative control, the fixed-point report for gid 653 was changed
+in a copy to show zero error. The summary count was adjusted as well.
+The checker reported exactly one conflicting decision, one disjoint
+peak interval and the correct glyph ID. It returned exit code 1.
+
+## build checks
+
+All 70 tests passed on macOS arm64 in Release with warnings treated
+as errors and in a separate Clang build with AddressSanitizer and
+UndefinedBehaviorSanitizer. The six continuous inventories match the
+0.19.0 outputs byte for byte. Both examples in the variable font guide
+compiled and ran against the installed library. The archived verifier
+replayed 646 earlier verdicts. These older certificates cover different
+measurements.
+
+The [release](https://github.com/artofufuk/glyphometry/releases/tag/v0.20.0)
+includes the six continuous inventories, eighteen sampled inventories,
+reference comparisons, test summaries and a checksum manifest in
+`glyphometry-0.20.0-validation.zip`.
+
+## glyphometry 0.19.0 validation
 
 ## intermediate drawings
 

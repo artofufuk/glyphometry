@@ -500,6 +500,6 @@ passing `-DGLYPHOMETRY_BUILD_SHARED_C_API=ON` to cmake installs the shared
 library. a c11 project can link it with the following two commands.
 
 ```cmake
-find_package(glyphometry 0.19 CONFIG REQUIRED COMPONENTS c_api)
+find_package(glyphometry 0.20 CONFIG REQUIRED COMPONENTS c_api)
 target_link_libraries(my_program PRIVATE glyphometry::c_api)
 ```

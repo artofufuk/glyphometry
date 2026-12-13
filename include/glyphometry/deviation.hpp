@@ -54,6 +54,18 @@ struct DeviationResult {
                                                        const ComparisonLimits &limits = {},
                                                        std::stop_token stop = {});
 
+struct AxisSample {
+    std::size_t axis;
+    Rational normalized;
+};
+
+// For fixed_26_6 and binary32, evaluate drawings on the product of active
+// knots and additional per-axis samples. The curve parameter still varies
+// continuously. The report makes no assertion between sampled positions.
+[[nodiscard]] DeviationResult sampled_deviation(const VariableGlyph &glyph, const DeviationOptions &options,
+                                                OutlineSampling sampling, std::span<const AxisSample> additional = {},
+                                                const ComparisonLimits &limits = {}, std::stop_token stop = {});
+
 struct AxisPlanLimits {
     std::size_t max_work = 100'000'000;
     std::size_t max_candidates = 256;

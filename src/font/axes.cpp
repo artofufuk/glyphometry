@@ -1,4 +1,5 @@
 #include "axes.hpp"
+#include "grid.hpp"
 #include <glyphometry/font.hpp>
 
 #include <algorithm>
@@ -11,20 +12,7 @@
 namespace glyphometry {
 namespace {
 
-// Round ties toward positive infinity, including negative half steps.
-// Integer division truncates toward zero, so signed remainders need
-// different strictness on the two sides of a tie.
-Rational on_grid(const Rational &value, unsigned scale) {
-    const auto divisor = denominator(value);
-    const boost::multiprecision::cpp_int scaled = numerator(value) * scale;
-    boost::multiprecision::cpp_int whole = scaled / divisor;
-    const boost::multiprecision::cpp_int twice = 2 * (scaled % divisor);
-    if (twice >= divisor)
-        ++whole;
-    else if (twice < -divisor)
-        --whole;
-    return {whole, scale};
-}
+using sfnt::on_grid;
 
 Rational normalize_axis(const VariationAxis &axis, const Rational &value, bool fixed) {
     const auto precision = [fixed](Rational v) { return fixed ? on_grid(v, 65536) : std::move(v); };

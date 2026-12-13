@@ -7,8 +7,9 @@ Three questions come up when preparing a font for interpolation.
 - Which intermediate positions must a piecewise linear preview retain to meet a tolerance?
 
 The answers below use the unhinted variation program in the font.
-Coordinates and comparisons use rational arithmetic. No external font
-engine is required by the library.
+Coordinates and comparisons use rational arithmetic by default.
+The optional sampled queries can reproduce finite precision effects.
+No external font engine is required by the library.
 
 ## example
 
@@ -189,6 +190,91 @@ vertex and a t interval containing a point attaining at least the
 lower bound. On failure it contains a strict violation. It need not
 identify a unique maximizer. Zero error has no location.
 
+## sampled outlines
+
+Use `VariableGlyph::sample` to measure an instance in the arithmetic of
+a particular drawing pipeline. The output stores the resulting numbers
+as exact fractions. The default `at` method retains rational coordinates.
+
+```cpp
+#include <array>
+#include <glyphometry/deviation.hpp>
+
+// Pass the bundled Raleway font, with weight on axis 0.
+int main(int argc, char **argv) {
+    using namespace glyphometry;
+    if (argc != 2) return 2;
+    const VariableFont font(argv[1]);
+    const auto glyph = font.glyph(font.font().mappings().at({0x41}));
+    const OutlineSampling mode{OutlinePrecision::fixed_26_6};
+    const auto position = font.space().normalize_tags({{"wght", 500}});
+    const auto drawing = glyph.sample(position, mode);
+    if (drawing.contours.empty()) return 3;
+
+    DeviationOptions options;
+    options.ranges = {{0, 0, 1}};
+    options.threshold = 1;
+    const std::array extra{AxisSample{0, Rational(1, 2)}};
+    const auto result = sampled_deviation(glyph, options, mode, extra);
+    if (!result.report) return 3;
+    return result.report->vertices == 4 ? 0 : 1;
+}
+```
+
+```sh
+vf=fixtures/raleway/source/Raleway.ttf
+build/glyphometry instance "$vf" U+0041 --at wght=500 --sampled binary32 --json
+build/glyphometry deviation "$vf" U+0041 --axis wght=100:900 --threshold 1 \
+    --sampled 26.6 --normalized-knot wght=1/2 --json
+```
+
+The CLI keeps `--axis` and `--at` in user units. Each optional
+`--normalized-knot` is an extra position after `avar`. Repeat it to add
+positions. Raleway weight 500 maps to 3277/8192, so the sample at 1/2
+is distinct. The examples use exact coordinate normalization. For a
+fixed-point axis conversion in C++, use `normalize_f2dot14` first.
+
+- `fixed_26_6` rounds the running support product and displaced
+  interpolation slopes to 16.16. It accumulates the contributions
+  before rounding stored points to 1/64 unit and component offsets
+  to whole units. Ties in this final rounding go toward positive
+  infinity. The midpoint of two off-curve controls may lie on a
+  1/128 grid. With HVAR, horizontal phantom deltas are suppressed.
+  Scaled XY offsets require a nonnegative diagonal transform.
+  The optional integer `--ppem-scale` (C++ `OutlineSampling::ppem_scale`)
+  defaults to 1. The product of this multiplier and units per em must
+  fit in 65535 pixels. A component matrix acts after scaling, so its
+  products round to a grid of 1/(64 times the multiplier) in font units.
+  Increasing the multiplier preserves the earlier point and offset grids.
+- `binary32` uses single precision for support products, scaled
+  deltas, point accumulation and component placement. Interpolation
+  between two explicit deltas uses a fused multiply-add. Implied
+  midpoints round once more at drawing output. This mode requires
+  IEEE binary32 and round-to-nearest.
+
+Both modes scale explicit deltas before inferring missing ones.
+Rounding a completed exact outline would lose the component boundaries
+and can give a different result. The [reference tests](../VALIDATION.md)
+exercise specific engine builds. Other engine versions, hinting, drawing
+scales and arithmetic choices can change the result.
+
+`sampled_deviation` uses the same slice validation and work limits as
+`interpolation_deviation`. It takes the Cartesian product of the glyph's
+active partition and the extra positions merged into each axis. Endpoints
+are included and repeated positions coalesce. At every vertex, the
+sampled drawing and the blend of sampled corners are compared along
+the full curves with rational arithmetic. A grid containing only the
+outer corners has zero residual by construction.
+
+Rounding can create a jump anywhere between two knots. The sampled
+maximum applies only to the selected grid. A passing `--ci` result
+therefore covers those positions only. `plan` accepts only the
+continuous model. `instance` always reports the exact advance.
+Sampled JSON records the precision and extra positions in `query`.
+The schemas for sampled comparisons are
+`glyphometry.sampled-deviation/1` and
+`glyphometry.sampled-deviation-summary/1`.
+
 ## knot selection
 
 ```sh
@@ -244,6 +330,13 @@ verifier. See [validation](../VALIDATION.md) for independent checks.
 
 ## references
 
+- FreeType [glyph loading](https://freetype.org/freetype2/docs/reference/ft2-glyph_retrieval.html#ft_glyphslotrec),
+  [variation deltas](https://github.com/freetype/freetype/blob/VER-2-15-0/src/truetype/ttgxvar.c)
+  and [component placement](https://github.com/freetype/freetype/blob/VER-2-15-0/src/truetype/ttgload.c)
+  describe the fixed-point operations tested at units-per-em size.
+- HarfBuzz [tuple interpolation](https://github.com/harfbuzz/harfbuzz/blob/15.2.0/src/hb-ot-var-gvar-table.hh)
+  and [outline drawing](https://harfbuzz.github.io/harfbuzz-hb-draw.html)
+  describe the floating-point reference path.
 - OpenType [axis records](https://learn.microsoft.com/en-us/typography/opentype/spec/fvar),
   [axis maps](https://learn.microsoft.com/en-us/typography/opentype/spec/avar)
   and [variation regions](https://learn.microsoft.com/en-us/typography/opentype/spec/otvaroverview)

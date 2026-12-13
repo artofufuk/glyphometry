@@ -18,7 +18,7 @@ cmake --install build --prefix "$PWD/install"
 ## use with cmake
 
 ```cmake
-find_package(glyphometry 0.19 CONFIG REQUIRED COMPONENTS core)
+find_package(glyphometry 0.20 CONFIG REQUIRED COMPONENTS core)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry)
 ```
 
@@ -59,7 +59,9 @@ build/glyphometry fit "$vf" U+0041 U+0056 U+0041 --axis wght=100:900 --target 20
 
 There are two weight ranges. The advance reaches a maximum at 500.
 The [C++ example](docs/variable.md) also checks how far an interpolated
-outline can move if the intermediate drawing is omitted.
+outline can move if the intermediate drawing is omitted. To examine
+rounding at individual variation knots, use
+[`sampled_deviation`](docs/variable.md#sampled-outlines).
 
 ## reference
 

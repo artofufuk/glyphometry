@@ -17,8 +17,9 @@ namespace glyphometry::cli {
 namespace {
 
 constexpr auto help = R"(glyphometry axes FONT [--json]
-glyphometry instance FONT GLYPH [--at TAG=VALUE] [--json]
+glyphometry instance FONT GLYPH [--at TAG=VALUE] [--sampled 26.6|binary32] [--ppem-scale N] [--json]
 glyphometry deviation FONT GLYPH|--all --axis TAG=MIN:MAX [--at TAG=VALUE]
+                      [--sampled 26.6|binary32 [--normalized-knot TAG=VALUE] [--ppem-scale N]]
                       [--threshold UNITS] [--json] [--ci]
 glyphometry fit FONT GLYPH... --target MIN:MAX --axis TAG=MIN:MAX [--at TAG=VALUE] [--json]
 glyphometry plan FONT GLYPH|--all --axis TAG=MIN:MAX [--at TAG=VALUE]
@@ -39,6 +40,10 @@ Deviation measures corresponding curve points against the outer corner
 blend in normalized, post-avar coordinates. --all emits one JSON line per
 glyph and a final summary with --json. --ci returns 1 if any distance
 exceeds the threshold (default 0). Invalid or incomplete queries return 2.
+With --sampled, deviation checks only the glyph's active knots, endpoints
+and any extra --normalized-knot values in post-avar coordinates. This
+mode bounds the curves at those positions only. Instance advances stay exact.
+For 26.6 only, --ppem-scale selects an integer multiple of units per em.
 )";
 
 using Coordinates = std::map<std::string, Rational>;
@@ -48,8 +53,26 @@ struct Options {
     std::map<std::string, MeasureInterval> intervals;
     Rational threshold{};
     std::optional<MeasureInterval> target;
+    OutlineSampling sampling{OutlinePrecision::exact};
+    std::map<std::string, std::vector<Rational>> knots;
     bool machine{}, ci{};
 };
+
+const char *precision_name(OutlinePrecision precision) {
+    switch (precision) {
+    case OutlinePrecision::fixed_26_6: return "26.6";
+    case OutlinePrecision::binary32: return "binary32";
+    case OutlinePrecision::exact: return "exact";
+    }
+    throw std::logic_error("Unknown outline precision");
+}
+
+std::string sampling_label(OutlineSampling sampling) {
+    std::string label = precision_name(sampling.precision);
+    if (sampling.precision == OutlinePrecision::fixed_26_6)
+        label += " at " + std::to_string(sampling.ppem_scale) + "x UPEM";
+    return label;
+}
 
 MeasureInterval read_interval(std::string_view value) {
     const auto colon = value.find(':');
@@ -60,11 +83,32 @@ MeasureInterval read_interval(std::string_view value) {
 
 Options parse(std::span<const std::string> args, bool deviation, bool fit = false) {
     Options options;
-    bool threshold = false;
+    bool threshold = false, scale = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const auto &token = args[i];
         if (token == "--json" && !options.machine) {
             options.machine = true;
+        } else if (token == "--sampled" && !fit && options.sampling.precision == OutlinePrecision::exact &&
+                   i + 1 < args.size()) {
+            const auto &value = args[++i];
+            if (value == "26.6")
+                options.sampling.precision = OutlinePrecision::fixed_26_6;
+            else if (value == "binary32")
+                options.sampling.precision = OutlinePrecision::binary32;
+            else
+                throw std::invalid_argument("Expected --sampled 26.6 or binary32");
+        } else if (token == "--ppem-scale" && !scale && !fit && i + 1 < args.size()) {
+            scale = true;
+            const auto &value = args[++i];
+            const auto end = value.data() + value.size();
+            const auto parsed = std::from_chars(value.data(), end, options.sampling.ppem_scale);
+            if (parsed.ec != std::errc{} || parsed.ptr != end || !options.sampling.ppem_scale)
+                throw std::invalid_argument("Expected a positive integer ppem scale");
+        } else if (token == "--normalized-knot" && deviation && !fit && i + 1 < args.size()) {
+            const std::string_view item = args[++i];
+            if (item.size() < 6 || item[4] != '=')
+                throw std::invalid_argument("Expected --normalized-knot TAG=VALUE");
+            options.knots[std::string(item.substr(0, 4))].push_back(parse_rational(item.substr(5)));
         } else if (token == "--target" && fit && !options.target && i + 1 < args.size()) {
             options.target = read_interval(args[++i]);
         } else if (token == "--ci" && deviation && !fit && !options.ci) {
@@ -93,6 +137,10 @@ Options parse(std::span<const std::string> args, bool deviation, bool fit = fals
     }
     if (deviation && options.intervals.empty())
         throw std::invalid_argument("Specify at least one --axis TAG=MIN:MAX");
+    if (!options.knots.empty() && options.sampling.precision == OutlinePrecision::exact)
+        throw std::invalid_argument("--normalized-knot requires --sampled");
+    if (scale && options.sampling.precision != OutlinePrecision::fixed_26_6)
+        throw std::invalid_argument("--ppem-scale requires --sampled 26.6");
     return options;
 }
 
@@ -131,7 +179,21 @@ json::object query(const Options &options) {
         fixed[tag] = value.str();
     for (const auto &[tag, range] : options.intervals)
         ranges[tag] = interval(range);
-    return {{"at", std::move(fixed)}, {"ranges", std::move(ranges)}};
+    json::object result{{"at", std::move(fixed)}, {"ranges", std::move(ranges)}};
+    if (options.sampling.precision != OutlinePrecision::exact) {
+        result["outline_precision"] = precision_name(options.sampling.precision);
+        if (options.sampling.precision == OutlinePrecision::fixed_26_6)
+            result["ppem_scale"] = options.sampling.ppem_scale;
+        json::object knots;
+        for (const auto &[tag, values] : options.knots) {
+            json::array list;
+            for (const auto &x : values)
+                list.push_back(json::value(x.str()));
+            knots[tag] = std::move(list);
+        }
+        result["additional_normalized_knots"] = std::move(knots);
+    }
+    return result;
 }
 
 json::object coordinates(const AxisSpace &space, std::span<const Rational> location) {
@@ -169,10 +231,12 @@ void print_axes(const VariableFont &font, bool machine) {
 
 void instance(const VariableFont &font, GlyphId id, const Options &options) {
     const auto location = font.space().normalize_tags(options.fixed);
-    const auto drawing = font.glyph(id).at(location);
+    const auto drawing = font.glyph(id).sample(location, options.sampling);
     const auto width = font.advance_at(id, location);
     if (!options.machine) {
         std::cout << "gid " << id << "  contours " << drawing.contours.size() << "  advance " << width << '\n';
+        if (options.sampling.precision != OutlinePrecision::exact)
+            std::cout << "outline precision " << sampling_label(options.sampling) << '\n';
         for (std::size_t i = 0; i < location.size(); ++i)
             std::cout << font.space().axes()[i].tag << "  normalized " << location[i] << '\n';
         return;
@@ -231,11 +295,14 @@ MeasureInterval distance_bounds(const MeasureInterval &squared) {
 void print_deviation(const VariableFont &font, GlyphId id, const Options &options, const InterpolationDeviation &r) {
     const auto &space = font.space();
     const auto peak = distance_bounds(r.peak_squared);
+    const bool sampled = options.sampling.precision != OutlinePrecision::exact;
     const auto user_position = [&](std::size_t i, const MeasureInterval &range) {
         const auto inverse = space.preimage(i, r.location->normalized[i]);
         return MeasureInterval{std::max(inverse.lower, range.lower), std::min(inverse.upper, range.upper)};
     };
     if (!options.machine) {
+        if (sampled)
+            std::cout << "sampled " << sampling_label(options.sampling) << "  vertices " << r.vertices << "  ";
         std::cout << "gid " << id << "  peak " << display_range(peak) << "  "
                   << relation(r.relation) << ' ' << options.threshold << "  cells " << r.cells;
         if (r.location) {
@@ -251,7 +318,8 @@ void print_deviation(const VariableFont &font, GlyphId id, const Options &option
         std::cout << '\n';
         return;
     }
-    json::object report{{"schema", "glyphometry.deviation/1"}, {"sha256", font.font().sha256()},
+    json::object report{{"schema", sampled ? "glyphometry.sampled-deviation/1" : "glyphometry.deviation/1"},
+                        {"sha256", font.font().sha256()},
                         {"gid", id}, {"cells", r.cells}, {"vertices", r.vertices}, {"units_per_em", font.font().units_per_em()},
                         {"query", query(options)}, {"threshold", options.threshold.str()}, {"relation", relation(r.relation)},
                         {"peak", interval(peak)}, {"peak_squared", interval(r.peak_squared)},
@@ -273,6 +341,8 @@ void print_deviation(const VariableFont &font, GlyphId id, const Options &option
 }
 
 void plan(const VariableFont &font, const std::string &selector, const Options &options) {
+    if (options.sampling.precision != OutlinePrecision::exact)
+        throw std::invalid_argument("Plan requires the continuous model");
     if (options.intervals.size() != 1 || options.ci)
         throw std::invalid_argument("Plan requires one --axis and does not accept --ci");
     std::vector<GlyphId> selection;
@@ -357,13 +427,26 @@ void fit(const VariableFont &font, std::span<const std::string> args) {
 
 int deviations(const VariableFont &font, const std::string &selector, const Options &options) {
     const auto model = slice(font.space(), options);
+    const bool sampled = options.sampling.precision != OutlinePrecision::exact;
+    std::vector<AxisSample> additional;
+    for (const auto &[tag, values] : options.knots) {
+        const auto it = std::find_if(model.ranges.begin(), model.ranges.end(), [&](const AxisInterval &range) {
+            return font.space().axes()[range.axis].tag == tag;
+        });
+        if (it == model.ranges.end())
+            throw std::invalid_argument("Expected a varying axis for --normalized-knot");
+        for (const auto &x : values)
+            additional.push_back({it->axis, x});
+    }
     const bool all = selector == "--all";
     const std::size_t first = all ? 0 : select(font.font(), selector);
     const std::size_t end = all ? font.font().glyph_count() : first + 1;
     std::size_t above = 0;
     for (auto i = first; i < end; ++i) {
         const auto id = static_cast<GlyphId>(i);
-        const auto result = interpolation_deviation(font.glyph(id), model);
+        const auto glyph = font.glyph(id);
+        const auto result = sampled ? sampled_deviation(glyph, model, options.sampling, additional)
+                                    : interpolation_deviation(glyph, model);
         if (!result.report)
             throw Unsupported("Incomplete deviation query at glyph " + std::to_string(id));
         const bool failed = result.report->relation == DeviationRelation::above;
@@ -374,13 +457,17 @@ int deviations(const VariableFont &font, const std::string &selector, const Opti
             throw std::runtime_error("Cannot write deviation report");
     }
     if (all) {
-        if (options.machine)
-            std::cout << json::serialize(json::object{{"schema", "glyphometry.deviation-summary/1"},
+        if (options.machine) {
+            const auto schema = sampled ? "glyphometry.sampled-deviation-summary/1" : "glyphometry.deviation-summary/1";
+            std::cout << json::serialize(json::object{{"schema", schema},
                                                       {"sha256", font.font().sha256()}, {"query", query(options)},
                                                       {"threshold", options.threshold.str()},
                                                       {"glyphs", end}, {"above", above}}) << '\n';
-        else
+        } else {
+            if (sampled)
+                std::cout << "sampled " << sampling_label(options.sampling) << "  ";
             std::cout << end << " glyphs  " << above << " above threshold\n";
+        }
     }
     return options.ci && above ? 1 : 0;
 }
