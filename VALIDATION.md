@@ -1,4 +1,167 @@
-# glyphometry 0.21.0 validation
+# glyphometry 0.22.0 validation
+
+## smallest enclosing grid rectangle
+
+Given stored quadratic points on the same 26.6 grid, which rectangle
+contains the entire continuous outline and cannot shrink by one grid
+step on any side? This is a test of that specific contract. It says
+nothing about the best rasterizer, shaper or general font library.
+
+The [comparison](experiments/variation/box_check.cpp) exercised every
+glyph of 30 variable TrueType fonts at three positions each. The two
+readers agreed on all 5624472 stored points, tags and contour ends.
+Of 114096 instances, 783 were empty and none contained an isolated
+on-curve anchor. All 113313 remaining instances entered every column.
+
+```text
+method                         minimal     loose    missed part of trace
+Glyphometry grid_bounds         113313          0                       0
+Core Graphics path box          113265         48                       0
+FreeType BBox                   104051          0                    9262
+FreeType CBox                    97408      15905                       0
+```
+
+A loose box contains the trace but allows at least one side to move
+one grid step inward. A miss takes precedence over looseness.
+[FreeType CBox](https://freetype.org/freetype2/docs/reference/ft2-outline_processing.html#ft_outline_get_cbox)
+deliberately includes controls. FreeType BBox uses integer output.
+We tested its returned coordinates directly. Sub-grid misses count
+even when a renderer would draw identical pixels.
+[Core Graphics](https://developer.apple.com/documentation/coregraphics/cgpath/boundingboxofpath)
+received the decomposed path with doubled coordinates, followed by
+division by two, floor on minima and ceiling on maxima. No epsilon was
+applied. These results concern these conversion rules and versions.
+
+The [18 families](experiments/variation/lattice-fonts.txt) used earlier
+contributed 59094 nonempty instances. The [12 additional families](experiments/variation/box-fonts.txt)
+contributed 54219. On the additional set Glyphometry returned 54219
+minimal boxes, Core Graphics 54189, FreeType BBox 47983 and CBox 43366.
+The first probe is the default. The next two use magnitudes
+(8817, 5861, 12013) and (3179, 12983, 7541), cycled in axis order.
+They prefer positive and negative ticks respectively, reversing
+direction for a one-sided axis. This is a fixed corpus, with some
+shared designs. The counts are specific to the chosen inputs.
+
+For Alegreya glyph 10 at weight tick 8817 the upper y extremum in raw
+grid steps is 56285 + 12/1585. BBox gave 56285, CBox gave 56348 and
+the smallest enclosing upper edge is 56286. For glyph 1463 at tick
+3179 the exact top is 32332 and the outward-rounded Core Graphics
+rectangle ends at 32333.
+
+## independent side test
+
+The library solves the [quadratic stationary equation](docs/grid-bounds.md#why-the-rectangle-is-minimal).
+The checker instead asks whether a proposed side bounds each segment.
+FreeType decomposes the same outline with a one-bit shift before forming
+implied joins. Write A, B and C for the signed slacks of the start,
+control and end relative to a side. The slack along the curve is
+
+```text
+A(1 − t)² + 2Bt(1 − t) + Ct²,   0 ≤ t ≤ 1.
+```
+
+Both endpoints must have nonnegative slack. If B is also nonnegative,
+the whole curve is inside. For B negative and A and C positive, divide
+by (1 − t)² and minimize A + 2Bs + Cs² over s = t/(1 − t) ≥ 0.
+Its minimum is A − B²/C. If A or C vanishes, negative B fails near
+that endpoint. Thus containment uses integer signs and B² ≤ AC.
+This is the two-dimensional copositivity criterion, including equality
+at contact. See [Kannike, equations 1 and 2](https://arxiv.org/abs/1205.3781).
+The checker repeats the test one step inward on each side. It uses no
+stationary parameter, derivative solver or numerical tolerance.
+
+## complete weight scans
+
+A separate run asked whether a slot computed from only the two endpoint
+drawings also encloses every intermediate drawing. The CLI and the
+replay used the same unhinted scale of one pixel per font unit.
+Other axes stayed at their defaults. Every encoded post-avar tick in
+each interval was checked. Each row below is a new scan for this
+release.
+
+```text
+family          wght       glyphs      instances   affected    outside    runs
+Raleway         100..900     1071       17548335         84     417453     271
+Fraunces        100..900      698       11436730         20      36044     159
+Source Sans 3   200..900     2478       40602030        174     295895    1699
+total                        4247       69587095        278     749392    2129
+```
+
+The checker matched 2781255440 stored point positions with FreeType
+and tested the frame, envelope and violating sides. Every run in the
+CLI output agreed with the replay. A run ends on a change of sides
+or a return inside. Empty traces accounted for 360470 instances.
+A crossing means an endpoint-derived slot was too small for the
+unhinted trace. A font may use a larger slot or a different scale.
+
+## repeated queries
+
+The [benchmark](experiments/variation/box_benchmark.cpp) used 252 glyph
+selections over the same 30 files. For each font it takes the distinct
+available glyphs in the fixed list in the benchmark, including
+script-specific letters. It verifies stored point equality for each
+of 257 equally spaced weight ticks per glyph before timing. This
+makes 64764 queries per method per round. All six timings rotate through
+all six slots. Every query consumes all four output coordinates.
+
+```text
+operation                    Glyphometry    FreeType BBox    FreeType CBox
+changing weight, ns/query          232.3           1038.3            962.1
+same drawing, ns/query              74.6            124.0             32.4
+```
+
+The changing-weight query uses a compiled glyph and caller-owned
+positions, or a prepared FreeType face, blend selection and unhinted
+glyph load. The static query reuses the final drawing. No Core Graphics
+timing was taken. Three serial process runs per file give 18 rounds.
+For each family take the median time divided by the query count,
+then report the median across families. The median of the 30 paired
+BBox/Glyphometry ratios was 4.35 for changing weights and 1.65 for the
+same drawing. Both favoured Glyphometry on 30 of 30 files. Static CBox
+was faster on every file when a control rectangle sufficed.
+
+The timed loops exclude initialization. Median observed opening time
+was 86 microseconds for FreeType including library initialization
+and 1755 microseconds for Glyphometry. Preparing the selected glyphs
+took another 296 microseconds per font. Opening used a fixed order,
+FreeType first, with no filesystem cache reset. The measurements cover
+a repeated-query workload on one macOS arm64 host. They cannot predict
+one-off latency or throughput on other CPUs.
+
+## reproduce the box comparison
+
+```sh
+cmake --preset release
+cmake --build --preset release --parallel 4 --target glyphometry_cli check_boxes
+cmake -DBIN="$PWD/out/build/release" -DWORK="$PWD/out/boxes" -DTIMING=ON \
+    -P experiments/variation/boxes.cmake
+```
+
+The [driver](experiments/variation/boxes.cmake) runs Raleway offline
+with `-DOFFLINE=ON`. The full comparison checks SHA-256 for each
+download from Google Fonts revision
+`97b86ff6f36da243cc5de16185f9e82eebec2970`. Set
+`-DINVENTORY_ONLY=ON` to skip the three exhaustive scans.
+For the timing table, run `glyphometry-box-benchmark FONT` separately
+three times per file with the other checks idle. Use the `*_ns` arrays
+in their original order. The [validation archive](https://github.com/artofufuk/glyphometry/releases/tag/v0.22.0)
+contains the individual samples, scores, per-glyph reports and replay
+logs. The two full runs agreed byte for byte on all three reports and
+replays. The comparison used Apple Clang 17, FreeType 2.15.0 and
+Core Graphics on macOS 27.2.1. The Apple comparison is omitted on
+other platforms. The core
+library has no dependency on FreeType or Core Graphics.
+
+Both the optimized build and a separate Clang build with address
+and undefined behavior sanitizers passed all 72 tests. The 30
+per-family comparison reports and diagnostic logs agreed between builds.
+The [unit tests](tests/unit/grid_bounds_test.cpp) also checked the
+portable wide product implementation, degenerate contours, all 32
+five-point tag layouts and a positive overshoot smaller than the local
+binary64 spacing. The previous release results below retain their
+original scope.
+
+## glyphometry 0.21.0 validation
 
 ## between variation knots
 

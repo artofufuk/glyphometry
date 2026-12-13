@@ -18,7 +18,7 @@ cmake --install build --prefix "$PWD/install"
 ## use with cmake
 
 ```cmake
-find_package(glyphometry 0.21 CONFIG REQUIRED COMPONENTS core)
+find_package(glyphometry 0.22 CONFIG REQUIRED COMPONENTS core)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry)
 ```
 
@@ -71,8 +71,20 @@ weight tick 6555, one step past the intermediate knot.
 build/glyphometry deviation "$vf" 662 --axis wght=100:900 --lattice --threshold 1
 ```
 
+To size a glyph atlas, check whether the two endpoint drawings leave
+enough space for every intermediate weight. In Raleway, glyph 1043
+crosses the bottom edge for just 13 of 16385 positions.
+
+```sh
+build/glyphometry clip "$vf" 1043 --axis wght=100:900 --endpoints
+```
+
+Use `--all` in place of the glyph ID to check the entire font. Supply
+`--box XMIN YMIN XMAX YMAX` in place of `--endpoints` to check a fixed slot.
+
 ## reference
 
+- [Tight grid bounds and clipping across weights](docs/grid-bounds.md)
 - [C++ geometry and C11 interface](docs/library.md)
 - [Variable outlines, width fitting and interpolation error](docs/variable.md)
 - [Directional extrema and projected widths](docs/support.md)

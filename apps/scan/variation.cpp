@@ -1,13 +1,16 @@
 #include "variation.hpp"
 #include "report.hpp"
 #include <glyphometry/deviation.hpp>
+#include <glyphometry/grid_bounds.hpp>
 #include <glyphometry/support.hpp>
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <sstream>
 #include <stdexcept>
@@ -22,6 +25,8 @@ glyphometry deviation FONT GLYPH|--all --axis TAG=MIN:MAX [--at TAG=VALUE]
                       [--lattice | --sampled 26.6|binary32 [--normalized-knot TAG=VALUE]]
                       [--ppem-scale N]
                       [--threshold UNITS] [--json] [--ci]
+glyphometry clip FONT GLYPH|--all --axis TAG=MIN:MAX (--box XMIN YMIN XMAX YMAX | --endpoints)
+                 [--at TAG=VALUE] [--ppem-scale N] [--json] [--ci]
 glyphometry fit FONT GLYPH... --target MIN:MAX --axis TAG=MIN:MAX [--at TAG=VALUE] [--json]
 glyphometry plan FONT GLYPH|--all --axis TAG=MIN:MAX [--at TAG=VALUE]
                  [--threshold UNITS] [--json]
@@ -47,6 +52,10 @@ mode bounds the curves at those positions only. Instance advances stay exact.
 With --lattice, deviation checks every post-avar F2DOT14 tick on one
 axis at 26.6 precision. Endpoints and fixed values must map exactly to ticks.
 For 26.6 only, --ppem-scale selects an integer multiple of units per em.
+Clip checks every tick on the same grid. Give a closed box in font units
+on the selected 26.6 scale. Runs use inclusive post-avar ticks. With --ci,
+any crossing returns 1. Touching a boundary is allowed. --endpoints uses
+the smallest box enclosing both extremes of the requested axis range.
 )";
 
 using Coordinates = std::map<std::string, Rational>;
@@ -56,6 +65,7 @@ struct Options {
     std::map<std::string, MeasureInterval> intervals;
     Rational threshold{};
     std::optional<MeasureInterval> target;
+    std::optional<std::array<Rational, 4>> box;
     OutlineSampling sampling{OutlinePrecision::exact};
     std::map<std::string, std::vector<Rational>> knots;
     bool machine{}, ci{}, lattice{};
@@ -84,14 +94,25 @@ MeasureInterval read_interval(std::string_view value) {
     return {parse_rational(value.substr(0, colon)), parse_rational(value.substr(colon + 1))};
 }
 
-Options parse(std::span<const std::string> args, bool deviation, bool fit = false) {
+Options parse(std::span<const std::string> args, std::string_view command) {
+    const bool fit = command == "fit", clip = command == "clip";
+    const bool deviation = command == "deviation" || command == "plan";
     Options options;
-    bool threshold = false, scale = false;
+    if (clip) {
+        options.lattice = true;
+        options.sampling.precision = OutlinePrecision::fixed_26_6;
+    }
+    bool threshold = false, scale = false, endpoints = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const auto &token = args[i];
         if (token == "--json" && !options.machine) {
             options.machine = true;
-        } else if (token == "--lattice" && deviation && !fit && options.sampling.precision == OutlinePrecision::exact) {
+        } else if (token == "--endpoints" && clip && !options.box && !endpoints) {
+            endpoints = true;
+        } else if (token == "--box" && clip && !options.box && !endpoints && args.size() - i > 4) {
+            for (auto &value : options.box.emplace())
+                value = parse_rational(args[++i]);
+        } else if (token == "--lattice" && deviation && options.sampling.precision == OutlinePrecision::exact) {
             options.lattice = true;
             options.sampling.precision = OutlinePrecision::fixed_26_6;
         } else if (token == "--sampled" && !fit && options.sampling.precision == OutlinePrecision::exact &&
@@ -110,21 +131,21 @@ Options parse(std::span<const std::string> args, bool deviation, bool fit = fals
             const auto parsed = std::from_chars(value.data(), end, options.sampling.ppem_scale);
             if (parsed.ec != std::errc{} || parsed.ptr != end || !options.sampling.ppem_scale)
                 throw std::invalid_argument("Expected a positive integer ppem scale");
-        } else if (token == "--normalized-knot" && deviation && !fit && i + 1 < args.size()) {
+        } else if (token == "--normalized-knot" && deviation && i + 1 < args.size()) {
             const std::string_view item = args[++i];
             if (item.size() < 6 || item[4] != '=')
                 throw std::invalid_argument("Expected --normalized-knot TAG=VALUE");
             options.knots[std::string(item.substr(0, 4))].push_back(parse_rational(item.substr(5)));
         } else if (token == "--target" && fit && !options.target && i + 1 < args.size()) {
             options.target = read_interval(args[++i]);
-        } else if (token == "--ci" && deviation && !fit && !options.ci) {
+        } else if (token == "--ci" && (deviation || clip) && !options.ci) {
             options.ci = true;
-        } else if (token == "--threshold" && deviation && !fit && !threshold && i + 1 < args.size()) {
+        } else if (token == "--threshold" && deviation && !threshold && i + 1 < args.size()) {
             options.threshold = parse_rational(args[++i]);
             if (options.threshold < 0)
                 throw std::invalid_argument("Expected a nonnegative distance threshold");
             threshold = true;
-        } else if ((token == "--at" || (token == "--axis" && deviation)) && i + 1 < args.size()) {
+        } else if ((token == "--at" || (token == "--axis" && command != "instance")) && i + 1 < args.size()) {
             const std::string_view item = args[++i];
             if (item.size() < 6 || item[4] != '=')
                 throw std::invalid_argument("Expected TAG=VALUE or TAG=MIN:MAX");
@@ -141,10 +162,12 @@ Options parse(std::span<const std::string> args, bool deviation, bool fit = fals
             throw std::invalid_argument("Unknown, repeated or incomplete option " + token);
         }
     }
-    if (deviation && options.intervals.empty())
+    if (clip && !options.box && !endpoints)
+        throw std::invalid_argument("Expected --box XMIN YMIN XMAX YMAX or --endpoints");
+    if (command != "instance" && options.intervals.empty())
         throw std::invalid_argument("Specify at least one --axis TAG=MIN:MAX");
     if (options.lattice && (options.intervals.size() != 1 || !options.knots.empty()))
-        throw std::invalid_argument("--lattice requires one --axis and no extra knots");
+        throw std::invalid_argument("Grid queries require one --axis and no extra knots");
     if (!options.knots.empty() && options.sampling.precision == OutlinePrecision::exact)
         throw std::invalid_argument("--normalized-knot requires --sampled");
     if (scale && options.sampling.precision != OutlinePrecision::fixed_26_6)
@@ -188,6 +211,10 @@ json::object query(const Options &options) {
     for (const auto &[tag, range] : options.intervals)
         ranges[tag] = interval(range);
     json::object result{{"at", std::move(fixed)}, {"ranges", std::move(ranges)}};
+    if (options.box) {
+        const auto &b = *options.box;
+        result["box"] = json::array{b[0].str(), b[1].str(), b[2].str(), b[3].str()};
+    }
     if (options.sampling.precision != OutlinePrecision::exact) {
         result["outline_precision"] = precision_name(options.sampling.precision);
         if (options.sampling.precision == OutlinePrecision::fixed_26_6)
@@ -295,7 +322,7 @@ LatticeOptions lattice_slice(const DeviationOptions &model) {
     const auto tick = [](const Rational &x) {
         const Rational scaled = 16384 * x;
         if (denominator(scaled) != 1)
-            throw std::invalid_argument("--lattice requires endpoints and fixed values on the post-avar F2DOT14 grid");
+            throw std::invalid_argument("Expected endpoints and fixed values on the post-avar F2DOT14 grid");
         return scaled.convert_to<std::int16_t>();
     };
     const auto &range = model.ranges.at(0);
@@ -428,7 +455,7 @@ void fit(const VariableFont &font, std::span<const std::string> args) {
         run.push_back(select(font.font(), args.front()));
         args = args.subspan(1);
     }
-    const auto options = parse(args, true, true);
+    const auto options = parse(args, "fit");
     if (run.empty() || !options.target || options.intervals.size() != 1)
         throw std::invalid_argument("Fit requires glyphs, one --axis and a --target MIN:MAX");
     const auto &[tag, range] = *options.intervals.begin();
@@ -457,6 +484,88 @@ void fit(const VariableFont &font, std::span<const std::string> args) {
                               {"extent", interval(answer.extent)}, {"profile", std::move(profile)},
                               {"solutions", std::move(solutions)}};
     std::cout << json::serialize(report) << '\n';
+}
+
+GridBox clip_box(const std::array<Rational, 4> &box, unsigned scale) {
+    const auto raw = [&](std::size_t index) {
+        const Rational value = box.at(index) * scale;
+        if (denominator(value) != 1 || value < std::numeric_limits<std::int64_t>::min() ||
+            value > std::numeric_limits<std::int64_t>::max())
+            throw std::invalid_argument("Expected box edges on the selected 26.6 grid");
+        return value.convert_to<std::int64_t>();
+    };
+    return GridBox{raw(0), raw(1), raw(2), raw(3)};
+}
+
+void print_clip(const VariableFont &font, const FixedGlyph &glyph, const Options &options,
+                const ClipOptions &range, const ClipProfile &profile) {
+    const auto id = glyph.glyph_id();
+    json::array runs;
+    if (!options.machine)
+        std::cout << "gid " << id << "  " << profile.outside << " of " << profile.vertices << " ticks outside\n";
+    for (const auto &[first, last, sides] : profile.runs) {
+        json::array names;
+        if (sides.left) names.emplace_back("left");
+        if (sides.bottom) names.emplace_back("bottom");
+        if (sides.right) names.emplace_back("right");
+        if (sides.top) names.emplace_back("top");
+        if (options.machine)
+            runs.push_back(json::object{{"first", first}, {"last", last}, {"sides", std::move(names)}});
+        else
+            std::cout << first << ".." << last << ' ' << json::serialize(names) << '\n';
+    }
+    const auto report_box = [&](const char *label, const std::optional<GridBox> &box) -> json::value {
+        if (!box)
+            return nullptr;
+        const auto [l, b, r, t] = *box;
+        const auto units = [&](auto n) { return Rational(n, glyph.scale()).str(); };
+        if (!options.machine)
+            std::cout << label << ' ' << units(l) << ' ' << units(b) << ' ' << units(r) << ' ' << units(t) << '\n';
+        return json::array{units(l), units(b), units(r), units(t)};
+    };
+    auto frame = report_box("frame", profile.frame);
+    auto envelope = report_box("envelope", profile.envelope);
+    if (options.machine)
+        std::cout << json::serialize(json::object{
+            {"schema", "glyphometry.clip/1"}, {"sha256", font.font().sha256()}, {"gid", id},
+            {"units_per_em", glyph.units_per_em()}, {"query", query(options)}, {"scale", glyph.scale()},
+            {"first", range.first}, {"last", range.last}, {"vertices", profile.vertices},
+            {"mode", options.box ? "box" : "endpoints"}, {"frame", std::move(frame)},
+            {"outside", profile.outside}, {"envelope", std::move(envelope)}, {"runs", std::move(runs)}}) << '\n';
+}
+
+int clip(const VariableFont &font, const std::string &selector, const Options &options) {
+    const auto range = lattice_slice(slice(font.space(), options));
+    const bool all = selector == "--all";
+    const std::size_t first = all ? 0 : select(font.font(), selector);
+    const std::size_t end = all ? font.font().glyph_count() : first + 1;
+    ClipOptions scan{range.axis, range.first, range.last, range.fixed, std::nullopt};
+    std::size_t affected = 0, outside = 0;
+    for (auto i = first; i < end; ++i) {
+        const FixedGlyph glyph(font.glyph(static_cast<GlyphId>(i)), options.sampling.ppem_scale);
+        if (options.box && !scan.box)
+            scan.box = clip_box(*options.box, glyph.scale());
+        const auto result = clip_profile(glyph, scan);
+        if (!result.profile)
+            throw Unsupported("Incomplete clipping query at glyph " + std::to_string(i));
+        const auto &profile = *result.profile;
+        affected += profile.outside != 0;
+        outside += profile.outside;
+        if (!all || options.machine || profile.outside)
+            print_clip(font, glyph, options, scan, profile);
+        if (!std::cout)
+            throw std::runtime_error("Cannot write clip report");
+    }
+    if (all) {
+        if (options.machine)
+            std::cout << json::serialize(json::object{
+                {"schema", "glyphometry.clip-summary/1"}, {"sha256", font.font().sha256()},
+                {"query", query(options)}, {"mode", options.box ? "box" : "endpoints"},
+                {"glyphs", end}, {"affected", affected}, {"outside", outside}}) << '\n';
+        else
+            std::cout << affected << " of " << end << " glyphs outside (" << outside << " instances)\n";
+    }
+    return options.ci && affected ? 1 : 0;
 }
 
 int deviations(const VariableFont &font, const std::string &selector, const Options &options) {
@@ -534,9 +643,11 @@ int variation(std::span<const std::string> args) {
         if (args.size() < 3)
             throw std::invalid_argument("Expected a glyph selector");
         const bool query = args[0] != "instance";
-        const auto options = parse(args.subspan(3), query);
+        const auto options = parse(args.subspan(3), args[0]);
         if (args[0] == "plan")
             plan(font, args[2], options);
+        else if (args[0] == "clip")
+            status = clip(font, args[2], options);
         else if (query)
             status = deviations(font, args[2], options);
         else

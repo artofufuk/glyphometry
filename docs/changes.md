@@ -1,5 +1,15 @@
 changes
 
+0.22.0
+
+- add [`grid_bounds` and `clip_profile`](grid-bounds.md) for unhinted
+  quadratic outlines. keep implied joins exact and round the enclosing
+  rectangle outward only at the grid boundary.
+- add `clip` for one glyph or the entire font. check a supplied frame or
+  the union of the endpoint boxes and return the affected tick ranges.
+- compare each side with a separate polynomial sign test. include
+  FreeType and optional Core Graphics measurements in the experiments.
+
 0.21.0
 
 - correct the two off-diagonal coefficients of component transforms in

@@ -1,0 +1,12 @@
+set(revision 97b86ff6f36da243cc5de16185f9e82eebec2970)
+function(fetch name file hash)
+    set(path "${WORK}/${name}.ttf")
+    if(NOT EXISTS "${path}")
+        file(DOWNLOAD "https://raw.githubusercontent.com/google/fonts/${revision}/ofl/${name}/${file}"
+            "${path}" EXPECTED_HASH "SHA256=${hash}" TLS_VERIFY ON TIMEOUT 120)
+    endif()
+    file(SHA256 "${path}" actual)
+    if(NOT actual STREQUAL hash)
+        message(FATAL_ERROR "Unexpected revision of ${name}")
+    endif()
+endfunction()
