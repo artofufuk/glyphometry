@@ -28,10 +28,10 @@ if(EXISTS "${stage}")
     message(FATAL_ERROR "Staging path already exists")
 endif()
 file(MAKE_DIRECTORY "${stage}/${name}")
-file(COPY "${PREFIX}/" DESTINATION "${stage}/${name}" PATTERN "*.tyqkey" EXCLUDE PATTERN "*.ttskey" EXCLUDE)
+file(COPY "${PREFIX}/" DESTINATION "${stage}/${name}" PATTERN "*.tyqkey" EXCLUDE PATTERN "*.ttskey" EXCLUDE PATTERN "*.gmakey" EXCLUDE)
 set(data "${stage}/${name}/share/glyphometry")
 foreach(group components measure atkinson historical bangers raleway tts ownership)
-    file(COPY "${root}/fixtures/${group}" DESTINATION "${data}/fixtures" PATTERN "*.tyqkey" EXCLUDE PATTERN "*.ttskey" EXCLUDE)
+    file(COPY "${root}/fixtures/${group}" DESTINATION "${data}/fixtures" PATTERN "*.tyqkey" EXCLUDE PATTERN "*.ttskey" EXCLUDE PATTERN "*.gmakey" EXCLUDE)
 endforeach()
 file(COPY "${root}/evidence/deep/representation" DESTINATION "${data}/examples")
 file(COPY "${root}/evidence/motion-release/three-dot-motion.pdf" DESTINATION "${data}/examples")
@@ -50,7 +50,7 @@ file(COPY "${root}/docs/ink.md" "${root}/docs/shapes.md" "${root}/docs/sweep.md"
     "${root}/docs/contact.md" "${root}/docs/area.md" "${root}/docs/joins.md"
     "${root}/docs/variable.md" "${root}/docs/font-access.md"
     "${root}/docs/grid-bounds.md" "${root}/docs/support.md" "${root}/docs/mcp.md" "${root}/docs/studio.md" "${root}/docs/tyq.md"
-    "${root}/docs/tts.md" "${root}/docs/ownership.md" "${root}/docs/agents.md" "${root}/docs/mcp-tools.json"
+    "${root}/docs/tts.md" "${root}/docs/ownership.md" "${root}/docs/approval.md" "${root}/docs/agents.md" "${root}/docs/mcp-tools.json"
     "${root}/docs/anchors.md" "${root}/docs/variation-join.md" "${root}/docs/unsubdivide.md"
     "${root}/docs/quadratic-plan.md" "${root}/docs/truetype-plan.md" DESTINATION "${stage}/${name}/docs")
 file(WRITE "${stage}/${name}/START.txt" "glyphometry ${GLYPHOMETRY_VERSION} for macos arm64\n" [=[
@@ -111,6 +111,13 @@ verify the public owner claim without a private key
 
 sample=share/glyphometry/fixtures
 bin/glyphometry-tyq owner "$(cat "$sample/ownership/publisher.txt")" "$sample/components/before.ttf" "$sample/ownership/example.gmow"
+
+verify the independent approval for this copy
+
+work=$(mktemp -d)
+pin=$(bin/glyphometry-tyq start-approval "$(cat "$sample/ownership/publisher.txt")" "$(cat "$sample/ownership/authority.txt")" "$sample/ownership/example.gma")
+ticket=$(bin/glyphometry-tyq prove "$pin" "$sample/ownership/example.gma" "$work/one.gmp" "$sample/components/before.ttf" "$sample/ownership/example.gmow")
+bin/glyphometry-tyq approved "$pin" "$ticket" "$work/one.gmp" "$sample/components/before.ttf" "$sample/ownership/example.gmow"
 ]=])
     execute_process(COMMAND otool -L "${PREFIX}/bin/glyphometry-tyq" OUTPUT_VARIABLE dylibs
         COMMAND_ERROR_IS_FATAL ANY)

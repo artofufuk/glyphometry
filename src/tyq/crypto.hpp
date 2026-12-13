@@ -17,6 +17,8 @@ struct LocalKey { std::string encrypted; Key public_key; };
 
 using Pkey = std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)>;
 LocalKey generate_key(std::string_view password);
+LocalKey generate_authority(std::string_view password);
+enum class SigningRole { publisher, authority };
 LocalKey generate_receiver(std::string_view password);
 Pkey unlock_receiver(std::string_view encrypted, std::string_view password);
 Key extract(EVP_PKEY *key);
@@ -25,11 +27,12 @@ Key extract(EVP_PKEY *key);
 // private material until this noncopyable handle goes out of scope.
 class SigningKey {
 public:
-    SigningKey(std::string_view encrypted, std::string_view password);
+    SigningKey(std::string_view encrypted, std::string_view password, SigningRole role = SigningRole::publisher);
     [[nodiscard]] Key public_key() const;
     [[nodiscard]] Signature sign(std::span<const std::uint8_t> message) const;
 private:
     Pkey key_;
+    SigningRole role_;
 };
 
 bool verify(const Key &, std::span<const std::uint8_t> message, const Signature &);

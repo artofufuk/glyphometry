@@ -3,7 +3,7 @@
   "@type": "SoftwareSourceCode",
   "name": "glyphometry",
   "description": "C++20 font geometry library with C11 bindings, variable font analysis, TrueType compilation, local MCP tools and signed, encrypted font delivery.",
-  "version": "0.35.0",
+  "version": "0.36.0",
   "developmentStatus": "development",
   "codeRepository": "https://github.com/artofufuk/glyphometry",
   "issueTracker": "https://github.com/artofufuk/glyphometry/issues",
@@ -17,6 +17,7 @@
   "keywords": [
     "font geometry", "typography", "Bézier curves", "OpenType", "TrueType",
     "variable fonts", "kerning", "font verification", "Model Context Protocol",
-    "MCP server", "encrypted font delivery", "font ownership signatures", "font proofing"
+    "MCP server", "encrypted font delivery", "font ownership signatures", "font proofing",
+    "Merkle inclusion proofs", "dual approval"
   ]
 }

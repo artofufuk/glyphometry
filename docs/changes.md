@@ -1,5 +1,15 @@
 changes
 
+0.36.0 (unreleased)
+
+- require an independent release signature in the new [approval](approval.md)
+  profile. Verify individual copies against signed sets with Merkle proofs.
+- record successive checkpoints in an operator-managed store. Reject
+  stale proofs and recheck the active edition during limited review.
+  Guarded checks require expiry and an external minimum checkpoint.
+- add approved TTS sealing and opening, detached claim support and an
+  independent approval signature fixture. Preserve the GMOW and TTS bytes.
+
 0.35.0 (unreleased)
 
 - sign [owner claims](ownership.md) for standalone fonts. Issue a

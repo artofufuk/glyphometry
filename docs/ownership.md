@@ -4,6 +4,9 @@ GMOW v1 records a public owner name, a publisher key and a random copy
 identifier for one exact TTF or OTF file. A byte-for-byte copy of a
 stamped font retains this record. A recipient can verify it offline.
 
+Use [two-key approval](approval.md) to require an independent release
+signature, select one copy and reject withdrawn approvals after an update.
+
 Confirm the publisher's `tyq1` address through an independent channel.
 Keep a private register of the source digest, issued copy ID, delivery
 receipt and order reference. Avoid personal data in the public name.

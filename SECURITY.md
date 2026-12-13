@@ -18,7 +18,7 @@ information and check the redistribution rights on any font you send.
 Keep signing and recipient keys, passphrases, private deliveries and
 opened fonts outside the checkout and installed SDK. The archive
 scripts exclude the default private key suffixes and reject files
-with a TYQ or TTS key header. These checks cannot identify transformed
+with a TYQ, GMA or TTS key header. These checks cannot identify transformed
 copies or protect secrets added directly to version control.
 
 Confirm the publisher address independently. Pin a release digest to
@@ -29,6 +29,25 @@ address through a trusted channel. Never attach a key or password to
 an issue. See [TYQ verification](docs/tyq.md#publisher-addresses-and-release-history).
 
 ## owner claims and review
+
+For releases requiring a second signature use
+[two-key approval](docs/approval.md). Authenticate both public addresses
+and the expected first checkpoint independently. Keep the approval key
+offline with a separate custodian. Keep the order's copy ticket outside
+the delivery. A copied proof is public evidence and confers no trust by
+itself. Reject on missing, expired or mismatched evidence. Do not retry
+with `owner` or `open` if approval is required.
+
+Protect the local store and retain its latest checkpoint independently.
+Use [guarded verification](docs/approval.md#guard-against-a-restored-backup)
+to require a signed expiry and reject histories missing that checkpoint
+after a restore. Limit the expiry window to the longest acceptable
+delay in learning about a withdrawal.
+An offline verifier needs signed updates to learn withdrawals. An
+attacker controlling the verifier, its clock or all trusted state can
+defeat local policy. Lock the affected identity and re-enroll after
+key loss or evidence of divergent checkpoints. Do not send a private
+approval list, operator store or customer records with bug reports.
 
 Verify [GMOW](docs/ownership.md) against a separately trusted signing
 address. Require a successful embedded check for marked deliveries.

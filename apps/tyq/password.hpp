@@ -4,7 +4,7 @@
 #include <string_view>
 
 namespace glyphometry::tyq {
-enum class KeyRole { publisher, recipient };
+enum class KeyRole { publisher, recipient, authority };
 
 class Password {
 public:

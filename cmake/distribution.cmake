@@ -20,11 +20,19 @@ function(glyphometry_archive stage name destination)
         file(READ "${directory}/${path}" prefix LIMIT 6 HEX)
         string(TOLOWER "${path}" lower_path)
         if(prefix STREQUAL "5459514b4559" OR prefix STREQUAL "5454534b4559" OR
-                lower_path MATCHES "[.](tyq|tts)key$")
+                prefix STREQUAL "474d414b4559" OR lower_path MATCHES "[.](tyq|tts|gma)key$")
             file(REMOVE_RECURSE "${stage}")
             message(FATAL_ERROR "Refusing to package a private font key at ${path}")
         endif()
         file(SHA256 "${directory}/${path}" hash)
+        if(prefix STREQUAL "474d414c0001" OR prefix MATCHES "^676d613140" OR
+                lower_path MATCHES "[.]gm(a|p|ah|ac)$")
+            if(NOT path MATCHES "^(share/glyphometry/)?fixtures/ownership/example[.]gma$" OR
+               NOT hash STREQUAL "96eaa9cfa29e4cab5b35eb2e898bbe48d5ac097b7823442403d02bbc9a8f5b0f")
+                file(REMOVE_RECURSE "${stage}")
+                message(FATAL_ERROR "Refusing to package an approval list or receipt at ${path}")
+            endif()
+        endif()
         if(prefix STREQUAL "474d4f570001" OR lower_path MATCHES "[.]gmow$")
             if(NOT path MATCHES "^(share/glyphometry/)?fixtures/ownership/example[.]gmow$" OR
                NOT hash STREQUAL "0f89b52c42bb893d021c7b601cd4f93627a239f383f519f5bdd9ac5a6fb71ca1")

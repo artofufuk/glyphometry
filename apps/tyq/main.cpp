@@ -1,3 +1,4 @@
+#include "approval_cli.hpp"
 #include "bridge.hpp"
 #include "crypto.hpp"
 #include "input.hpp"
@@ -56,11 +57,23 @@ void usage() {
         "glyphometry-tyq stamp KEY.tyqkey OWNER FONT NEW_FONT [--password-stdin]\n"
         "glyphometry-tyq attest KEY.tyqkey OWNER FONT NEW.gmow [--password-stdin]\n"
         "glyphometry-tyq owner TRUST FONT [FILE.gmow]\n"
+        "glyphometry-tyq authority-keygen NEW.gmakey [--password-stdin]\n"
+        "glyphometry-tyq authority-public KEY.gmakey [--password-stdin]\n"
+        "glyphometry-tyq approve KEY.gmakey PUBLISHER NEW.gma [--previous CHECKPOINT] [--expires UNIX_SECONDS]\n"
+        "    (--font FONT | --detached FONT RECORD.gmow)... | --empty [--password-stdin]\n"
+        "glyphometry-tyq start-approval PUBLISHER AUTHORITY LIST.gma [NEW_STORE]\n"
+        "glyphometry-tyq update-approval STORE NEXT.gma\n"
+        "glyphometry-tyq approval-head STORE\n"
+        "glyphometry-tyq advance-approval CHECKPOINT NEXT.gma\n"
+        "glyphometry-tyq prove CHECKPOINT LIST.gma NEW.gmp FONT [RECORD.gmow]\n"
+        "glyphometry-tyq approved CHECKPOINT TICKET PROOF.gmp FONT [RECORD.gmow]\n"
         "glyphometry-tyq publish KEY.tyqkey PROJECT.json PROGRAM.json NEW.tyq [--previous FILE.tyq] [--password-stdin]\n"
         "glyphometry-tyq verify TRUST FILE.tyq\n"
         "glyphometry-tyq chain TRUST ROOT.tyq NEXT.tyq [NEXT.tyq ...]\n"
         "glyphometry-tyq render TRUST FILE.tyq PPEM64 NEW.ttf\n"
         "glyphometry-tyq check TRUST FILE.tyq PPEM64 FILE.ttf\n"
+        "CHECKPOINT is a trusted gma1@ value, store:DIRECTORY or guard:MINIMUM:DIRECTORY.\n"
+        "Guarded copy verification requires an expiring approval.\n"
         "TRUST is the lowercase tyq1 address optionally followed by @SHA256.\n";
 }
 } // namespace
@@ -74,6 +87,8 @@ int main(int argc, char **argv) try {
     const bool pipe = std::string_view(argv[argc-1]) == "--password-stdin";
     if (pipe)
         --argc;
+    if (g::approval_command(argc, argv, pipe))
+        return 0;
     if (command == "keygen" && argc == 3) {
         const auto key = g::generate_key(g::Password{}.read(pipe, true));
         g::save(argv[2], key.encrypted.data(), key.encrypted.size());

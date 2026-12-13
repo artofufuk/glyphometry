@@ -41,6 +41,7 @@ struct KeyProfile {
     int type;
 };
 constexpr KeyProfile signing{{'T','Y','Q','K','E','Y',0,1}, EVP_PKEY_ED25519};
+constexpr KeyProfile approving{{'G','M','A','K','E','Y',0,1}, EVP_PKEY_ED25519};
 constexpr KeyProfile receiving{{'T','T','S','K','E','Y',0,1}, EVP_PKEY_X25519};
 constexpr int salt = 8, nonce = salt + 16, body = nonce + 12, tag = body + 32;
 using Record = std::array<unsigned char, tag + 16>;
@@ -110,18 +111,23 @@ LocalKey generate(std::string_view password, const KeyProfile &profile) {
 } // namespace
 
 LocalKey generate_key(std::string_view password) { return generate(password, signing); }
+LocalKey generate_authority(std::string_view password) { return generate(password, approving); }
 LocalKey generate_receiver(std::string_view password) { return generate(password, receiving); }
 Pkey unlock_receiver(std::string_view data, std::string_view password) {
     return unlock(data, password, receiving);
 }
 
-SigningKey::SigningKey(std::string_view data, std::string_view password) : key_(unlock(data, password, signing)) {}
+SigningKey::SigningKey(std::string_view data, std::string_view password, SigningRole role)
+    : key_(unlock(data, password, role == SigningRole::authority ? approving : signing)), role_(role) {}
 
 Key SigningKey::public_key() const {
     return extract(key_.get());
 }
 
 Signature SigningKey::sign(std::span<const std::uint8_t> message) const {
+    constexpr std::array<std::uint8_t, 8> approval{'G','M','A','L',0,1,0,0};
+    const bool approval_header = message.size() == 156 && std::equal(approval.begin(), approval.end(), message.begin());
+    require(approval_header == (role_ == SigningRole::authority), "Signing key role mismatch");
     const ErrorScope errors;
     Digest ctx(EVP_MD_CTX_new(), EVP_MD_CTX_free);
     Signature out{};

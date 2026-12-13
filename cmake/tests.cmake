@@ -371,6 +371,11 @@ if(TARGET glyphometry_studio)
 endif()
 
 if(TARGET glyphometry_tyq)
+    add_executable(approval_test tests/unit/approval_test.cpp)
+    target_link_libraries(approval_test PRIVATE glyphometry_tyq OpenSSL::Crypto)
+    target_include_directories(approval_test PRIVATE src/tyq)
+    add_test(NAME approval COMMAND approval_test "${fixtures}/components/before.ttf")
+    set_tests_properties(approval PROPERTIES RUN_SERIAL TRUE)
     add_executable(ownership_test tests/unit/ownership_test.cpp)
     target_link_libraries(ownership_test PRIVATE glyphometry_tyq OpenSSL::Crypto)
     target_include_directories(ownership_test PRIVATE src/tyq src/support)
@@ -384,6 +389,15 @@ if(TARGET glyphometry_tyq)
     endforeach()
     glyphometry_cpp_test(tyq tyq_test tests/unit/tyq_test.cpp glyphometry_tyq OpenSSL::Crypto Threads::Threads)
     if(TARGET glyphometry_tyq_cli)
+        set(approval_tts "")
+        if(TARGET glyphometry_tts_cli)
+            set(approval_tts "$<TARGET_FILE:glyphometry_tts_cli>")
+        endif()
+        add_test(NAME approval_cli COMMAND "${CMAKE_COMMAND}"
+            "-DCLI=$<TARGET_FILE:glyphometry_tyq_cli>" "-DMCP=$<TARGET_FILE:glyphometry_mcp>"
+            "-DTTS=${approval_tts}" "-DRECIPE=${CMAKE_CURRENT_SOURCE_DIR}/examples/typeface/studio.json"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/approval.cmake")
+        set_tests_properties(approval_cli PROPERTIES RUN_SERIAL TRUE)
         add_test(NAME ownership_vector COMMAND "${CMAKE_COMMAND}"
             "-DCLI=$<TARGET_FILE:glyphometry_tyq_cli>" "-DFIXTURES=${fixtures}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/ownership_vector.cmake")

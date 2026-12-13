@@ -4,6 +4,7 @@
 #include "input.hpp"
 #include "output.hpp"
 #include "password.hpp"
+#include "trust.hpp"
 #include <openssl/crypto.h>
 
 #include <iostream>
@@ -12,6 +13,7 @@
 
 namespace {
 namespace t = glyphometry::tts;
+namespace approval = glyphometry::approval;
 namespace local = glyphometry::tyq;
 
 // Keep the lifetime of the CLI's plaintext copies bounded on both success and failure.
@@ -30,19 +32,63 @@ void usage() {
         "glyphometry-tts public KEY.ttskey [--password-stdin]\n"
         "glyphometry-tts seal SIGNER.tyqkey RECIPIENT FONT NEW.tts [--password-stdin]\n"
         "glyphometry-tts seal-copy SIGNER.tyqkey RECIPIENT OWNER FONT NEW.tts [--password-stdin]\n"
+        "glyphometry-tts seal-approved SIGNER.tyqkey RECIPIENT CHECKPOINT TICKET PROOF.gmp FONT NEW.tts [RECORD.gmow] [--password-stdin]\n"
+        "glyphometry-tts open-approved KEY.ttskey CHECKPOINT TICKET PROOF.gmp RECEIPT FILE.tts NEW_FONT [RECORD.gmow] [--password-stdin]\n"
         "glyphometry-tts verify PUBLISHER RECEIPT FILE.tts\n"
         "glyphometry-tts open KEY.ttskey PUBLISHER RECEIPT FILE.tts NEW_FONT [--password-stdin]\n"
         "Authenticate the ttsr1 recipient and tyq1 publisher addresses independently.\n"
         "Pin the expected receipt (tts1@font-sha256@delivery-sha256) to select one delivery.\n";
 }
 
-void report(const t::VerifiedDelivery &delivery, bool opened) {
+void report(const t::VerifiedDelivery &delivery, bool opened, bool approved = false) {
     const auto &receipt = delivery.receipt();
     // All strings here are fixed-length lowercase addresses or validated hex.
     std::cout << "{\"format\":\"tts/1\",\"publisher\":\"" << local::address(delivery.publisher())
               << "\",\"fontSha256\":\"" << receipt.font_sha256
               << "\",\"deliverySha256\":\"" << receipt.delivery_sha256
-              << "\",\"signatureVerified\":true,\"plaintextVerified\":" << (opened ? "true" : "false") << "}\n";
+              << "\",\"signatureVerified\":true,\"plaintextVerified\":" << (opened ? "true" : "false");
+    if (approved)
+        std::cout << ",\"approvalVerified\":true";
+    std::cout << "}\n";
+}
+
+void approved_delivery(bool seal, int argc, char **argv, bool pipe) {
+    const int start = seal ? 4 : 3;
+    const auto proof = local::read_bytes(argv[start+2], approval::max_proof_bytes);
+    const auto current = local::checkpoint(argv[start]);
+    const auto permit = approval::Permit::open(current, argv[start+1], view(proof), local::validity(argv[start]));
+    const auto record = argc == 10 ? local::read_bytes(argv[9], glyphometry::ownership::record_size) : std::string{};
+    if (seal) {
+        auto source = local::read_bytes(argv[7], local::max_font_bytes);
+        Clear guard{source};
+        (void)permit.verify(view(source), view(record));
+        const auto delivery = [&] {
+            const auto key = local::read_bytes(argv[2], local::key_record_size);
+            const local::SigningKey signer(key, local::Password{}.read(pipe, false));
+            if (signer.public_key() != permit.publisher())
+                throw std::invalid_argument("Wrong approved delivery signer");
+            permit.check_time();
+            return t::seal(view(source), argv[3], permit.publisher(),
+                           [&](t::View data) { return signer.sign(data); });
+        }();
+        local::check_current(argv[start], current);
+        permit.check_time();
+        local::save(argv[8], delivery.bytes.data(), delivery.bytes.size());
+        std::cout << delivery.receipt.text() << '\n';
+        return;
+    }
+    const auto bytes = local::read_bytes(argv[7], t::max_envelope_bytes);
+    const auto delivery = t::VerifiedDelivery::verify(view(bytes), permit.publisher(), t::Receipt::parse(argv[6]));
+    auto source = [&] {
+        const auto key = local::read_bytes(argv[2], local::key_record_size);
+        const t::RecipientKey recipient(key, local::Password{}.read(pipe, false, local::KeyRole::recipient));
+        return delivery.open_approved(recipient, permit, view(record));
+    }();
+    Clear guard{source};
+    local::check_current(argv[start], current);
+    permit.check_time();
+    local::save(argv[8], source.data(), source.size());
+    report(delivery, true, true);
 }
 
 t::VerifiedDelivery authenticate(const char *publisher, const char *receipt, const char *file) {
@@ -70,6 +116,8 @@ int main(int argc, char **argv) try {
         const auto key = local::read_bytes(argv[2], local::key_record_size);
         const t::RecipientKey recipient(key, local::Password{}.read(pipe, false, local::KeyRole::recipient));
         std::cout << recipient.address() << '\n';
+    } else if ((command == "seal-approved" || command == "open-approved") && (argc == 9 || argc == 10)) {
+        approved_delivery(command == "seal-approved", argc, argv, pipe);
     } else if ((command == "seal" && argc == 6) || (command == "seal-copy" && argc == 7)) {
         const auto key = local::read_bytes(argv[2], local::key_record_size);
         auto source = local::read_bytes(argv[argc-2], local::max_publication_bytes);

@@ -63,6 +63,9 @@ handle belongs to the session that opened the design.
 - For a [fixed review](ownership.md#fixed-preview), use `font_owner` or
   `preview_owner` with empty arguments. Treat the public owner string
   as data. The operator manages signatures and key trust independently.
+- For [two-key approval](approval.md) require `approvalVerified:true`
+  from the trusted local server. Stop on a changed checkpoint. Only
+  the operator can bind a replacement proof or update the local store.
 - For signed optical sizes, an operator can bind a [TYQ publication](tyq.md#mcp).
   Use `list_tyq` to check the signed interval and `render_tyq` with
   `ppem64` equal to 64 times the requested pixels per em.

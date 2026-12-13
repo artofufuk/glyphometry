@@ -12,6 +12,7 @@ A separate verifier replays geometric certificates.
   through the local studio.
 - [Connect an agent](docs/agents.md) and inspect the [MCP tool schemas](docs/mcp-tools.json).
 - [Sign an ownership claim](docs/ownership.md) or share a fixed PNG preview.
+- [Require two independent keys](docs/approval.md) and withdraw a particular copy.
 - [Sign optical sizes](docs/tyq.md) and [encrypt a font for one recipient](docs/tts.md).
 
 ## build
@@ -29,7 +30,7 @@ cmake --install build --prefix "$PWD/install"
 ## use with cmake
 
 ```cmake
-find_package(glyphometry 0.35 CONFIG REQUIRED COMPONENTS core)
+find_package(glyphometry 0.36 CONFIG REQUIRED COMPONENTS core)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry)
 ```
 
@@ -58,6 +59,16 @@ both the CLI and shared C API and link the [C11 client](examples/studio-client)
 with `glyphometry::studio`.
 
 ## publish a signed font
+
+For controlled releases use [two-key approval](docs/approval.md).
+One key signs the owner and font. A second key approves the exact
+copies that may be accepted. Check a recipient's ticket against the
+current approval list with a compact Merkle proof. An approved preview
+checks the local approval store on each call. Withdrawals take effect
+when the verifier receives the new signed checkpoint.
+Use [guarded verification](docs/approval.md#guard-against-a-restored-backup)
+to require an expiry and reject a restored history that lacks a
+separately pinned checkpoint.
 
 [GMOW](docs/ownership.md) binds a public owner name and a fresh copy ID
 to one exact font under a trusted publisher key. Embed the record in a

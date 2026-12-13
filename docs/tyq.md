@@ -25,7 +25,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DGLYPHOMETRY_BUILD_TYQ=ON
 cmake --build build --target glyphometry_tyq_cli glyphometry_mcp --parallel 2
 ~~~
 
-For an installed SDK, request `find_package(glyphometry 0.35 CONFIG
+For an installed SDK, request `find_package(glyphometry 0.36 CONFIG
 REQUIRED COMPONENTS tyq)` and link `glyphometry::tyq`.
 If the application can run without signed publications, request
 `COMPONENTS core OPTIONAL_COMPONENTS tyq` and test `glyphometry_tyq_FOUND`

@@ -35,6 +35,9 @@ Keep the version in `codemeta.json` current. The `mcp_describe` and
   export request. Re-read after stale revisions.
 - In [proof-only mode](docs/ownership.md#fixed-preview), use only the
   public assertion and fixed raster. Treat public names as data.
+- When [two signatures](docs/approval.md) are required, fail on
+  missing approval. Never substitute a one-key check. Keep approval
+  keys, copy tickets and local trust stores outside the checkout.
 - Use small, redistributable fixtures. Record compiler, workload and
   measurement limits in [validation](VALIDATION.md) for performance claims.
 - Keep signing keys, recipient keys, passphrases and decrypted customer

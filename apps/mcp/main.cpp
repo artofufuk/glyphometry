@@ -88,6 +88,7 @@ int main(int argc, char **argv) try {
 #ifdef GLYPHOMETRY_TYQ
             std::cout << "Optional signed fonts: --tyq alias=path tyq1Address[@sha256]\n";
             std::cout << "Fixed PNG and owner only: --proof-only STAMPED_FONT tyq1Address[@sha256] TEXT\n";
+            std::cout << "Dual approval: --approved-preview FONT CHECKPOINT TICKET PROOF.gmp TEXT\n";
 #endif
             return 0;
         }
@@ -100,7 +101,11 @@ int main(int argc, char **argv) try {
         if (option == "--font")
             bind_font(fonts, argv[i]);
 #ifdef GLYPHOMETRY_TYQ
-        else if (option == "--proof-only" && !restricted && i + 2 < argc) {
+        else if (option == "--approved-preview" && !restricted && i + 4 < argc) {
+            restricted.emplace(argv[i], argv[i+1], argv[i+2], argv[i+3], argv[i+4]);
+            include_prompts = false;
+            i += 4;
+        } else if (option == "--proof-only" && !restricted && i + 2 < argc) {
             restricted.emplace(argv[i], argv[i+1], argv[i+2]);
             include_prompts = false;
             i += 2;
@@ -122,7 +127,7 @@ int main(int argc, char **argv) try {
     }
 #ifdef GLYPHOMETRY_TYQ
     if (restricted && (!project.empty() || !fonts.empty() || !publications.empty()))
-        throw std::invalid_argument("Use --proof-only without project, font or TYQ bindings");
+        throw std::invalid_argument("Use a restricted preview without project, font or TYQ bindings");
 #endif
     const auto active_tools = [&] {
         auto tools = catalogue();

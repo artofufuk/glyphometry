@@ -12,3 +12,9 @@
 !/fixtures/tts/parcel.tts
 *.[gG][mM][oO][wW]
 !/fixtures/ownership/example.gmow
+*.[gG][mM][aA][kK][eE][yY]
+*.[gG][mM][aA]
+*.[gG][mM][pP]
+*.[gG][mM][aA][hH]
+*.[gG][mM][aA][cC]
+!/fixtures/ownership/example.gma

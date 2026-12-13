@@ -15,6 +15,11 @@ tools expose program bounds and render signed-source TTF instances.
 For a limited review, [proof-only mode](ownership.md#fixed-preview)
 offers just `font_owner` and `preview_owner`. It accepts a signed font
 and fixed text from the operator. Studio calls and prompts are disabled.
+For [two-key review](approval.md#limited-review) use `--approved-preview`
+with a local approval store. A changed checkpoint invalidates the
+running preview. A tool request cannot select the store, key or proof.
+For offline review select [guarded verification](approval.md#guard-against-a-restored-backup)
+to require a signed expiry and a separately retained minimum checkpoint.
 
 For offline discovery, run `glyphometry-mcp --describe`. The
 [checked-in JSON](mcp-tools.json) covers the unbound server. See the

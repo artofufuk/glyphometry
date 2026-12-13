@@ -225,4 +225,19 @@ Bytes VerifiedDelivery::open(const RecipientKey &recipient, std::stop_token stop
     }
     return font;
 }
+
+Bytes VerifiedDelivery::open_approved(const RecipientKey &recipient, const approval::Permit &permit,
+                                      View detached, std::stop_token stop) const {
+    require(permit.publisher() == publisher_, "Delivery differs from approved publisher");
+    permit.check_time();
+    auto font = open(recipient, stop);
+    try {
+        (void)permit.verify(font, detached);
+        check_running(stop);
+    } catch (...) {
+        OPENSSL_cleanse(font.data(), font.size());
+        throw;
+    }
+    return font;
+}
 } // namespace glyphometry::tts

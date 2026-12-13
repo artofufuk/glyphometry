@@ -1,6 +1,6 @@
 #pragma once
 
-#include <glyphometry/tyq.hpp>
+#include <glyphometry/approval.hpp>
 
 namespace glyphometry::tts {
 
@@ -57,6 +57,10 @@ public:
     [[nodiscard]] const Receipt &receipt() const noexcept { return receipt_; }
     // The caller owns the returned plaintext and determines its lifetime.
     [[nodiscard]] Bytes open(const RecipientKey &, std::stop_token stop = {}) const;
+    // No plaintext leaves this call unless both the delivery and exact
+    // approved copy authenticate. A detached claim must be supplied separately.
+    [[nodiscard]] Bytes open_approved(const RecipientKey &, const approval::Permit &, View detached = {},
+                                      std::stop_token stop = {}) const;
 private:
     VerifiedDelivery(Bytes authenticated, tyq::PublicKey publisher, Receipt receipt);
     Bytes authenticated_;

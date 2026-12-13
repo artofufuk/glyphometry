@@ -5,6 +5,11 @@ encrypted delivery with its [TYQ](tyq.md) publisher key. The recipient
 can check the signature before unlocking a separate decryption key.
 Opening returns the original bytes, including any embedded font metadata.
 
+For a second independent release signature use
+[seal-approved and open-approved](approval.md#encrypted-transport).
+Those commands require the current checkpoint, the expected copy ticket
+and a Merkle proof in addition to the TTS delivery checks.
+
 The SHA-256 of those bytes identifies the font revision. Two files
 with the same outlines and different names or timestamps have different
 identities. Two deliveries of identical bytes keep that identity and
@@ -27,7 +32,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
 cmake --build build --target glyphometry_tyq_cli glyphometry_tts_cli --parallel 2
 ~~~
 
-For an installed SDK, request `find_package(glyphometry 0.35 CONFIG
+For an installed SDK, request `find_package(glyphometry 0.36 CONFIG
 REQUIRED COMPONENTS tts)` and link `glyphometry::tts`. For an optional
 feature use `COMPONENTS core OPTIONAL_COMPONENTS tts` and check
 `glyphometry_tts_FOUND`. The [C++20 API](../include/glyphometry/tts.hpp)

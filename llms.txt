@@ -24,6 +24,8 @@ Start with the task guide and the JSON catalogue. A running server can expose mo
 
 ## publication and verification
 
+- [Two-key approval](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/approval.md) covers Merkle proofs, copy tickets, withdrawal and local trust stores.
+
 - [GMOW](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/ownership.md) covers signed font ownership claims, per-copy identifiers and restricted PNG review.
 
 - [TYQ](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/tyq.md) specifies signed optical spacing and release history.

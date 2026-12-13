@@ -1,3 +1,37 @@
+# glyphometry 0.36.0 development checks
+
+All 132 Release tests passed locally on macOS arm64 with Apple Clang 17,
+Boost 1.92 and OpenSSL 4.1.0. Experiments and the shared C API were
+enabled. With Clang 22.1.8 and OpenSSL 3.6.3, 14 focused tests passed
+under AddressSanitizer and UndefinedBehaviorSanitizer with leak detection
+disabled. Five installed client configurations exercised the SDK.
+
+~~~sh
+ctest --test-dir build --output-on-failure \
+  -R '^(approval|approval_cli|ownership|ownership_vector|tts|tts_cli|tts_vector|tyq|tyq_crypto|tyq_cli|mcp_transport|mcp_describe|design_workflow|agent_docs)$'
+~~~
+
+The [approval tests](tests/unit/approval_test.cpp) check all proof
+positions for tree sizes 1 through 9, 15 through 17 and 31 through 33.
+They alter each byte of a five-copy list, change and truncate proofs,
+swap valid copies, mix record modes and check duplicate entries,
+expiry, key roles, wrong parents and replay. The [CLI checks](tests/cli/approval.cmake)
+cover encrypted delivery, withdrawal and the restricted preview. They
+also remove the latest signed update and check that an independent
+minimum checkpoint prevents acceptance of the restored older copy.
+The guarded profile rejects unbounded approvals in the CLI, MCP and
+both directions of encrypted delivery.
+
+Apple CryptoKit signed the [public example](docs/approval.md#check-the-public-example)
+with disposable keys. In a separate local check, CryptoKit verified a
+five-copy list produced by the C++ implementation. An iterative tree
+calculation reproduced its signed root. In a live stdio session the
+same preview request returned a PNG before withdrawal and an error
+after updating the local store without restarting the server.
+
+These checks cover local verification with protected state. They do
+not establish that every verifier has the latest checkpoint.
+
 # glyphometry 0.35.0 development checks
 
 All 130 Release tests passed locally on macOS arm64 with Apple Clang 17,
