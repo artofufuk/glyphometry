@@ -24,6 +24,11 @@ frame when reporting a difference. For the grid conversion tests use
 ctest --test-dir build --output-on-failure -R 'quadratic_plan|truetype_|conversion_replay'
 ```
 
+For a change to the [native SDK](docs/native-plugins.md), also test an
+installed C-only host and a module built with `BUILD_PLUGIN_HOST=OFF`.
+Keep the published prefix of a versioned table intact. Check cancellation,
+a stale document revision and ownership of results after module unload.
+
 ## describe a change
 
 - State the observable result and the command or API call that shows it.

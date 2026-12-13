@@ -1,5 +1,10 @@
 outline math for font tools
 
+For editor integrations, start with [native plugins](native-plugins.md).
+The C11 interface accepts [nodes and handles](anchors.md) and exports
+[stored TrueType points](grid.md). The C++ [inverse subdivision](unsubdivide.md)
+operation recovers a polynomial segment across related masters.
+
 See [font access](font-access.md) for Unicode coverage, single-character
 lookup and the lifetime of a font snapshot.
 See [variable fonts](variable.md) for axis normalization, native

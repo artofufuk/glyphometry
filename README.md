@@ -20,13 +20,26 @@ cmake --install build --prefix "$PWD/install"
 ## use with cmake
 
 ```cmake
-find_package(glyphometry 0.28 CONFIG REQUIRED COMPONENTS core)
+find_package(glyphometry 0.29 CONFIG REQUIRED COMPONENTS core)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry)
 ```
 
 Request the `verifier` component and link `glyphometry::verifier` for
 independent replay. Set `GLYPHOMETRY_BUILD_SHARED_C_API=ON` to build the
 shared C11 library.
+
+## editor plugins
+
+An editor can [load C11 modules](docs/native-plugins.md) and preview changes
+to every master of a glyph as a single edit. Commit the proposal only
+while its source revision is current. The [sample host and modules](examples/native-plugins)
+remove a subdivision point, plan TrueType points and inspect interpolation
+between masters. Plugins use a function table supplied by the host.
+
+Use [anchor arrays](docs/anchors.md) to exchange paths with a drawing
+application. [Restore a Bézier segment](docs/unsubdivide.md) when a node
+can be removed exactly across all masters, or [export stored grid points](docs/grid.md)
+with an explicit error limit.
 
 ## example
 

@@ -81,6 +81,11 @@ if(NOT DEFINED FULL_PREFIX OR CHECK_SHARED_C_API)
         ${configure_options} "-DTEST_INSTALL_PREFIX=${WORK}/relocated full")
     run(c-build "${CMAKE_COMMAND}" --build "${c_build}" --config Release --parallel "${JOBS}")
     run(c-run "${CMAKE_CTEST_COMMAND}" --test-dir "${c_build}" -C Release --output-on-failure)
+    set(plugin_build "${WORK}/native-plugins")
+    run(plugin-configure "${CMAKE_COMMAND}" -S "${SOURCE}/examples/native-plugins" -B "${plugin_build}"
+        ${configure_options} "-DCMAKE_PREFIX_PATH=${WORK}/relocated full" -DCMAKE_DISABLE_FIND_PACKAGE_Boost=ON)
+    run(plugin-build "${CMAKE_COMMAND}" --build "${plugin_build}" --config Release --parallel "${JOBS}")
+    run(plugin-run "${CMAKE_CTEST_COMMAND}" --test-dir "${plugin_build}" -C Release --output-on-failure)
 endif()
 consumer(full-unknown "${WORK}/relocated full" missing-unknown_component)
 run(core-configure "${CMAKE_COMMAND}" -S "${SOURCE}" -B "${WORK}/core-build"
@@ -88,6 +93,11 @@ run(core-configure "${CMAKE_COMMAND}" -S "${SOURCE}" -B "${WORK}/core-build"
 run(core-build "${CMAKE_COMMAND}" --build "${WORK}/core-build" --config Release --parallel "${JOBS}")
 relocate_install(core "${WORK}/core-build")
 consumer(core "${WORK}/relocated core" core)
+# A module links against headers alone, including a core-only installation.
+run(module-configure "${CMAKE_COMMAND}" -S "${SOURCE}/examples/native-plugins" -B "${WORK}/modules"
+    ${configure_options} "-DCMAKE_PREFIX_PATH=${WORK}/relocated core" -DBUILD_PLUGIN_HOST=OFF
+    -DCMAKE_DISABLE_FIND_PACKAGE_Boost=ON)
+run(module-build "${CMAKE_COMMAND}" --build "${WORK}/modules" --config Release --parallel "${JOBS}")
 foreach(component verifier motion_weights c_api unknown_component)
     consumer("core-${component}" "${WORK}/relocated core" "missing-${component}")
 endforeach()

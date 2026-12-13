@@ -1,5 +1,19 @@
 changes
 
+0.29.0 (unreleased)
+
+- add a [native C11 plugin interface](native-plugins.md). preview
+  multi-master changes on immutable drawings and publish them as one
+  undoable edit. reject stale and incomplete proposals.
+- import and export [anchors and handles](anchors.md) in contour order.
+  opt into cubic degree elevation and reject precision loss on export.
+- [remove subdivision points](unsubdivide.md) at a common rational cut
+  after checking every reconstructed control. expose the operation to
+  native plugins.
+- expose [shared TrueType point planning](grid.md) and interpolation
+  hazards to C clients. build the example host and three modules with
+  a C compiler against the installed package.
+
 0.28.0 (unreleased)
 
 - convert matched cubic masters to [quadratics](quadratic-plan.md)

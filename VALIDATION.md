@@ -1,4 +1,110 @@
-# glyphometry 0.28.0 development checks
+# glyphometry 0.29.0 development checks
+
+## editor transactions
+
+The C11 [sample host](examples/native-plugins/host.c) loads a module,
+requests a preview and unloads the module before reading the findings
+or committing the edit. Tests use two cubic arches of opposite heights
+with a node at the midpoint of each arch.
+
+```text
+remove_node    recovered t = 1/2 and reduced both contours from 3 to 2 anchors
+grid_fit       stored 8 points per master and implied 5 at one unit of tolerance
+inspect        reported zero area and two control collapses at t = 1/2
+```
+
+The two edits finished at revision 4 after commit, undo and redo.
+Inspection left the original revision unchanged. The [C tests](tests/unit/editor_test.c)
+also check truncated descriptors, incomplete edits, incompatible
+topology, errors ignored by a plugin, invalid finding indices, rollback,
+cancellation, bounded history and cross-document commits.
+
+In the [concurrency test](tests/unit/editor_concurrency_test.cpp),
+eight threads race to publish one preview. One succeeds and seven
+observe a stale revision. A second test pauses a worker while the host
+replaces the drawing. Undo restores the previous geometry but the old
+preview stays invalid. The Release run passed 100 repetitions.
+
+On macOS arm64, the 0.29.0 shared library exported all 52 C symbols
+from 0.28.0 and 31 additional C symbols. A client built against the old
+C header passed the static and variable font tests with the new shared
+library. The three C modules linked only to the system runtime. The
+[packaging test](tests/packaging/check.cmake) builds them against a
+relocated core-only installation with Boost discovery disabled. It also
+runs the C host against a relocated shared library.
+
+The Release and combined AddressSanitizer and UndefinedBehaviorSanitizer
+builds each passed all 98 tests with the shared C library and experiments
+enabled. A separate LLVM 22 ThreadSanitizer build ran the static editor,
+grid, anchor, inverse subdivision and three plugin tests. The editor
+concurrency test passed another 20 repetitions in that build. These are
+local arm64 results. The sanitizer runs exercise specific paths and do
+not establish absence of defects on other inputs or platforms.
+
+## editor geometry
+
+These checks used the same three CFF fonts and DejaVu Sans 2.36 as the
+[conversion study](#rounding-outlines). Empty glyphs count toward the
+inventory and have no segment to subdivide.
+
+```text
+font                 glyphs    anchors    split pairs    grid points    implied
+Source Code Pro        1568      23884           1561          43026      14774
+Source Sans 3          2478      41697           2469          77591      25737
+Source Serif 4         1464      32233           1453          56492      16287
+DejaVu Sans 2.36       6253     149683           6190         192968      32154
+total                 11763     247497          11673         370077      88952
+```
+
+- [Anchor replay](experiments/reader/anchor_roundtrip.c) exported each
+  contour with exact binary64 conversion, imported it again and compared
+  the path callbacks in order. No coordinates or segment types differed.
+- [Inverse subdivision](experiments/reader/unsubdivide.cpp) selected a
+  segment in each nonempty glyph and made a second master by rational
+  affine transformation. Endpoint values and tangents determined the
+  split pieces independently of the recovery code. All 11,673 pairs
+  recovered the original controls and cut parameter, including 5,838
+  cases at the contour start. The second masters are synthetic.
+- [Grid replay](experiments/reader/grid_roundtrip.c) expanded the stored
+  points independently, compared the decoded anchors and repeated the
+  export with zero grid tolerance. Stored coordinates, on-curve flags
+  and implied counts agreed across 27,040 contours.
+
+## reproduce the editor checks
+
+Use the [native build instructions](docs/native-plugins.md#build-the-example)
+for the installed example. The corpus checks require the optional
+experiments build, including the FreeType development files. The
+conversion script checks pinned font hashes before use.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DGLYPHOMETRY_BUILD_SHARED_C_API=ON -DGLYPHOMETRY_BUILD_EXPERIMENTS=ON
+cmake --build build --parallel 3
+ctest --test-dir build --output-on-failure
+ctest --test-dir build -R '^editor_concurrency$' --repeat until-fail:100
+cmake -DBIN="$PWD/build" -DWORK="$PWD/build/fonts" -P experiments/conversion/reproduce.cmake
+for tool in reader_anchor_roundtrip reader_unsubdivide reader_grid_roundtrip
+do
+    "build/$tool" build/fonts/*-Regular.otf fixtures/historical/DejaVuSans-2.36.ttf
+done
+```
+
+For a separate ThreadSanitizer build, choose a Clang toolchain with
+the corresponding runtime. Leave the shared library off here to
+exercise the statically linked host.
+
+```sh
+flags="-O1 -g -fsanitize=thread -fno-omit-frame-pointer"
+cmake -S . -B build-thread -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+    -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+    -DCMAKE_C_FLAGS_RELWITHDEBINFO="$flags" -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="$flags"
+cmake --build build-thread --parallel 3 --target editor_concurrency_test editor_test \
+    grid_test anchors_test unsubdivide_test gm_inspect gm_remove_node gm_grid_fit glyphometry-host
+ctest --test-dir build-thread -R '^(editor|grid|anchors|unsubdivide|plugin_.*)$' --output-on-failure
+ctest --test-dir build-thread -R '^editor_concurrency$' --repeat until-fail:20 --output-on-failure
+```
+
+## glyphometry 0.28.0 development checks
 
 ## rounding outlines
 

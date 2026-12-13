@@ -7,6 +7,20 @@ target_link_libraries(glyphometry_support PRIVATE Boost::headers)
 set_target_properties(glyphometry_support PROPERTIES
     EXPORT_NAME support POSITION_INDEPENDENT_CODE ON CXX_EXTENSIONS OFF)
 
+# A native module needs just the C headers. The host supplies the function
+# table at run time, even when it uses the static engine internally.
+add_library(glyphometry_plugin_sdk INTERFACE)
+add_library(glyphometry::plugin_sdk ALIAS glyphometry_plugin_sdk)
+set_target_properties(glyphometry_plugin_sdk PROPERTIES EXPORT_NAME plugin_sdk)
+target_include_directories(glyphometry_plugin_sdk INTERFACE
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+    "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
+set(glyphometry_c_sources
+    src/c_api/anchors.cpp
+    src/c_api/c_api.cpp
+    src/c_api/editor.cpp
+    src/c_api/grid.cpp)
+
 add_library(glyphometry STATIC
     src/font/cff.cpp
     src/font/font.cpp
@@ -48,6 +62,7 @@ add_library(glyphometry STATIC
     src/geometry/placement.cpp
     src/geometry/quadratic_plan.cpp
     src/geometry/truetype_plan.cpp
+    src/geometry/unsubdivide.cpp
     src/geometry/glyph_tools.cpp
     src/geometry/master_hazards.cpp
     src/geometry/self_intersection.cpp
@@ -63,7 +78,7 @@ add_library(glyphometry STATIC
     src/components/components.cpp
     src/motion/motion.cpp
     src/profile/extents.cpp
-    src/c_api/c_api.cpp
+    ${glyphometry_c_sources}
 )
 add_library(glyphometry::glyphometry ALIAS glyphometry)
 target_compile_features(glyphometry PUBLIC cxx_std_20)
@@ -79,7 +94,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 if(GLYPHOMETRY_BUILD_SHARED_C_API)
-    add_library(glyphometry_c SHARED src/c_api/c_api.cpp)
+    add_library(glyphometry_c SHARED ${glyphometry_c_sources})
     target_compile_features(glyphometry_c PRIVATE cxx_std_20)
     add_library(glyphometry::c_api ALIAS glyphometry_c)
     target_compile_definitions(glyphometry_c PRIVATE GLYPHOMETRY_C_API_EXPORTS INTERFACE GLYPHOMETRY_C_API_SHARED)

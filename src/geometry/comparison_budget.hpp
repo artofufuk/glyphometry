@@ -4,8 +4,10 @@
 
 namespace glyphometry::detail {
 
-// Both segments have the same minimal degree and share an endpoint.
+// The segments share an endpoint. The parent keeps a's stored degree.
 std::optional<Segment> join_polynomial(const Segment& a, const Segment& b, ComparisonBudget& cost);
+std::optional<Segment> join_polynomial(const Segment& a, const Segment& b, ComparisonBudget& cost,
+                                       Rational* parameter);
 
 std::optional<RepresentationProof> find_representation(const Outline& a, const Outline& b,
                                                        ComparisonBudget& cost);

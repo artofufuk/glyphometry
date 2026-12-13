@@ -223,6 +223,11 @@ std::optional<RepresentationProof> match(const Outline& a, const Outline& b, boo
 } // namespace
 
 std::optional<Segment> detail::join_polynomial(const Segment& a, const Segment& b, ComparisonBudget& cost) {
+    return join_polynomial(a, b, cost, nullptr);
+}
+
+std::optional<Segment> detail::join_polynomial(const Segment& a, const Segment& b, ComparisonBudget& cost,
+                                               Rational* parameter) {
     // A(1+s) = B(r*s) identifies a common polynomial across the knot.
     // Comparing all Taylor coefficients also handles a stationary joint.
     auto p = polynomial(a, true, 0, cost);
@@ -238,6 +243,7 @@ std::optional<Segment> detail::join_polynomial(const Segment& a, const Segment& 
         row.pop_back();
         result.push_back(row.front());
     }
+    if (parameter) *parameter = cost.bounded(1 / end);
     return result;
 }
 
