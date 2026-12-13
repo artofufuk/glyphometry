@@ -1,4 +1,5 @@
 #include "patch.hpp"
+#include <glyphometry/tyq.hpp>
 
 #include <algorithm>
 #include <array>
@@ -7,12 +8,12 @@
 #include <span>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace glyphometry::tyq {
 namespace {
 
-constexpr std::size_t kMaxSfntSize = 16u * 1024u * 1024u;
 constexpr std::uint32_t kSfntVersion = 0x00010000u;
 constexpr std::uint32_t kHeadMagic = 0x5F0F3CF5u;
 constexpr std::uint32_t kCheckSumMagic = 0xB1B0AFBAu;
@@ -58,13 +59,10 @@ bool tag_equals(std::span<const std::uint8_t> b, std::size_t off, std::string_vi
 
 } // namespace
 
-std::vector<std::uint8_t> replace_pairs(std::span<const std::uint8_t> sfnt,
-                                        std::span<const std::uint8_t> expected,
-                                        std::span<const std::uint8_t> replacement) {
-    if (sfnt.size() > kMaxSfntSize)
+PairTemplate::PairTemplate(std::vector<std::uint8_t> bytes) : bytes_(std::move(bytes)) {
+    const View sfnt = bytes_;
+    if (sfnt.size() > max_font_bytes)
         throw std::length_error("SFNT exceeds 16 MiB limit");
-    if (expected.empty() || replacement.size() != expected.size())
-        throw std::invalid_argument("invalid expected or replacement GPOS");
 
     constexpr std::size_t kDirEnd = 12u + kTags.size() * 16u;
     if (sfnt.size() < kDirEnd)
@@ -76,7 +74,8 @@ std::vector<std::uint8_t> replace_pairs(std::span<const std::uint8_t> sfnt,
         throw std::invalid_argument("invalid SFNT offset table");
     }
 
-    std::size_t cur_off = kDirEnd, gpos_off = 0u, gpos_len = 0u, head_off = 0u;
+    std::size_t cur_off = kDirEnd;
+    auto total = compute_checksum(sfnt.first(kDirEnd));
 
     for (std::size_t i = 0u; i < kTags.size(); ++i) {
         const std::size_t rec = 12u + i * 16u;
@@ -99,16 +98,17 @@ std::vector<std::uint8_t> replace_pairs(std::span<const std::uint8_t> sfnt,
         }
 
         std::uint32_t actual = compute_checksum(sfnt.subspan(cur_off, len));
+        total += actual; // Includes the stored checkSumAdjustment. Padding is zero.
         if (i == 0u) {
             if (len == 0u)
                 throw std::invalid_argument("empty GPOS table");
-            gpos_off = cur_off;
-            gpos_len = len;
+            gpos_ = cur_off;
+            length_ = len;
         } else if (i == 4u) {
             if (len != 54u || read_u32(sfnt, cur_off + 12u) != kHeadMagic)
                 throw std::invalid_argument("invalid head table length or magic");
-            head_off = cur_off;
-            actual -= read_u32(sfnt, head_off + 8u);
+            adjustment_ = cur_off + 8u;
+            actual -= read_u32(sfnt, adjustment_);
         }
         if (actual != checksum)
             throw std::invalid_argument("SFNT table checksum mismatch");
@@ -118,18 +118,26 @@ std::vector<std::uint8_t> replace_pairs(std::span<const std::uint8_t> sfnt,
 
     if (cur_off != sfnt.size())
         throw std::invalid_argument("trailing bytes after SFNT tables");
-    if (compute_checksum(sfnt) != kCheckSumMagic)
+    if (total != kCheckSumMagic)
         throw std::invalid_argument("SFNT global checksum mismatch");
+}
 
-    const auto orig_gpos = sfnt.subspan(gpos_off, gpos_len);
-    if (!std::equal(orig_gpos.begin(), orig_gpos.end(), expected.begin(), expected.end()))
+void PairTemplate::expect_pairs(View expected) const {
+    if (!std::ranges::equal(pairs(), expected))
         throw std::invalid_argument("GPOS bytes do not match expected");
+}
 
-    std::vector<std::uint8_t> out(sfnt.begin(), sfnt.end());
-    std::copy(replacement.begin(), replacement.end(), out.begin() + static_cast<std::ptrdiff_t>(gpos_off));
-    write_u32(out, 16u, compute_checksum(replacement));
-    write_u32(out, head_off + 8u, 0u);
-    write_u32(out, head_off + 8u, kCheckSumMagic - compute_checksum(std::span<const std::uint8_t>{out}));
+std::vector<std::uint8_t> PairTemplate::replace(View replacement) const {
+    if (replacement.size() != length_)
+        throw std::invalid_argument("Invalid replacement GPOS length");
+    const auto sum = compute_checksum(replacement);
+    const std::uint32_t delta = sum - read_u32(bytes_, 16u);
+    auto out = bytes_;
+    std::copy(replacement.begin(), replacement.end(), out.begin() + static_cast<std::ptrdiff_t>(gpos_));
+    // Each difference contributes twice modulo 2^32, once in GPOS and
+    // once in its directory record. The head table checksum excludes this field.
+    write_u32(out, 16u, sum);
+    write_u32(out, adjustment_, read_u32(bytes_, adjustment_) - 2u * delta);
     return out;
 }
 

@@ -55,13 +55,13 @@ std::string address(const PublicKey &key) {
 PublicKey parse_address(std::string_view text) {
     if (text.size() != 62 || !text.starts_with("tyq1"))
         throw std::invalid_argument("Expected a lowercase tyq1 publisher address");
+    if (text.substr(4).find_first_not_of(symbols) != text.npos)
+        throw std::invalid_argument("Invalid TYQ address symbol");
     PublicKey key{};
     std::uint32_t bits = 0;
     unsigned available = 0, written = 0;
     for (const char c : text.substr(4, 52)) {
         const auto value = symbols.find(c);
-        if (value == symbols.npos)
-            throw std::invalid_argument("Invalid TYQ address symbol");
         bits = (bits << 5) | static_cast<unsigned>(value);
         available += 5;
         if (available >= 8) {

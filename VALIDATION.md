@@ -1,3 +1,77 @@
+# glyphometry 0.33.1 development checks
+
+The macOS arm64 Release build used Apple Clang 17, Boost 1.92 and
+OpenSSL 4.1.0. All 123 tests passed in Release and in a second build
+with AddressSanitizer and UndefinedBehaviorSanitizer. Leak detection
+was disabled. These checks cover this host and the listed fixtures.
+
+## signed font checks
+
+The [profile tests](tests/unit/tyq_profile_test.cpp) check glyphs outside
+the pair program. The [publication tests](tests/unit/tyq_test.cpp)
+compare 129 concurrent renders from one snapshot with fresh compiles.
+They cover two GPOS pair sets, four rules and both signs of adjustment.
+A separate cubic reaches a rounded minimum of -1 between grid points.
+All 65 addressable sizes would pass a gap of 100, but signing refuses
+that limit and accepts 99. The [curve tests](tests/unit/tyq_curve_test.cpp)
+also check 4096 deterministic cases against unbounded integer de Casteljau
+interpolation, including denominators in the upper half of uint32.
+
+The [CLI tests](tests/cli/tyq.cmake) check a renamed test key at the
+archive boundary and distinguish a release pin from publisher trust.
+On a local pseudoterminal, 12 and 1024 byte test passwords round-tripped.
+An oversized password, failed confirmation and Ctrl+C created no key.
+All five cases restored terminal settings without echoing input.
+A file size limit interrupted a TTF write without leaving output. Eight
+simultaneous writers to one new name produced one complete TTF and seven
+refusals. The Windows terminal and filesystem paths were not exercised.
+
+Installed consumers covered required TYQ, default discovery, optional
+TYQ without OpenSSL and a C11 client without either Boost or OpenSSL.
+With TYQ disabled, the MCP executable had no libcrypto dependency and
+reproduced the studio design's original TTF. MCP SDK 1.32.2 checked
+21 tool schemas and four signed-source TTFs against saved instances.
+
+## rendering an open publication
+
+The [standalone driver](experiments/benchmark/tyq/main.cpp) links one
+installed SDK at a time. It opens and verifies a publication once,
+warms up with a complete sweep, then times rendering in memory. The
+measurement includes pair evaluation and the resulting TTF allocation.
+It excludes opening, verification, disk writes, shaping and rasterization.
+
+The input was the three-pair studio example described below. Both builds
+used Release settings on the same Mac. Nine trials per build alternated
+the order of each pair. Each trial ran 16 sweeps of all 5377 sizes
+from 12 to 96 ppem. Each TTF was 1612 bytes.
+
+~~~text
+version    median ns/render      min       max
+0.33.0              1357.22  1325.09   1529.54
+0.33.1               170.52   163.82    207.88
+~~~
+
+The 7.96x ratio applies to this workload. The two complete streams
+matched byte for byte. The SHA-256 of the 8667724 bytes was
+`adc7af3bf78262c32ab6dd60b5896302877cf48368eb92f81c27f9dc83830051`.
+
+To repeat the comparison, [publish the example](docs/tyq.md#publish-a-design)
+once, then use the same file and trusted publisher for both installations.
+Set `old` and `new` to their absolute install prefixes.
+
+~~~sh
+cmake -S experiments/benchmark/tyq -B out/old -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$old"
+cmake -S experiments/benchmark/tyq -B out/new -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$new"
+cmake --build out/old
+cmake --build out/new
+for build in out/old out/new
+do
+    "$build/tyq-render" "$pub" trial.tyq
+    "$build/tyq-render" "$pub" trial.tyq --bytes > "$build/instances.bin"
+done
+cmp out/old/instances.bin out/new/instances.bin
+~~~
+
 # glyphometry 0.33.0 development checks
 
 ## signed optical programs

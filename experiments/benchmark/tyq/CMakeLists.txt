@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.20)
+project(tyq_render LANGUAGES CXX)
+find_package(glyphometry CONFIG REQUIRED COMPONENTS tyq)
+add_executable(tyq-render main.cpp)
+target_link_libraries(tyq-render PRIVATE glyphometry::tyq)

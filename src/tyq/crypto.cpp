@@ -1,5 +1,6 @@
 #include "crypto.hpp"
 #include <openssl/crypto.h>
+#include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/rand.h>
 
@@ -18,6 +19,15 @@ void require(bool ok, const char *message) {
         throw std::runtime_error(message);
 }
 
+// Scope provider diagnostics to this operation. Preserve errors already
+// queued on the calling thread by an embedding application.
+struct ErrorScope {
+    ErrorScope() { ERR_set_mark(); }
+    ErrorScope(const ErrorScope &) = delete;
+    ErrorScope &operator=(const ErrorScope &) = delete;
+    ~ErrorScope() { ERR_pop_to_mark(); }
+};
+
 struct Secret {
     std::array<unsigned char, 32> bytes{};
     Secret() = default;
@@ -30,9 +40,11 @@ struct Secret {
 constexpr std::array<unsigned char, 8> magic{'T','Y','Q','K','E','Y',0,1};
 constexpr int salt = 8, nonce = salt + 16, body = nonce + 12, tag = body + 32;
 using Record = std::array<unsigned char, tag + 16>;
+static_assert(sizeof(Record) == key_record_size);
 
 Cipher start(const Record &record, std::string_view pass, bool encrypt) {
-    require(pass.size() >= 12 && pass.size() <= 1024, "Expected a password of 12 to 1024 bytes");
+    require(pass.size() >= 12 && pass.size() <= 1024 && pass.find('\0') == pass.npos,
+            "Expected a password of 12 to 1024 bytes without NUL");
     Secret wrapping;
     require(EVP_PBE_scrypt(pass.data(), pass.size(), record.data() + salt, 16,
                 131072, 8, 1, 256u * 1024 * 1024, wrapping.bytes.data(), 32) == 1, "scrypt failed");
@@ -58,6 +70,7 @@ Key extract(EVP_PKEY *key) {
 }
 
 Pkey unlock(std::string_view data, std::string_view password) {
+    const ErrorScope errors;
     Record record{};
     require(data.size() == record.size(), "Expected a TYQ signing key");
     std::copy(data.begin(), data.end(), record.begin());
@@ -74,6 +87,7 @@ Pkey unlock(std::string_view data, std::string_view password) {
 } // namespace
 
 LocalKey generate_key(std::string_view password) {
+    const ErrorScope errors;
     Record record{};
     std::copy(magic.begin(), magic.end(), record.begin());
     Secret seed, tail;
@@ -87,16 +101,18 @@ LocalKey generate_key(std::string_view password) {
     return {std::string(reinterpret_cast<const char *>(record.data()), record.size()), extract(from_seed(seed).get())};
 }
 
-Key public_key(std::string_view data, std::string_view password) {
-    return extract(unlock(data, password).get());
+SigningKey::SigningKey(std::string_view data, std::string_view password) : key_(unlock(data, password)) {}
+
+Key SigningKey::public_key() const {
+    return extract(key_.get());
 }
 
-Signature sign(std::string_view data, std::string_view password, std::span<const std::uint8_t> message) {
-    auto key = unlock(data, password);
+Signature SigningKey::sign(std::span<const std::uint8_t> message) const {
+    const ErrorScope errors;
     Digest ctx(EVP_MD_CTX_new(), EVP_MD_CTX_free);
     Signature out{};
     std::size_t n = out.size();
-    require(ctx && EVP_DigestSignInit(ctx.get(), nullptr, nullptr, nullptr, key.get()) == 1 &&
+    require(ctx && EVP_DigestSignInit(ctx.get(), nullptr, nullptr, nullptr, key_.get()) == 1 &&
             EVP_DigestSign(ctx.get(), out.data(), &n, message.data(), message.size()) == 1 && n == out.size(),
             "Ed25519 signing failed");
     return out;
@@ -105,9 +121,13 @@ Signature sign(std::string_view data, std::string_view password, std::span<const
 bool verify(const Key &pub, std::span<const std::uint8_t> message, const Signature &signature) {
     if (std::all_of(pub.begin() + 1, pub.end(), [](auto b) { return !b; }) && pub[0] <= 1)
         return false;
+    const ErrorScope errors;
     Pkey key(EVP_PKEY_new_raw_public_key(EVP_PKEY_ED25519, nullptr, pub.data(), pub.size()), EVP_PKEY_free);
     Digest ctx(EVP_MD_CTX_new(), EVP_MD_CTX_free);
-    return key && ctx && EVP_DigestVerifyInit(ctx.get(), nullptr, nullptr, nullptr, key.get()) == 1 &&
-           EVP_DigestVerify(ctx.get(), signature.data(), signature.size(), message.data(), message.size()) == 1;
+    require(key && ctx && EVP_DigestVerifyInit(ctx.get(), nullptr, nullptr, nullptr, key.get()) == 1,
+            "Ed25519 verification unavailable");
+    const int result = EVP_DigestVerify(ctx.get(), signature.data(), signature.size(), message.data(), message.size());
+    require(result >= 0, "Ed25519 verification failed");
+    return result == 1;
 }
 } // namespace glyphometry::tyq

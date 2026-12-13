@@ -5,6 +5,8 @@
 #include "curve.hpp"
 #include "pair_positioning.hpp"
 #include "patch.hpp"
+#include "profile.hpp"
+#include "../geometry/horizontal_distance.hpp"
 #include "sha256.hpp"
 
 #include <algorithm>
@@ -18,7 +20,8 @@ namespace {
 using View = std::span<const std::uint8_t>;
 constexpr std::array<std::uint8_t, 8> magic{'T','Y','Q','F','N','T',13,10};
 constexpr std::size_t header_size = 88, record_size = 20, signature_size = 64;
-constexpr std::size_t max_rules = 64, max_sfnt = 16 * 1024 * 1024;
+constexpr std::size_t max_rules = 64;
+static_assert(max_publication_bytes == header_size + max_rules * record_size + max_font_bytes + signature_size);
 constexpr unsigned cubic_pair = 1;
 constexpr std::string_view hex = "0123456789abcdef";
 
@@ -67,19 +70,20 @@ void validate(const Program &p) {
 
 struct Checked {
     Program program;
-    Bytes sfnt, baseline;
+    PairTemplate layout;
     std::vector<PairBound> bounds;
-    // Translate Unicode references once. The existing pair writer maps a sorted
-    // synthetic GID alphabet 1..N back to exactly the same IDs.
-    std::vector<detail::GridLetter> alphabet;
-    std::vector<KerningPair> ids;
+    std::vector<std::size_t> offsets;
 
     Checked(Program p, Bytes bytes, std::stop_token stop)
-        : program(std::move(p)), sfnt(std::move(bytes)) {
-        require(!sfnt.empty() && sfnt.size() <= max_sfnt, "Invalid embedded font length");
-        const Font font{View(sfnt)};
-        require(font.glyph_count() > 1 && font.glyph_count() <= 4097, "Invalid glyph count");
-        alphabet.resize(font.glyph_count() - 1);
+        : program(std::move(p)), layout(std::move(bytes)), offsets(program.pairs.size()) {
+        running(stop);
+        auto face = FontFace::borrow(layout.bytes());
+        validate_profile(face, stop);
+        const Font font{std::move(face)};
+        // A synthetic alphabet lets the GPOS writer use decoded GIDs directly.
+        std::vector<detail::GridLetter> alphabet(font.glyph_count() - 1);
+        std::vector<KerningPair> ids;
+        ids.reserve(program.pairs.size());
         for (unsigned i = 0; i < alphabet.size(); ++i)
             alphabet[i].scalar = i + 1;
         const auto gid = [&](std::uint32_t cp) {
@@ -89,8 +93,8 @@ struct Checked {
         };
         for (const auto &r : program.pairs)
             ids.push_back({gid(r.left), gid(r.right), r.controls.front()});
-        baseline = detail::pair_positioning(alphabet, ids);
-        (void)replace_pairs(sfnt, baseline, baseline);
+        layout.expect_pairs(detail::pair_positioning(alphabet, ids, offsets));
+        bounds.reserve(ids.size());
 
         std::map<unsigned, Outline> cache;
         std::size_t budget = 4096;
@@ -112,7 +116,8 @@ struct Checked {
             const auto &pair = ids[i];
             const auto &left = outline(pair.left);
             const auto &right = outline(pair.right);
-            const auto distance = horizontal_distance(left, right, Rational(1, 64));
+            const auto distance = detail::horizontal_distance(left, right, Rational(1, 64), stop);
+            running(stop);
             require(distance.has_value(), "No certified shared height for pair");
             const auto range = rounded_range(r.controls);
             const int advance = static_cast<int>(font.default_advance(pair.left));
@@ -148,11 +153,12 @@ Bytes publish(const FontDesign &input, Program p, const PublicKey &pub, const Si
     for (const auto &[pair, adjustment] : initial)
         design.kerning.push_back({pair.first, pair.second, adjustment});
     const Checked checked(p, compile_design(design, stop).bytes, stop);
+    const auto sfnt = checked.layout.bytes();
     Bytes out(magic.begin(), magic.end());
-    out.reserve(header_size + record_size * p.pairs.size() + checked.sfnt.size() + signature_size);
+    out.reserve(header_size + record_size * p.pairs.size() + sfnt.size() + signature_size);
     put16(out, 1);
     put16(out, 0);
-    put32(out, static_cast<std::uint32_t>(checked.sfnt.size()));
+    put32(out, static_cast<std::uint32_t>(sfnt.size()));
     put16(out, p.first_ppem);
     put16(out, p.last_ppem);
     put16(out, static_cast<unsigned>(p.pairs.size()));
@@ -173,10 +179,12 @@ Bytes publish(const FontDesign &input, Program p, const PublicKey &pub, const Si
         for (auto n : r.controls)
             put16(out, static_cast<std::uint16_t>(n));
     }
-    out.insert(out.end(), checked.sfnt.begin(), checked.sfnt.end());
+    out.insert(out.end(), sfnt.begin(), sfnt.end());
     running(stop);
     const auto sig = signer(out);
+    running(stop);
     require(verify(pub, out, sig), "Signer did not produce a valid Ed25519 signature");
+    running(stop);
     out.insert(out.end(), sig.begin(), sig.end());
     return out;
 }
@@ -185,14 +193,17 @@ struct VerifiedFont::Data {
     Checked checked;
     PublicKey pub;
     std::string digest, parent;
+    bool pinned;
 };
 
 VerifiedFont::VerifiedFont(std::shared_ptr<const Data> data) : data_(std::move(data)) {}
 
 VerifiedFont VerifiedFont::open(View bytes, const PublicKey &trusted, std::string_view digest, std::stop_token stop) {
     running(stop);
+    require(digest.empty() || (digest.size() == 64 && digest.find_first_not_of(hex) == digest.npos),
+            "Expected a lowercase SHA-256 release digest");
     require(bytes.size() >= header_size + signature_size &&
-            bytes.size() <= header_size + max_rules * record_size + max_sfnt + signature_size, "Invalid capsule size");
+            bytes.size() <= max_publication_bytes, "Invalid capsule size");
     const auto message = bytes.first(bytes.size() - signature_size);
     Signature sig{};
     std::copy_n(bytes.last(signature_size).begin(), signature_size, sig.begin());
@@ -205,7 +216,7 @@ VerifiedFont VerifiedFont::open(View bytes, const PublicKey &trusted, std::strin
     const auto count = u16(message, 20);
     const auto size = u32(message, 12);
     const auto offset = header_size + count * record_size;
-    require(count && count <= max_rules && size && size <= max_sfnt && offset + size == message.size(),
+    require(count && count <= max_rules && size && size <= max_font_bytes && offset + size == message.size(),
             "Inconsistent TYQ lengths");
     Program p{u16(message, 16), u16(message, 18), {}};
     for (std::size_t i = header_size; i < offset; i += record_size) {
@@ -225,10 +236,13 @@ VerifiedFont VerifiedFont::open(View bytes, const PublicKey &trusted, std::strin
         }
     }
     Bytes sfnt(message.begin() + offset, message.end());
-    return VerifiedFont(std::make_shared<Data>(Data{
-        Checked(std::move(p), std::move(sfnt), stop), trusted, std::move(hash), std::move(parent)}));
+    auto result = std::make_shared<Data>(Data{
+        Checked(std::move(p), std::move(sfnt), stop), trusted, std::move(hash), std::move(parent), !digest.empty()});
+    running(stop);
+    return VerifiedFont(std::move(result));
 }
 
+bool VerifiedFont::release_pinned() const { return data_->pinned; }
 const Program &VerifiedFont::program() const { return data_->checked.program; }
 const std::vector<PairBound> &VerifiedFont::bounds() const { return data_->checked.bounds; }
 const std::string &VerifiedFont::sha256() const { return data_->digest; }
@@ -244,14 +258,19 @@ Instance VerifiedFont::render(std::uint32_t ppem64) const {
     const auto first = program().first_ppem * 64u, last = program().last_ppem * 64u;
     require(ppem64 >= first && ppem64 <= last, "Requested size is outside the signed domain");
     Instance out;
-    auto ids = d.ids;
-    for (std::size_t i = 0; i < ids.size(); ++i) {
-        const auto &r = program().pairs[i];
-        ids[i].adjustment = evaluate(r.controls, ppem64 - first, last - first);
-        out.pairs.push_back({r.left, r.right, ids[i].adjustment});
+    const auto baseline = d.layout.pairs();
+    Bytes table(baseline.begin(), baseline.end());
+    out.pairs.reserve(d.offsets.size());
+    for (std::size_t i = 0; i < d.offsets.size(); ++i) {
+        const auto &r = d.program.pairs[i];
+        const int adjustment = evaluate(r.controls, ppem64 - first, last - first);
+        const auto bits = static_cast<std::uint16_t>(adjustment);
+        const auto pos = d.offsets[i];
+        table[pos] = static_cast<std::uint8_t>(bits >> 8);
+        table[pos + 1] = static_cast<std::uint8_t>(bits);
+        out.pairs.push_back({r.left, r.right, adjustment});
     }
-    const auto table = detail::pair_positioning(d.alphabet, ids);
-    out.ttf = replace_pairs(d.sfnt, d.baseline, table);
+    out.ttf = d.layout.replace(table);
     return out;
 }
 } // namespace glyphometry::tyq

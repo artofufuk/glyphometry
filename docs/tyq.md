@@ -24,6 +24,10 @@ cmake --build build --target glyphometry_tyq_cli glyphometry_mcp --parallel 2
 
 For an installed SDK, request `find_package(glyphometry 0.33 CONFIG
 REQUIRED COMPONENTS tyq)` and link `glyphometry::tyq`.
+If the application can run without signed publications, request
+`COMPONENTS core OPTIONAL_COMPONENTS tyq` and test `glyphometry_tyq_FOUND`
+before linking. The Mac archive lists the required libcrypto path in
+`START.txt` when the CLI links it dynamically.
 
 ## publish a design
 
@@ -48,10 +52,18 @@ build/glyphometry-mcp --request examples/typeface/studio.json --out trial
 Use `public KEY.tyqkey` to recover the public key with the password.
 The interactive prompt disables echo. For unattended signing, the
 trailing flag `--password-stdin` reads one line from a protected pipe.
-Use a long unique passphrase. The CLI accepts 12 to 1024 bytes. Keep
+Use a long unique passphrase. The CLI accepts 12 to 1024 bytes without
+NUL. A pipe can end with LF, CRLF or EOF. Keep
 secrets out of arguments, transcripts, environment variables and
-project files. Outputs must have unused names. Discard partial files
-after a write failure.
+project files. A publish operation unlocks the key once and clears
+the input buffer before evaluating the signed program.
+
+Use a directory writable only by the current user. The CLI flushes a
+temporary file there, closes it and publishes it under an unused name.
+On POSIX systems output files start with mode 0600 or stricter. On
+Windows restrict access with the directory ACL. Platforms without an
+exclusive rename use a hard link in the same directory. An interrupted
+process can leave a private temporary file named `.tyq-*.tyqkey`.
 
 The [example program](../examples/typeface/optical.json) covers 12 to
 96 pixels per em. Size arguments are integers in 1/64 pixels per em,
@@ -117,8 +129,8 @@ Use generated Ed25519 identities and restrict signing access.
   to compare a TTF with a fresh render at the requested size. Two sizes
   may legitimately produce identical bytes.
 * Signing does not certify licensing, aesthetic quality or the absence
-  of malformed glyph data. The reader checks the supported directory
-  and GPOS layout. Treat a publisher as a trust decision. A compromised
+  of malformed glyph data. The reader checks the supported directory,
+  simple glyph profile and GPOS layout. Treat a publisher as a trust decision. A compromised
   host or stolen key and password can defeat local controls.
 
 The representation is specific to glyphometry. It is separate from
@@ -142,10 +154,12 @@ startup. No tool can supply a key, load a path, sign or install a font.
 {"name":"render_tyq","arguments":{"publication":"iz","ppem64":3456}}
 ~~~
 
-Read the first and last ppem from the catalogue. Each response includes
-the release digest, public key, exact integer adjustment extrema and
-rational clearance lower bounds. Rendering adds an instance digest,
-Markdown report and embedded `font/ttf` resource. The local
+Read the first and last ppem from the catalogue. Both tools report the
+publication alias, publisher, release digest and signed parent digest.
+`releasePinned` records whether the operator supplied an exact release
+digest. An empty `parentSha256` denotes a root. Use `chain` to verify
+the links themselves. Rendering adds an instance digest, Markdown
+report and embedded `font/ttf` resource. The local
 `--request FILE --out NEW_DIRECTORY` path supports the same calls.
 
 ## mathematical contract
@@ -162,6 +176,8 @@ evaluates the rational parameter using integer arithmetic. The
 [range calculation](../src/tyq/curve.cpp) considers all real t in
 [0,1], including values between addressable sizes. Monotonicity of
 rounding makes endpoints and stationary ordinates sufficient.
+The extrema `least` and `greatest` can occur between adjacent grid
+points. A sweep of every representable size can still miss them.
 
 For q = A t³ + B t² + C t + D and nonzero A, put E = B² - 3AC.
 If E is positive the candidate roots are (-B ± √E)/(3A). At each
@@ -195,6 +211,11 @@ the endpoint adjustments are -70 and -160. The interior reaches -164,
 giving a lower bound of 112. Checking only the endpoints would
 overstate that bound by four units.
 
+The report preserves both bounds as rational strings in design units.
+`horizontalLower` is the all-size bound. `instanceHorizontalLower`
+adds the difference between the current adjustment and `least`.
+For AV at 96 ppem these values are 112 and 116 respectively.
+
 ## wire format 1
 
 All integers are big endian. A file is one fixed header, N records,
@@ -227,11 +248,20 @@ record   bytes   field
 
 Scalars below U+0020 and surrogate values are rejected. The embedded
 TTF has 11 tables in the [writer's layout](../src/font/sfnt_writer.cpp)
-and at most 4096 mapped letters. The runtime permits 256 segments per
+and at most 4096 mapped letters. The [profile check](../src/tyq/profile.cpp)
+requires long aligned glyph offsets, one horizontal metric per glyph
+and unhinted simple outlines. It decodes even the glyphs absent from
+the program, checking the stored point bounds, left side bearings and
+maximum point and contour counts. It accepts empty noninitial glyphs
+with a zero bearing. The runtime permits 256 segments per
 referenced outline and 4096 across distinct referenced glyphs.
 The generated GPOS for the first size must match the original table.
 A render changes only the GPOS data, its directory checksum and the
 global checksum adjustment. The static font remains the same length.
+The writer records the XAdvance offsets in rule order. With a verified
+baseline, a change of D in the GPOS checksum adds D to the data and D
+to the directory. Subtracting 2D from the stored adjustment restores
+the global sum modulo 2^32 without rescanning the other tables.
 
 The separate local `.tyqkey` v1 file is 84 bytes. It begins with
 `54 59 51 4b 45 59 00 01`, a random 16-byte salt and a random 12-byte

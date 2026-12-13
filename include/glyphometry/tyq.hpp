@@ -2,6 +2,7 @@
 
 #include <glyphometry/design.hpp>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -11,6 +12,9 @@
 #include <vector>
 
 namespace glyphometry::tyq {
+
+inline constexpr std::size_t max_font_bytes = 16u * 1024u * 1024u;
+inline constexpr std::size_t max_publication_bytes = 88 + 64 * 20 + max_font_bytes + 64;
 
 using PublicKey = std::array<std::uint8_t, 32>;
 using Bytes = std::vector<std::uint8_t>;
@@ -32,7 +36,7 @@ struct Program {
 };
 
 struct PairBound {
-    int least{}, greatest{};       // attained rounded adjustments
+    int least{}, greatest{};       // rounded extrema over continuous sizes, including between grid points
     Rational clearance_lower{};    // decoded outlines, all sizes in the closed domain
 };
 
@@ -52,6 +56,7 @@ class VerifiedFont {
 public:
     [[nodiscard]] static VerifiedFont open(std::span<const std::uint8_t>, const PublicKey &trusted,
                                            std::string_view digest = {}, std::stop_token stop = {});
+    [[nodiscard]] bool release_pinned() const;
     [[nodiscard]] const Program &program() const;
     [[nodiscard]] const std::vector<PairBound> &bounds() const;
     [[nodiscard]] const std::string &sha256() const;

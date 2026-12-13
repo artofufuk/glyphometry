@@ -19,9 +19,11 @@ target_link_libraries(glyphometry_profile PRIVATE glyphometry)
 if(NOT TARGET glyphometry_verifier)
     target_link_libraries(glyphometry_profile PRIVATE glyphometry_json)
 endif()
-install(DIRECTORY profiles/ DESTINATION "${CMAKE_INSTALL_DATADIR}/glyphometry/profiles")
-install(DIRECTORY examples/typeface DESTINATION "${CMAKE_INSTALL_DATADIR}/glyphometry/examples"
-    FILES_MATCHING PATTERN "*.json")
+install(FILES profiles/atkinson-regular.json profiles/tr-morphology-1.json
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/glyphometry/profiles")
+install(FILES examples/typeface/design.json examples/typeface/drawing.json examples/typeface/join.json
+    examples/typeface/measure.json examples/typeface/optical.json examples/typeface/studio.json
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/glyphometry/examples/typeface")
 
 if(TARGET glyphometry_verifier)
     target_sources(glyphometry_cli PRIVATE apps/scan/shapes.cpp)
@@ -103,7 +105,8 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(glyphometry_design_tools PRIVATE -fno-fast-math)
 endif()
 glyphometry_program(glyphometry_mcp glyphometry-mcp apps/mcp/main.cpp)
-target_link_libraries(glyphometry_mcp PRIVATE glyphometry_mcp_transport)
+target_link_libraries(glyphometry_mcp PRIVATE glyphometry_mcp_transport
+    "$<TARGET_NAME_IF_EXISTS:glyphometry_publications>" glyphometry_design_tools)
 
 if(GLYPHOMETRY_BUILD_SHARED_C_API)
     add_library(glyphometry_studio SHARED apps/mcp/native.cpp)

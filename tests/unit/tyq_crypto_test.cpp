@@ -1,7 +1,9 @@
 #include "crypto.hpp"
 #include <glyphometry/tyq.hpp>
 
+#include <openssl/err.h>
 #include <iostream>
+#include <type_traits>
 #include <stdexcept>
 
 namespace {
@@ -45,29 +47,50 @@ void vectors() {
     expect(!verify(pub, {}, sig), "Damaged signature accepted");
 }
 
+void key_limits() {
+    static_assert(!std::is_copy_constructible_v<SigningKey>);
+    for (const auto size : {12, 1024}) {
+        const std::string password(size, 'x');
+        const auto record = generate_key(password);
+        const SigningKey unlocked(record.encrypted, password);
+        expect(unlocked.public_key() == record.public_key, "Password boundary");
+    }
+    reject([] { generate_key(std::string(1025, 'x')); });
+    reject([] { generate_key(std::string_view("sixsix\0sixsix", 13)); });
+}
+
 void keys() {
     constexpr std::string_view password = "only for the unit test";
     const auto a = generate_key(password), b = generate_key(password);
     expect(a.encrypted.size() == 84 && a.public_key != b.public_key && a.encrypted != b.encrypted, "Key generation");
-    expect(public_key(a.encrypted, password) == a.public_key, "Recovery");
+    const SigningKey key(a.encrypted, password);
+    expect(key.public_key() == a.public_key, "Recovery");
     const std::array<std::uint8_t, 3> message{1,0,2};
-    const auto sig = sign(a.encrypted, password, message);
+    const auto sig = key.sign(message);
     expect(verify(a.public_key, message, sig) && !verify(b.public_key, message, sig), "Signing identity");
     expect(!verify(a.public_key, {}, sig), "Message mismatch");
     reject([&] { generate_key("short"); });
-    reject([&] { public_key(a.encrypted, "incorrect password"); });
-    reject([&] { public_key(a.encrypted + "x", password); });
-    reject([&] { public_key(a.encrypted.substr(0, 83), password); });
+    ERR_clear_error();
+    reject([&] { (void)SigningKey(a.encrypted, "incorrect password"); });
+    expect(ERR_peek_error() == 0, "Unexpected provider errors");
+    ERR_raise(ERR_LIB_USER, 1);
+    const auto original = ERR_peek_last_error();
+    expect(original != 0 && verify(a.public_key, message, sig), "Preexisting provider errors");
+    expect(!verify(b.public_key, message, sig), "Message accepted under another key");
+    expect(ERR_get_error() == original && !ERR_peek_error(), "Changed host error queue");
+    reject([&] { (void)SigningKey(a.encrypted + "x", password); });
+    reject([&] { (void)SigningKey(a.encrypted.substr(0, 83), password); });
     for (const auto at : {0, 7, 8, 24, 36, 68, 83}) {
         auto changed = a.encrypted;
         changed[at] ^= 1;
-        reject([&] { sign(changed, password, message); });
+        reject([&] { (void)SigningKey(changed, password); });
     }
 }
 } // namespace
 
 int main() try {
     vectors();
+    key_limits();
     keys();
 } catch (const std::exception &e) {
     std::cerr << e.what() << '\n';

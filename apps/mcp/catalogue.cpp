@@ -123,13 +123,12 @@ j::object result(const Report &report) {
         return "glyphometry://sha256/" + hash + "/" + name;
     };
     j::array content{j::object{{"type", "text"}, {"text", j::serialize(report.fields)}}};
-    if (!report.markdown.empty()) {
+    if (!report.markdown.empty())
         content.push_back(j::object{{"type", "resource"}, {"resource", {{"uri", uri(report.markdown, "report.md")},
             {"mimeType", "text/markdown"}, {"text", report.markdown}}}});
-        if (!report.ttf.empty())
-            content.push_back(j::object{{"type", "resource"}, {"resource", {{"uri", uri(report.ttf, "font.ttf")},
-                {"mimeType", "font/ttf"}, {"blob", encode(report.ttf)}}}});
-    }
+    if (!report.ttf.empty())
+        content.push_back(j::object{{"type", "resource"}, {"resource", {{"uri", uri(report.ttf, "font.ttf")},
+            {"mimeType", "font/ttf"}, {"blob", encode(report.ttf)}}}});
     if (!report.ufo.empty()) {
         content.push_back(j::object{{"type", "resource"}, {"resource", {{"uri", uri(report.ufo, "source.ufoz")},
             {"mimeType", "application/zip"}, {"blob", encode(report.ufo)}}}});

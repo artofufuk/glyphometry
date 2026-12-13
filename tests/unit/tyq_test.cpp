@@ -2,6 +2,7 @@
 #include <glyphometry/font.hpp>
 #include <openssl/evp.h>
 #include <algorithm>
+#include <future>
 #include <iostream>
 #include <stdexcept>
 
@@ -73,7 +74,10 @@ void test() {
     rejects([&] { (void)font.render(96*64+1); });
     rejects([&] { (void)VerifiedFont::open(bytes, Author{}.pub); });
     rejects([&] { (void)VerifiedFont::open(bytes, author.pub, std::string(64, '0')); });
-    expect(VerifiedFont::open(bytes, author.pub, font.sha256()).sha256() == font.sha256(), "Digest pin");
+    const auto pinned = VerifiedFont::open(bytes, author.pub, font.sha256());
+    expect(!font.release_pinned() && pinned.release_pinned() && pinned.sha256() == font.sha256(), "Digest pin");
+    rejects([&] { (void)VerifiedFont::open(bytes, author.pub, std::string(64, 'A')); });
+    rejects([&] { (void)VerifiedFont::open(bytes, author.pub, font.sha256().substr(1)); });
     rejects([&] { (void)publish(design, p, author.pub, [](auto) { return std::array<std::uint8_t, 64>{}; }); });
 
     const auto addr = address(author.pub);
@@ -102,6 +106,45 @@ void test() {
     std::stop_source stopped;
     stopped.request_stop();
     rejects([&] { (void)VerifiedFont::open(bytes, author.pub, {}, stopped.get_token()); });
+
+    std::stop_source during_signing;
+    rejects([&] {
+        (void)publish(design, p, author.pub, [&](auto data) {
+            during_signing.request_stop();
+            return sign(data);
+        }, nullptr, during_signing.get_token());
+    });
+    expect(during_signing.stop_requested(), "Signing callback did not run");
+
+    // Every selectable size clears 100 units, but the continuous minimum is 99.
+    auto plain = design;
+    plain.kerning.clear();
+    Program narrow{12,13,{{65,86,100,{0,-149,32767,32767}}}};
+    rejects([&] {
+        (void)publish(plain, narrow, author.pub, [&](auto data) { called = true; return sign(data); });
+    });
+    expect(!called, "Off-grid minimum reached signer");
+    narrow.pairs.front().minimum_gap = 99;
+    const auto fine = VerifiedFont::open(publish(plain, narrow, author.pub, sign), author.pub);
+    expect(fine.bounds()[0].least == -1 && fine.bounds()[0].clearance_lower == 99, "Off-grid minimum");
+    for (unsigned x = 12*64; x <= 13*64; ++x)
+        expect(fine.render(x).pairs[0].adjustment >= 0, "Unexpected grid minimum");
+
+    // Exercise several PairSets, a shared left glyph and both halves of checksum words.
+    Program group{1,4096,{{86,65,0,{0,21,-39,0}}, {65,86,0,{30,-80,30,-20}},
+                          {65,65,0,{-10,0,33,1}}, {86,86,0,{3,0,-20,100}}}};
+    const auto grouped = VerifiedFont::open(publish(plain, group, author.pub, sign), author.pub);
+    const auto compare = [&](unsigned start) {
+        auto fresh = plain;
+        for (unsigned i = start; i <= 128; i += 2) {
+            const auto instance = grouped.render(64 + (4096u - 1) * i / 2);
+            fresh.kerning = instance.pairs;
+            expect(instance.ttf == compile_design(fresh).bytes, "GPOS differs from a fresh compile");
+        }
+    };
+    auto worker = std::async(std::launch::async, compare, 1);
+    compare(0);
+    worker.get();
 
     auto changed = bytes;
     for (auto &byte : changed) {

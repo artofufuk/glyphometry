@@ -1,5 +1,16 @@
 changes
 
+0.33.1 (unreleased)
+
+- check the simple TrueType glyph profile throughout a signed publication.
+  honour cancellation during horizontal separation and after signing.
+- reuse verified GPOS offsets and update checksum differences in each
+  instance. preserve the TYQ v1 wire format.
+- report release pinning, ancestry and size-specific clearance in MCP.
+- unlock a local signing key once per publication. protect output creation
+  and reject renamed signing keys when packaging distributions.
+- keep core and C clients usable when optional TYQ dependencies are absent.
+
 0.33.0 (unreleased)
 
 - add [TYQ](tyq.md) publication, verification and size-specific TrueType

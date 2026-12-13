@@ -4,7 +4,8 @@
 #include "sfnt_writer.hpp"
 
 namespace glyphometry::detail {
-// Map scalar pairs against ordered letters. Empty input omits the table.
+// Optional byte offsets of XAdvance fields follow input order, even after GID sorting.
 std::vector<std::uint8_t> pair_positioning(std::span<const GridLetter> letters,
-                                           std::span<const KerningPair> pairs);
+                                           std::span<const KerningPair> pairs,
+                                           std::span<std::size_t> adjustment_offsets = {});
 }

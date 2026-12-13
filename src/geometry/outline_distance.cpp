@@ -1,4 +1,4 @@
-#include <glyphometry/glyph_math.hpp>
+#include "horizontal_distance.hpp"
 #include "bezier_split.hpp"
 #include "polynomial.hpp"
 
@@ -747,6 +747,16 @@ std::optional<OutlineDistance> fill_distance(const Outline &a, const Outline &b,
 
 std::optional<HorizontalDistance> horizontal_distance(const Outline &left, const Outline &right,
                                                       const Rational &tolerance) {
+    return detail::horizontal_distance(left, right, tolerance, {});
+}
+
+std::optional<HorizontalDistance> detail::horizontal_distance(const Outline &left, const Outline &right,
+                                                              const Rational &tolerance, std::stop_token stop) {
+    const auto checkpoint = [&] {
+        if (stop.stop_requested())
+            throw std::runtime_error("Horizontal distance cancelled");
+    };
+    checkpoint();
     const auto [count_l, count_r] =
         validate_inputs(left, right, tolerance, "Horizontal distance tolerance must be positive");
     if (count_l == 0 || count_r == 0)
@@ -812,6 +822,8 @@ std::optional<HorizontalDistance> horizontal_distance(const Outline &left, const
         if (best && row_bound >= best->upper)
             break;
         for (const auto &b : rhs) {
+            if ((visited & 63u) == 0)
+                checkpoint();
             if (visited == max_pairs)
                 break;
             ++visited;
@@ -851,6 +863,7 @@ std::optional<HorizontalDistance> horizontal_distance(const Outline &left, const
     };
 
     for (std::size_t steps = 0; !heap.empty() && steps < max_steps && heap.size() < max_active; ++steps) {
+        checkpoint();
         if (best && best->upper - heap.front().lower <= tolerance)
             break;
         std::pop_heap(heap.begin(), heap.end(), later);

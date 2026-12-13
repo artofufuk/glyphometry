@@ -1,4 +1,5 @@
 #include "curve.hpp"
+#include <boost/multiprecision/cpp_int.hpp>
 
 #include <algorithm>
 #include <array>
@@ -6,6 +7,7 @@
 #include <exception>
 #include <iostream>
 #include <limits>
+#include <random>
 #include <vector>
 
 namespace {
@@ -302,6 +304,31 @@ void test_max_uint32_and_rejections() {
     check_reject(ext, M, M - 1u, __LINE__);
 }
 
+void test_wide_reference() {
+    // Use unbounded de Casteljau interpolation, with no rounding at intermediate levels.
+    using boost::multiprecision::cpp_int;
+    std::mt19937 rng(0x747971u);
+    for (unsigned i = 0; i < 4096; ++i) {
+        Curve c{};
+        for (auto &value : c)
+            value = static_cast<std::int16_t>(static_cast<int>(rng() & 65535u) - 32768);
+        const std::uint32_t den = rng() | 0x80000000u;
+        const std::uint32_t num = rng() % den;
+        std::array<cpp_int, 4> v{c[0], c[1], c[2], c[3]};
+        cpp_int divisor = 1;
+        for (unsigned width = 3; width; --width) {
+            for (unsigned j = 0; j < width; ++j)
+                v[j] = (den - num) * v[j] + num * v[j + 1];
+            divisor *= den;
+        }
+        const int value = evaluate(c, num, den);
+        const cpp_int residual = 2 * (v[0] - value * divisor);
+        const auto range = rounded_range(c);
+        if (residual < -divisor || residual >= divisor || value < range.minimum || value > range.maximum)
+            fail(__LINE__, "wide rational reference mismatch");
+    }
+}
+
 void test_invariants() {
     const std::vector<Curve> curves = {
         Curve{{0, 0, 0, 0}},
@@ -384,6 +411,7 @@ int main() {
     test_irrational_extrema();
     test_extrema_between_samples();
     test_max_uint32_and_rejections();
+    test_wide_reference();
     test_invariants();
     return g_failures == 0 ? 0 : 1;
 }

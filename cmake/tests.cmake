@@ -371,12 +371,12 @@ if(TARGET glyphometry_studio)
 endif()
 
 if(TARGET glyphometry_tyq)
-    foreach(part patch curve crypto)
+    foreach(part patch curve crypto profile)
         glyphometry_cpp_test(tyq_${part} tyq_${part}_test tests/unit/tyq_${part}_test.cpp
             glyphometry_tyq OpenSSL::Crypto)
         target_include_directories(tyq_${part}_test PRIVATE src/tyq)
     endforeach()
-    glyphometry_cpp_test(tyq tyq_test tests/unit/tyq_test.cpp glyphometry_tyq OpenSSL::Crypto)
+    glyphometry_cpp_test(tyq tyq_test tests/unit/tyq_test.cpp glyphometry_tyq OpenSSL::Crypto Threads::Threads)
     if(TARGET glyphometry_tyq_cli)
         add_test(NAME tyq_cli COMMAND "${CMAKE_COMMAND}"
             "-DCLI=$<TARGET_FILE:glyphometry_tyq_cli>" "-DMCP=$<TARGET_FILE:glyphometry_mcp>"

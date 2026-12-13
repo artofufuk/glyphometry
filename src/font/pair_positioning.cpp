@@ -26,6 +26,7 @@ struct MappedPair {
     std::uint16_t left{};
     std::uint16_t right{};
     std::int16_t adjustment{};
+    std::size_t source{};
 };
 
 struct PairGroup {
@@ -139,7 +140,7 @@ std::vector<MappedPair> prepare_pairs(std::span<const GridLetter> letters,
         mapped.push_back(MappedPair{
             map_scalar_to_gid(letters, pair.left),
             map_scalar_to_gid(letters, pair.right),
-            static_cast<std::int16_t>(pair.adjustment),
+            static_cast<std::int16_t>(pair.adjustment), mapped.size(),
         });
     }
 
@@ -235,7 +236,10 @@ void verify_gpos(std::span<const std::uint8_t> data, std::size_t expected_groups
 } // namespace
 
 std::vector<std::uint8_t> pair_positioning(std::span<const GridLetter> letters,
-                                           std::span<const KerningPair> pairs) {
+                                           std::span<const KerningPair> pairs,
+                                           std::span<std::size_t> adjustment_offsets) {
+    if (!adjustment_offsets.empty() && adjustment_offsets.size() != pairs.size())
+        throw std::invalid_argument("Expected one offset per kerning pair");
     validate_letters(letters);
     if (pairs.empty()) {
         return {};
@@ -352,6 +356,8 @@ std::vector<std::uint8_t> pair_positioning(std::span<const GridLetter> letters,
         append_u16(out, checked_u16(count, "pairValueCount overflow"));
         for (std::size_t k = groups[i].begin; k < groups[i].end; ++k) {
             append_u16(out, mapped[k].right);
+            if (!adjustment_offsets.empty())
+                adjustment_offsets[mapped[k].source] = out.size();
             append_i16(out, mapped[k].adjustment);
         }
     }

@@ -101,5 +101,14 @@ headers and cmake package under this directory, plus boost development headers.
 the separate source package contains all experiments, raw corpus reports and
 reproduction commands.
 ]=])
+if(EXISTS "${PREFIX}/bin/glyphometry-tyq")
+    execute_process(COMMAND otool -L "${PREFIX}/bin/glyphometry-tyq" OUTPUT_VARIABLE dylibs
+        COMMAND_ERROR_IS_FATAL ANY)
+    string(REGEX MATCH "[^ \t\n]+libcrypto[^ \t\n]*[.]dylib" crypto "${dylibs}")
+    if(crypto)
+        file(APPEND "${stage}/${name}/START.txt"
+            "\nglyphometry-tyq and glyphometry-mcp require the following external library\n${crypto}\n")
+    endif()
+endif()
 include("${CMAKE_CURRENT_LIST_DIR}/distribution.cmake")
 glyphometry_archive("${stage}" "${name}" "${dest}")

@@ -14,7 +14,13 @@
 
 namespace {
 
-using glyphometry::tyq::replace_pairs;
+using glyphometry::tyq::PairTemplate;
+
+auto replace_pairs(PairTemplate::View sfnt, PairTemplate::View expected, PairTemplate::View replacement) {
+    const PairTemplate layout({sfnt.begin(), sfnt.end()});
+    layout.expect_pairs(expected);
+    return layout.replace(replacement);
+}
 
 constexpr std::uint32_t kSfntVersion = 0x00010000u;
 constexpr std::uint32_t kHeadMagic = 0x5F0F3CF5u;

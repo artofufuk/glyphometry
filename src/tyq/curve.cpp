@@ -6,7 +6,10 @@
 
 namespace glyphometry::tyq {
 namespace {
-using Integer = boost::multiprecision::cpp_int;
+// For int16 controls, |a| < 2^18, |b| < 2^19, |c| < 2^18 and delta < 2^39.
+// In rounded(), both squared terms in sign() are below 2^124. With
+// uint32 denominators the translated evaluation numerator is below 2^113.
+using Integer = boost::multiprecision::checked_int128_t;
 
 // Sign of x + y sqrt(delta). Compare squares only when signs disagree.
 int sign(const Integer &x, const Integer &y, const Integer &delta) {
