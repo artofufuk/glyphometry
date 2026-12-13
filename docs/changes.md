@@ -1,5 +1,17 @@
 changes
 
+0.26.0
+
+- find the widest safe axis interval for a set of [atlas slots](atlas.md)
+  and the minimum padding for a chosen span. report exact user ranges,
+  limiting glyphs, edges and per-glyph envelopes in C++ and on the CLI.
+- precompute scalar-independent point displacements and specialize
+  the common case of one active dense variation tuple at unit scale.
+  keep the rounded slope calculation for interior interpolation.
+- share a standalone FontFace with the full Font reader. retain the
+  ownership contract of the face. check format 4 glyph spans before
+  reading them and accelerate PostScript name checks on arm64.
+
 0.25.0
 
 - add [FixedFont](fixed-font.md) for variable TrueType glyphs by ID.

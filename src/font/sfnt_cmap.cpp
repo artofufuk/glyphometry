@@ -184,28 +184,36 @@ private:
     void segmented(Bytes sub) {
         const auto bytes = sub.u16(6);
         if (!bytes || bytes % 2) invalid("cmap segment count");
-        const auto n = bytes / 2;
-        sub.require(16, 8 * n);
-        result.ranges.reserve(n);
+        const unsigned n = bytes / 2;
+        const unsigned glyph_array = 16 + 8 * n;
+        const auto records = sub.slice(14, 2 + 8 * n).data;
+        // Reserve space for one direct range per segment and one range per
+        // stored glyph ID. Shared arrays can still grow beyond this estimate.
+        result.ranges.reserve(n + (sub.size() - glyph_array) / 2);
+        const auto word = [](const std::uint8_t *p) -> unsigned {
+            return (unsigned(p[0]) << 8) | p[1];
+        };
         unsigned previous = 0;
-        for (int i = 0; i < n; ++i) {
-            const unsigned last = sub.u16(14 + 2 * i);
-            const unsigned first = sub.u16(16 + 2 * n + 2 * i);
-            const unsigned delta = sub.u16(16 + 4 * n + 2 * i);
-            const std::size_t pos = 16 + 6 * n + 2 * i;
-            const auto offset = sub.u16(pos);
+        for (unsigned i = 0; i < n; ++i) {
+            const auto *p = records.data() + 2 * i;
+            const unsigned last = word(p);
+            const unsigned first = word(p + 2 + 2 * n);
+            const unsigned delta = word(p + 2 + 4 * n);
+            const auto offset = word(p + 2 + 6 * n);
             if (first > last || (i && first <= previous) || (offset & 1)) invalid("invalid cmap segment");
-            if (offset && pos + offset < static_cast<std::size_t>(16 + 8 * n))
-                invalid("cmap glyph array overlaps segment records");
             previous = last;
             if (!offset) {
                 sequential(first, last, (first + delta) & 0xffffu);
                 continue;
             }
+            const auto start = 16 + 6 * n + 2 * i + offset;
+            if (start < glyph_array)
+                invalid("cmap glyph array overlaps segment records");
+            const auto glyphs = sub.slice(start, 2 * (last - first + 1)).data;
             for (unsigned cp = first; cp <= last; ++cp) {
-                const auto raw = sub.u16(pos + offset + 2 * (cp - first));
-                const auto gid = raw ? (raw + delta) & 0xffffu : 0u;
-                simple(cp, gid);
+                const auto raw = word(glyphs.data() + 2 * (cp - first));
+                if (raw)
+                    simple(cp, (raw + delta) & 0xffffu);
             }
         }
     }

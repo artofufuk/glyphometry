@@ -1,4 +1,5 @@
 #include "variation.hpp"
+#include "atlas.hpp"
 #include "report.hpp"
 #include <glyphometry/deviation.hpp>
 #include <glyphometry/grid_bounds.hpp>
@@ -27,6 +28,9 @@ glyphometry deviation FONT GLYPH|--all --axis TAG=MIN:MAX [--at TAG=VALUE]
                       [--threshold UNITS] [--json] [--ci]
 glyphometry clip FONT GLYPH|--all --axis TAG=MIN:MAX (--box XMIN YMIN XMAX YMAX | --endpoints)
                  [--at TAG=VALUE] [--ppem-scale N] [--json] [--ci]
+glyphometry atlas FONT GLYPH...|--all --axis TAG=MIN:MAX [--at TAG=VALUE]
+                  [--box XMIN YMIN XMAX YMAX] [--padding UNITS] [--span WIDTH]
+                  [--ppem-scale N] [--max-work N] [--json] [--ci]
 glyphometry fit FONT GLYPH... --target MIN:MAX --axis TAG=MIN:MAX [--at TAG=VALUE] [--json]
 glyphometry plan FONT GLYPH|--all --axis TAG=MIN:MAX [--at TAG=VALUE]
                  [--threshold UNITS] [--json]
@@ -56,6 +60,14 @@ Clip checks every tick on the same grid. Give a closed box in font units
 on the selected 26.6 scale. Runs use inclusive post-avar ticks. With --ci,
 any crossing returns 1. Touching a boundary is allowed. --endpoints uses
 the smallest box enclosing both extremes of the requested axis range.
+Atlas finds the widest run of 16.16 settings that fits all selected slots.
+The default uses each glyph's endpoint box. --box supplies one shared box.
+--padding allows extra space on each side in font units (default 0).
+--span requests the least padding for a range of that width in user units
+(default the full axis interval). --ci returns 1 if that padding exceeds
+the allowance. Axis settings and widths must lie on the 16.16 grid.
+--max-work sets the atlas work budget (500000000 by default, 16000000000
+for --all, capped at the platform size limit).
 )";
 
 using Coordinates = std::map<std::string, Rational>;
@@ -66,6 +78,8 @@ struct Options {
     Rational threshold{};
     std::optional<MeasureInterval> target;
     std::optional<std::array<Rational, 4>> box;
+    std::optional<Rational> padding, span;
+    std::optional<std::size_t> max_work;
     OutlineSampling sampling{OutlinePrecision::exact};
     std::map<std::string, std::vector<Rational>> knots;
     bool machine{}, ci{}, lattice{};
@@ -95,10 +109,10 @@ MeasureInterval read_interval(std::string_view value) {
 }
 
 Options parse(std::span<const std::string> args, std::string_view command) {
-    const bool fit = command == "fit", clip = command == "clip";
+    const bool fit = command == "fit", clip = command == "clip", atlas = command == "atlas";
     const bool deviation = command == "deviation" || command == "plan";
     Options options;
-    if (clip) {
+    if (clip || atlas) {
         options.lattice = true;
         options.sampling.precision = OutlinePrecision::fixed_26_6;
     }
@@ -109,9 +123,19 @@ Options parse(std::span<const std::string> args, std::string_view command) {
             options.machine = true;
         } else if (token == "--endpoints" && clip && !options.box && !endpoints) {
             endpoints = true;
-        } else if (token == "--box" && clip && !options.box && !endpoints && args.size() - i > 4) {
+        } else if (token == "--box" && (clip || atlas) && !options.box && !endpoints && args.size() - i > 4) {
             for (auto &value : options.box.emplace())
                 value = parse_rational(args[++i]);
+        } else if (token == "--padding" && atlas && !options.padding && i + 1 < args.size()) {
+            options.padding = parse_rational(args[++i]);
+        } else if (token == "--span" && atlas && !options.span && i + 1 < args.size()) {
+            options.span = parse_rational(args[++i]);
+        } else if (token == "--max-work" && atlas && !options.max_work && i + 1 < args.size()) {
+            const auto &value = args[++i];
+            const auto end = value.data() + value.size();
+            const auto parsed = std::from_chars(value.data(), end, options.max_work.emplace());
+            if (parsed.ec != std::errc{} || parsed.ptr != end || !*options.max_work)
+                throw std::invalid_argument("Expected a positive atlas work budget");
         } else if (token == "--lattice" && deviation && options.sampling.precision == OutlinePrecision::exact) {
             options.lattice = true;
             options.sampling.precision = OutlinePrecision::fixed_26_6;
@@ -138,7 +162,7 @@ Options parse(std::span<const std::string> args, std::string_view command) {
             options.knots[std::string(item.substr(0, 4))].push_back(parse_rational(item.substr(5)));
         } else if (token == "--target" && fit && !options.target && i + 1 < args.size()) {
             options.target = read_interval(args[++i]);
-        } else if (token == "--ci" && (deviation || clip) && !options.ci) {
+        } else if (token == "--ci" && (deviation || clip || atlas) && !options.ci) {
             options.ci = true;
         } else if (token == "--threshold" && deviation && !threshold && i + 1 < args.size()) {
             options.threshold = parse_rational(args[++i]);
@@ -486,15 +510,95 @@ void fit(const VariableFont &font, std::span<const std::string> args) {
     std::cout << json::serialize(report) << '\n';
 }
 
+template<class Integer>
+Integer exact_grid(const Rational &value, unsigned scale, const char *message) {
+    const Rational raw = value * scale;
+    if (denominator(raw) != 1 || raw < std::numeric_limits<Integer>::min() || raw > std::numeric_limits<Integer>::max())
+        throw std::invalid_argument(message);
+    return raw.convert_to<Integer>();
+}
+
 GridBox clip_box(const std::array<Rational, 4> &box, unsigned scale) {
     const auto raw = [&](std::size_t index) {
-        const Rational value = box.at(index) * scale;
-        if (denominator(value) != 1 || value < std::numeric_limits<std::int64_t>::min() ||
-            value > std::numeric_limits<std::int64_t>::max())
-            throw std::invalid_argument("Expected box edges on the selected 26.6 grid");
-        return value.convert_to<std::int64_t>();
+        return exact_grid<std::int64_t>(box.at(index), scale, "Expected box edges on the selected 26.6 grid");
     };
     return GridBox{raw(0), raw(1), raw(2), raw(3)};
+}
+
+int atlas(const std::filesystem::path &path, std::span<const std::string> args) {
+    const bool all = !args.empty() && args.front() == "--all";
+    std::size_t count = 0;
+    while (count < args.size() && !args[count].starts_with("--"))
+        ++count;
+    if (!all && !count)
+        throw std::invalid_argument("Expected glyphs or --all");
+    const auto options = parse(args.subspan(all ? 1 : count), "atlas");
+    const auto &[tag, range] = *options.intervals.begin();
+
+    const FixedFont font(path);
+    const Font inventory(font.face());
+    const auto axis_index = [&](const std::string &name) {
+        for (std::size_t i = 0; i < font.axis_count(); ++i)
+            if (font.axis(i).tag == name)
+                return i;
+        throw std::invalid_argument("Unknown axis " + name);
+    };
+    const auto user = [&](std::size_t axis, const Rational &value) {
+        const auto raw = exact_grid<std::int32_t>(value, 65536, "Expected an exact signed 16.16 user coordinate");
+        const auto &a = font.axis(axis);
+        if (raw < a.minimum || raw > a.maximum)
+            throw std::invalid_argument("Coordinate outside the design range of " + a.tag);
+        return raw;
+    };
+
+    AtlasOptions scan;
+    scan.axis = axis_index(tag);
+    scan.range = {user(scan.axis, range.lower), user(scan.axis, range.upper)};
+    if (scan.range.first > scan.range.last)
+        throw std::invalid_argument("Reversed atlas axis interval");
+    for (std::size_t i = 0; i < font.axis_count(); ++i)
+        scan.fixed.push_back(font.axis(i).default_value);
+    for (const auto &[name, value] : options.fixed) {
+        const auto index = axis_index(name);
+        scan.fixed[index] = user(index, value);
+    }
+    scan.ppem_scale = options.sampling.ppem_scale;
+    if (scan.ppem_scale > 65535u / inventory.units_per_em())
+        throw std::invalid_argument("Invalid ppem scale for units per em");
+    const auto scale = 64u * scan.ppem_scale;
+    const auto padding = exact_grid<std::uint64_t>(
+        options.padding.value_or(0), scale, "Expected nonnegative padding on the selected 26.6 grid");
+    const Rational width = range.upper - range.lower;
+    const auto span = options.span.value_or(width);
+    if (span > width)
+        throw std::invalid_argument("Requested span exceeds the atlas axis interval");
+    const auto steps = exact_grid<std::uint32_t>(span, 65536, "Expected a nonnegative span on the 16.16 grid");
+
+    std::optional<GridBox> frame;
+    if (options.box)
+        frame = clip_box(*options.box, scale);
+    std::vector<AtlasSlot> slots;
+    if (all) {
+        slots.reserve(inventory.glyph_count());
+        for (std::size_t i = 0; i < inventory.glyph_count(); ++i)
+            slots.push_back({static_cast<GlyphId>(i), frame});
+    } else {
+        for (const auto &selector : args.first(count))
+            slots.push_back({select(inventory, selector), frame});
+    }
+
+    constexpr auto large_budget = std::min<std::uint64_t>(16'000'000'000, std::numeric_limits<std::size_t>::max());
+    const auto work = options.max_work.value_or(all ? static_cast<std::size_t>(large_budget) : 500'000'000);
+    const auto result = atlas_profile(font, slots, scan, {.max_work = work});
+    if (!result.profile) {
+        if (result.stop_reason == StopReason::work_limit)
+            throw Unsupported("Atlas work limit reached. Reduce the selection or raise --max-work");
+        throw Unsupported("Atlas stopped at a resource limit");
+    }
+    auto request = query(options);
+    request["max_work"] = work;
+    return print_atlas(inventory, *result.profile, tag, std::move(request),
+                       {padding, std::uint64_t{steps} + 1, options.machine, options.ci});
 }
 
 void print_clip(const VariableFont &font, const FixedGlyph &glyph, const Options &options,
@@ -631,6 +735,13 @@ int variation(std::span<const std::string> args) {
     }
     if (args.size() < 2)
         throw std::invalid_argument("Expected a variable font path");
+    if (args[0] == "atlas") {
+        const int status = atlas(args[1], args.subspan(2));
+        std::cout.flush();
+        if (!std::cout)
+            throw std::runtime_error("Cannot write atlas report");
+        return status;
+    }
     const VariableFont font(args[1]);
     int status = 0;
     if (args[0] == "axes") {

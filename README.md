@@ -20,7 +20,7 @@ cmake --install build --prefix "$PWD/install"
 ## use with cmake
 
 ```cmake
-find_package(glyphometry 0.25 CONFIG REQUIRED COMPONENTS core)
+find_package(glyphometry 0.26 CONFIG REQUIRED COMPONENTS core)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry)
 ```
 
@@ -50,6 +50,19 @@ exact map from A to ∀ is `(x, 1493 - y)`. Each match includes a matrix
 and a partition of both input paths into corresponding Bézier pieces.
 
 ## variable fonts
+
+[Size an atlas](docs/atlas.md) for a weight slider. Each glyph starts with
+a slot enclosing its endpoint drawings. This query finds the widest
+shared interval at two units of padding and the minimum padding for a
+span of 320 weight units.
+
+```sh
+vf=fixtures/raleway/source/Raleway.ttf
+build/glyphometry atlas "$vf" 1043 U+0041 --axis wght=100:900 --padding 2 --span 320
+```
+
+The minimum is 201/16 font units on each side. The [command](docs/atlas-cli.md)
+also reports the limiting glyph and edge for the full range.
 
 Use [FixedFont](docs/fixed-font.md) to draw one glyph at a chosen
 weight or compile it for a sweep. Given a run of normalized ticks,

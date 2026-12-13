@@ -12,6 +12,9 @@
 #include <cstring>
 #include <mutex>
 #include <string_view>
+#if defined(__aarch64__) && defined(__ARM_NEON)
+#include <arm_neon.h>
+#endif
 
 namespace glyphometry {
 namespace {
@@ -53,9 +56,23 @@ std::string fallback_name(unsigned gid) {
 }
 
 // Check a Pascal string without reading past its containing table.
-// Each 7-bit lane sets bit 7 on adding 95 iff the byte is at least
-// 33, and on adding one iff it is 127. Reject original high bits too.
 bool valid_name(std::span<const std::uint8_t> tail, std::size_t length) {
+#if defined(__aarch64__) && defined(__ARM_NEON)
+    // Unsigned subtraction maps printable bytes into [0, 93]. Mask
+    // lanes beyond the length byte's count before reducing the block.
+    constexpr std::uint8_t lanes[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
+    while (tail.size() >= 16) {
+        const auto v = vsubq_u8(vld1q_u8(tail.data()), vdupq_n_u8(0x21));
+        const auto active = vcltq_u8(vld1q_u8(lanes), vdupq_n_u8(static_cast<std::uint8_t>(length)));
+        const auto ok = vmaxvq_u8(vandq_u8(v, active)) <= 0x7e - 0x21;
+        if (!ok || length <= 16)
+            return ok;
+        tail = tail.subspan(16);
+        length -= 16;
+    }
+#endif
+    // Each 7-bit lane sets bit 7 on adding 95 iff the byte is at least
+    // 33, and on adding one iff it is 127. Reject original high bits too.
     constexpr auto ones = std::uint64_t{0x0101010101010101};
     constexpr auto high = ones * 128;
     while (length && tail.size() >= 8) {
@@ -193,7 +210,10 @@ struct Budget { unsigned glyphs = 0; std::size_t points = 0; };
 }
 
 struct Font::Impl {
-    sfnt::Snapshot data;
+    // Keep the backing storage alive for every table view below.
+    sfnt::Snapshot snapshot{};
+    std::optional<FontFace> retained;
+    Bytes bytes;
     sfnt::Directory tables;
     unsigned upem, count;
     std::string limited;
@@ -218,9 +238,18 @@ struct Font::Impl {
 
     Bytes table(std::string_view tag) const {
         const auto &record = tables.require(tag);
-        return data.bytes().slice(record.offset, record.length);
+        return bytes.slice(record.offset, record.length);
     }
-    explicit Impl(sfnt::Snapshot bytes) : data(std::move(bytes)), tables(data.bytes(), data.size) {
+    explicit Impl(sfnt::Snapshot owner)
+        : snapshot(std::move(owner)), bytes(snapshot.bytes()), tables(bytes, bytes.size()) {
+        read();
+    }
+    explicit Impl(FontFace face)
+        : retained(std::move(face)), bytes{retained->single_bytes()}, tables(bytes, bytes.size()) {
+        read();
+    }
+
+    void read() {
         auto head = table("head");
         count = table("maxp").u16(4);
         upem = head.u16(18);
@@ -357,7 +386,7 @@ sfnt::VariableTables sfnt::VariableReader::open(const Font &font) {
         throw Unsupported("Expected a variable TrueType font with fvar, glyf and gvar");
     const auto find = [&](std::string_view tag) -> std::optional<Bytes> {
         if (const auto *entry = source.tables.find(tag))
-            return source.data.bytes().slice(entry->offset, entry->length);
+            return source.bytes.slice(entry->offset, entry->length);
         return std::nullopt;
     };
     return variation_tables(find, {source.offsets, source.bearings});
@@ -391,6 +420,7 @@ unsigned Font::default_advance(GlyphId id) const {
 
 Font::Font(const std::filesystem::path& path) : impl_(std::make_shared<Impl>(sfnt::load_font(path))) {}
 Font::Font(std::span<const std::uint8_t> bytes) : impl_(std::make_shared<Impl>(sfnt::copy_font(bytes))) {}
+Font::Font(FontFace face) : impl_(std::make_shared<Impl>(std::move(face))) {}
 unsigned Font::units_per_em() const { return impl_->upem; }
 std::size_t Font::glyph_count() const { return impl_->count; }
 std::optional<GlyphId> Font::glyph_id(std::uint32_t scalar) const noexcept {
@@ -412,7 +442,7 @@ bool Font::has_stored_names() const {
 }
 const std::string& Font::limitation() const { return impl_->limited; }
 const std::string& Font::sha256() const {
-    std::call_once(impl_->digest_once, [this] { impl_->digest = detail::sha256(impl_->data.bytes().data); });
+    std::call_once(impl_->digest_once, [this] { impl_->digest = detail::sha256(impl_->bytes.data); });
     return impl_->digest;
 }
 

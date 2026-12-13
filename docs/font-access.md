@@ -5,6 +5,18 @@ for a full snapshot. Use `VariableFont` for variation axes, instances
 or reusable glyph programs. A font already in memory can be supplied
 as a `std::span<const std::uint8_t>` to any of the three constructors.
 
+## share a standalone face
+
+`Font{face}` retains the storage of a standalone `FontFace`. For example,
+`VariableFont reader{Font{FontFace::map_immutable(path)}}` prepares the
+full variable reader without copying the file. A mapped file must remain
+unchanged and untruncated for every reader sharing it. For a borrowed
+face the caller keeps the underlying bytes alive and immutable.
+
+The constructor rejects collection faces. Call `face.font()` to extract
+a selected collection face or take an independent copy. Ordinary path
+and span constructors still take snapshots.
+
 ## select by character
 
 ```cpp

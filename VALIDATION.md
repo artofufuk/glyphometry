@@ -1,4 +1,118 @@
-# glyphometry 0.25.0 validation
+# glyphometry 0.26.0 validation
+
+## full slider coverage
+
+The [atlas planner](docs/atlas.md) gives each glyph the smallest
+rectangle enclosing the drawings at the two weight extremes. It checks
+all reachable user settings with other axes at default. Each margin
+below is the least uniform expansion, in font units per edge, that
+contains every unhinted quadratic trace on the 26.6 grid.
+
+```text
+font           glyphs    affected     margin   limiting glyph and edge    bands
+Raleway          1071          84     609/32   1043 left                   511
+Fraunces          698          20      49/64     79 left                    31
+Source Sans 3    2478         174          8    479 bottom                 498
+```
+
+The weights cover 100 through 900 for Raleway and Fraunces and 200
+through 900 for Source Sans 3. Each input has 16385 reachable ticks.
+The three scans represent 69587095 glyph and tick pairs. The bands
+column counts changes to the optimum as the padding budget increases.
+For Raleway the 52428801 signed 16.16 settings collapse into 883 runs
+of constant cost and witness. At zero additional padding the longest
+safe interval covers just 16400 consecutive settings.
+
+We compared the endpoint frames and full envelopes with the published
+0.25.0 clip reports for all 4247 glyphs. For each of the 278 affected
+glyphs an independent checker loaded FreeType outlines at every
+reachable tick, giving 4555030 drawings. It doubled coordinates before
+decomposition and tested the sign of quadratic edge slack in Bernstein
+form. It checked the padding, glyph and side and recomputed the optimal
+bands by scanning every distinct price. The [unit tests](tests/unit/atlas_test.cpp)
+also compare small design spaces with every possible interval by
+direct enumeration. A separate check compared 262144 nine-cell
+sequences with unequal widths and four prices, including UINT64_MAX.
+
+## sampled control boxes
+
+This separate timing task uses known glyph IDs and normalized positions.
+For each of 30 variable TrueType fonts, open the face, obtain control
+boxes at the sampled weights, take the union per glyph, round outwards
+to integer pixels at 32 ppem and release the face. There are 252
+font and glyph pairs. The single position is nonzero. Longer schedules
+include both endpoints. No hinting, shaping or rasterization is applied.
+Sampling controls does not establish tight bounds between samples.
+
+```text
+borrowed memory, paired median reference time / glyphometry time
+positions       FreeType    HarfBuzz draw    HarfBuzz extents    Skrifa
+        1          1.987            0.941               0.747     0.495
+       17          3.912            3.334               2.196     1.936
+       65          5.843            5.189               3.342     2.834
+      257          6.887            6.204               3.934     3.291
+     1025          7.088            6.424               4.098     3.514
+```
+
+A ratio above one favours Glyphometry. At 17, 65, 257 and 1025
+positions its per-font median was lower for all 30 fonts against
+each reference. For a single location Skrifa and HarfBuzz native
+extents were faster on all 30. In the separate file-backed test with a
+warm cache, at 1025 positions the median ratios were 6.745 for
+FreeType, 6.124 for HarfBuzz drawing and 4.000 for HarfBuzz extents.
+At one location the corresponding ratios were 1.369, 0.964 and 0.892.
+
+Across the five schedules the 343980 raw control boxes matched FreeType
+and Skrifa exactly. HarfBuzz draw differed in 30626 boxes and native
+extents differed in 221060. Maximum differences were 32 and 33 grid
+steps respectively, at 64 steps per font unit. These are distinct
+rounding and outline conventions. All four libraries produced the
+same 1260 final pixel slots at each of 32, 48 and 64 ppem. Only 32
+ppem was timed. Agreement on these inputs and sizes does not imply
+agreement for arbitrary scales.
+
+The timings used macOS arm64, Apple Clang 17, FreeType 2.15.0,
+HarfBuzz 15.2.0 and Skrifa 0.40.0. The FreeType and HarfBuzz trials
+use balanced four-method order. The Skrifa trial is a separate
+two-method comparison with alternating order and one Rust bridge call
+per sweep. Skrifa uses its FreeType path style and reusable scratch
+space. Each trial has one warm-up followed by eight measured rounds.
+Each ratio is the median of per-font ratios of median durations over
+three runs, 24 samples per method and font. The optional Rust adapter
+is confined to the validation download. The library remains C++20.
+
+## comparison with 0.25.0
+
+The original [control box sweep](experiments/variation/sweep_benchmark.cpp)
+using the owning VariableFont reader improved by a paired median
+factor of 1.406 at 1025 positions, winning on all 30 fonts. This test
+includes setup and teardown with a warm cache and omits the final pixel
+envelope. The corresponding one-location factor was 1.027, with
+16 of 30 wins. In the [opening test](experiments/variation/access_benchmark.cpp)
+the full VariableFont file reader still trailed FreeType on 28 of
+30 fonts, with median times of 31.22 and 24.60 microseconds respectively.
+The full reader owns a snapshot and validates more tables than the
+specialized by-ID path.
+
+## reproduction
+
+The [validation archive](https://github.com/artofufuk/glyphometry/releases/download/v0.26.0/glyphometry-0.26.0-validation.zip)
+contains measurements, source for the comparison drivers, SHA-256 input
+manifests, C++20 summary programs, the three full atlas reports and
+independent checks. See its README.txt for commands. The 0.25.0
+instructions below reproduce the standard measurements. Use the
+fixture and the two files fetched by the full boxes driver for the
+following examples.
+
+```sh
+bin="$PWD/out/build/release"
+cmake -DBIN="$bin" -DWORK="$PWD/out/replay" -P experiments/variation/boxes.cmake
+"$bin/glyphometry" atlas fixtures/raleway/source/Raleway.ttf --all --axis wght=100:900 --json > raleway.json
+"$bin/glyphometry" atlas out/replay/fraunces.ttf --all --axis wght=100:900 --json > fraunces.json
+"$bin/glyphometry" atlas out/replay/sourcesans3.ttf --all --axis wght=200:900 --json > sourcesans3.json
+```
+
+## glyphometry 0.25.0 validation
 
 ## variable TrueType drawings
 

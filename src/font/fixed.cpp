@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <optional>
 #include <type_traits>
 #include <utility>
 
@@ -114,15 +115,42 @@ void visit_gaps(std::span<const unsigned> refs, std::span<const unsigned> ends, 
     }
 }
 
+// Outside the reference interval a gap copies a displaced anchor.
+// Coincident reference points move only for equal displacements. Both
+// rules commute with every nonnegative scalar, including zero.
+std::optional<Integer> anchor_delta(Integer x, Integer a, Integer b, Integer da, Integer db) {
+    if (da == db)
+        return da;
+    if (a == b)
+        return 0;
+    if (x <= std::min(a, b))
+        return a < b ? da : db;
+    if (x >= std::max(a, b))
+        return a > b ? da : db;
+    return std::nullopt;
+}
+
 template <class Source>
-Tuple compile_tuple(Source &source, std::span<const unsigned> ends) {
+Tuple compile_tuple(Source &source, std::span<const unsigned> ends, std::span<const FixedPoint> base,
+                    std::size_t &work) {
     auto tuple = explicit_deltas(source);
     const auto &refs = source.references;
     if (refs.empty())
         return tuple;
-    if (!ends.empty() && refs.size() < ends.back() + 1)
-        tuple.gaps.reserve(ends.back() + 1 - refs.size());
-    visit_gaps(refs, ends, [&](Gap gap) { tuple.gaps.push_back(gap); });
+    visit_gaps(refs, ends, [&](Gap gap) {
+        const auto [i, a, b] = gap;
+        auto &d = tuple.deltas;
+        ++work; // Keep the work budget independent of gap folding.
+        const auto x = anchor_delta(base[i].x, base[a].x, base[b].x, d[a].x, d[b].x);
+        const auto y = anchor_delta(base[i].y, base[a].y, base[b].y, d[a].y, d[b].y);
+        if (x && y) {
+            d[i] = {*x, *y};
+        } else {
+            if (tuple.gaps.empty() && refs.size() < base.size())
+                tuple.gaps.reserve(base.size() - refs.size());
+            tuple.gaps.push_back(gap);
+        }
+    });
     return tuple;
 }
 
@@ -183,9 +211,8 @@ struct Layout {
         node.count = take_layout ? simple.flags.size() : flags.size() - start;
         work += 1 + node.count;
         for (auto &tuple : source.tuples) {
-            auto compiled = compile_tuple(tuple, simple.ends);
-            work += (1 + compiled.axes.size()) * (1 + node.components.size()) + compiled.deltas.size() +
-                    compiled.gaps.size();
+            auto compiled = compile_tuple(tuple, simple.ends, node.base, work);
+            work += (1 + compiled.axes.size()) * (1 + node.components.size()) + compiled.deltas.size();
             node.tuples.push_back(std::move(compiled));
         }
         if constexpr (std::is_same_v<Source, sfnt::GridProgram>) {
@@ -199,20 +226,35 @@ struct Layout {
 };
 
 Integer interpolate(Integer x, Integer a, Integer b, Integer da, Integer db) {
-    if (da == db)
-        return da;
-    if (a == b)
-        return 0;
+    if (const auto delta = anchor_delta(x, a, b, da, db))
+        return *delta;
     if (a > b) {
         std::swap(a, b);
         std::swap(da, db);
     }
-    if (x <= a)
-        return da;
-    if (x >= b)
-        return db;
     const auto slope = nearest((b - a) * one + db - da, b - a);
     return da + (x - a) * (slope - one);
+}
+
+// Keep headroom for two signed F2DOT14 products, their sum and attachment.
+Integer checked(Integer value) {
+    constexpr Integer bound = Integer{1} << 45;
+    if (value < -bound || value > bound)
+        throw Unsupported("Component coordinate exceeds the fixed evaluator range");
+    return value;
+}
+
+// With a single compiled tuple and unit multiplier, each result is a
+// sum of at most four signed 32-bit inputs scaled by 64 (base, delta,
+// origin and phantom). Its magnitude is at most 2^39, below 2^45.
+void draw_unit(std::span<const FixedPoint> base, std::span<const FixedPoint> deltas, Integer scalar,
+               Integer origin, std::span<FixedPoint> out) {
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        const Integer x = static_cast<std::int32_t>(deltas[i].x);
+        const Integer y = static_cast<std::int32_t>(deltas[i].y);
+        out[i] = {64 * base[i].x + ((scalar * x + 512) >> 10) + origin,
+                  64 * base[i].y + ((scalar * y + 512) >> 10)};
+    }
 }
 
 // Each explicit 32-bit displacement is scaled by at most 2^16. An
@@ -220,14 +262,20 @@ Integer interpolate(Integer x, Integer a, Integer b, Integer da, Integer db) {
 // per coordinate step. At most 4095 tuples contribute to one sum.
 template <class T>
 Integer simple(std::span<const FixedPoint> base, const std::vector<T> &tuples, std::span<const unsigned> ends,
-               Integer shift, bool hvar, Location ticks, std::span<FixedPoint> out, Integer multiplier) {
+               Integer shift, bool hvar, Location ticks, std::span<FixedPoint> out, Integer multiplier, bool root) {
     constexpr bool direct = std::is_same_v<T, sfnt::GridTuple>;
-    for (std::size_t i = 0; i < out.size(); ++i) {
-        if constexpr (direct)
-            check_range(base[i]);
-        out[i] = {base[i].x * one, base[i].y * one};
-    }
+    bool initialized = false;
+    std::span<const FixedPoint> pending;
+    Integer factor = 0;
     Integer left = 0;
+    const auto start = [&](std::span<const FixedPoint> d, Integer scalar) {
+        for (std::size_t i = 0; i < out.size(); ++i) {
+            if constexpr (direct)
+                check_range(base[i]);
+            out[i] = {base[i].x * one + scalar * d[i].x, base[i].y * one + scalar * d[i].y};
+        }
+        initialized = true;
+    };
     for (const auto &tuple : tuples) {
         const auto scalar = support(tuple.axes, ticks);
         if (!scalar)
@@ -237,9 +285,25 @@ Integer simple(std::span<const FixedPoint> base, const std::vector<T> &tuples, s
             for (const auto &delta : d)
                 check_range(delta);
         left += d[out.size()].x * scalar;
-        for (std::size_t i = 0; i < out.size(); ++i) {
-            out[i].x += scalar * d[i].x;
-            out[i].y += scalar * d[i].y;
+        if constexpr (!direct) {
+            // A single active dense tuple can go straight to the final
+            // grid. Materialize its accumulator only if another is active.
+            if (!pending.empty()) {
+                start(pending, factor);
+                pending = {};
+            } else if (!initialized && multiplier == 1 && tuple.gaps.empty()) {
+                pending = d;
+                factor = scalar;
+                continue;
+            }
+        }
+        if (!initialized) {
+            start(d, scalar);
+        } else {
+            for (std::size_t i = 0; i < out.size(); ++i) {
+                out[i].x += scalar * d[i].x;
+                out[i].y += scalar * d[i].y;
+            }
         }
         const auto add = [&](Gap gap) {
             const auto [i, a, b] = gap;
@@ -254,17 +318,25 @@ Integer simple(std::span<const FixedPoint> base, const std::vector<T> &tuples, s
                 add(gap);
         }
     }
-    for (auto &p : out)
-        p = {((p.x + 512) >> 10) * multiplier, ((p.y + 512) >> 10) * multiplier};
-    return (64 * shift - (hvar ? 0 : ((left + 512) >> 10))) * multiplier;
-}
-
-// Keep headroom for two signed F2DOT14 products, their sum and attachment.
-Integer checked(Integer value) {
-    constexpr Integer bound = Integer{1} << 45;
-    if (value < -bound || value > bound)
-        throw Unsupported("Component coordinate exceeds the fixed evaluator range");
-    return value;
+    const auto dx = (64 * shift - (hvar ? 0 : ((left + 512) >> 10))) * multiplier;
+    if (!pending.empty()) {
+        draw_unit(base, pending, factor, root ? dx : 0, out);
+    } else if (!initialized) {
+        const auto scale = 64 * multiplier;
+        for (std::size_t i = 0; i < out.size(); ++i) {
+            if constexpr (direct)
+                check_range(base[i]);
+            const FixedPoint point{base[i].x * scale, base[i].y * scale};
+            out[i] = root ? FixedPoint{checked(point.x + dx), checked(point.y)} : point;
+        }
+    } else if (root) {
+        for (auto &p : out)
+            p = {checked(((p.x + 512) >> 10) * multiplier + dx), checked(((p.y + 512) >> 10) * multiplier)};
+    } else {
+        for (auto &p : out)
+            p = {((p.x + 512) >> 10) * multiplier, ((p.y + 512) >> 10) * multiplier};
+    }
+    return dx;
 }
 
 FixedPoint offset(const Node &node, std::size_t index, Location ticks, Integer scale) {
@@ -286,7 +358,7 @@ FixedPoint offset(const Node &node, std::size_t index, Location ticks, Integer s
 
 Integer expand(const Node &node, Location ticks, std::span<FixedPoint> out, Integer multiplier) {
     if (node.components.empty())
-        return simple(node.base, node.tuples, {}, node.shift, node.hvar, ticks, out, multiplier);
+        return simple(node.base, node.tuples, {}, node.shift, node.hvar, ticks, out, multiplier, false);
 
     const auto scale = 64 * multiplier;
     Integer left = 0;
@@ -301,10 +373,17 @@ Integer expand(const Node &node, Location ticks, std::span<FixedPoint> out, Inte
         const auto child_shift = expand(node.children[i], ticks, child, multiplier);
         if (part.flags & 0x200)
             shift = child_shift;
-        for (auto &p : child) {
-            const auto x = checked(p.x), y = checked(p.y);
-            p = {nearest(part.xx * x, axis_scale) + nearest(part.yx * y, axis_scale),
-                 nearest(part.xy * x, axis_scale) + nearest(part.yy * y, axis_scale)};
+        if (part.xx != axis_scale || part.yy != axis_scale || part.xy || part.yx) {
+            for (auto &p : child) {
+                const auto x = checked(p.x), y = checked(p.y);
+                p = {nearest(part.xx * x, axis_scale) + nearest(part.yx * y, axis_scale),
+                     nearest(part.xy * x, axis_scale) + nearest(part.yy * y, axis_scale)};
+            }
+        } else {
+            for (const auto &p : child) {
+                checked(p.x);
+                checked(p.y);
+            }
         }
         FixedPoint move{};
         if (part.flags & 2) {
@@ -322,6 +401,10 @@ Integer expand(const Node &node, Location ticks, std::span<FixedPoint> out, Inte
 }
 
 void evaluate_grid(const Node &root, Location ticks, std::span<FixedPoint> output, unsigned multiplier) {
+    if (root.components.empty()) {
+        simple(root.base, root.tuples, {}, root.shift, root.hvar, ticks, output, multiplier, true);
+        return;
+    }
     const auto shift = expand(root, ticks, output, multiplier);
     for (auto &p : output)
         p = {checked(p.x + shift), checked(p.y)};
@@ -344,10 +427,8 @@ FixedDrawing sfnt::draw_grid(GridProgram &program, Location ticks, unsigned ppem
         }
         FixedDrawing result{{}, std::move(shape.ends), std::move(shape.flags), 64 * ppem_scale};
         result.points.resize(shape.points.size());
-        const auto shift = simple(shape.points, program.tuples, result.ends, program.origin_shift, program.hvar,
-                                  ticks, result.points, ppem_scale);
-        for (auto &p : result.points)
-            p = {checked(p.x + shift), checked(p.y)};
+        simple(shape.points, program.tuples, result.ends, program.origin_shift, program.hvar, ticks, result.points,
+               ppem_scale, true);
         return result;
     }
     Layout layout;

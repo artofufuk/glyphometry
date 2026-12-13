@@ -292,6 +292,12 @@ std::vector<std::uint8_t> sfnt::normalize_woff2(std::vector<std::uint8_t> decode
     return repack(bytes, 0, tables, LocaEnd{wide, glyf->length});
 }
 
+std::span<const std::uint8_t> FontFace::single_bytes() const {
+    if (impl_->face.offset)
+        throw Unsupported("Use FontFace::font() to extract a collection face");
+    return impl_->bytes.data;
+}
+
 Font FontFace::font() const {
     if (!impl_->face.offset)
         return Font(impl_->bytes.data);

@@ -64,6 +64,8 @@ void shared_tables() {
         const auto bytes = collection(version);
         const auto first = FontFace::borrow(bytes);
         const auto next = first.select(1);
+        rejects<Unsupported>([&] { (void)Font(first); });
+        rejects<Unsupported>([&] { (void)Font(next); });
         check(first.face_count() == 2 && next.face_index() == 1 && first.face_index() == 0, "face indices");
         check(first.table("head")->data() == next.table("head")->data(), "shared table");
         check(!next.table("CFF2") && next.table("glyf").has_value(), "optional table");
@@ -170,7 +172,15 @@ void lifetime() {
     rejects<std::out_of_range>([&] { (void)view.select(1); });
     const auto map = view.coverage().compile();
     const auto font = view.font();
+    const Font retained{FontFace(bytes)};
+    {
+        const Font shared{view};
+        check(shared.sha256() == font.sha256() && shared.mappings() == font.mappings(), "borrowed full reader");
+        const VariableFont variable(shared);
+        check(variable.fixed_glyph(1).point_count() == 5, "variable borrowed reader");
+    }
     std::fill(bytes.begin(), bytes.end(), 0);
+    check(retained.sha256() == font.sha256() && retained.names() == font.names(), "retained face lifetime");
     const std::array<char32_t, 7> text{0x49, 0x2161, 0xd800, 0x10ffff, 0x110000, 0xffffffff, 1};
     std::array<GlyphId, 7> result{};
     map.lookup(text, result);

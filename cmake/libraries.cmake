@@ -43,6 +43,7 @@ add_library(glyphometry STATIC
     src/geometry/deviation_curve.cpp
     src/geometry/lattice.cpp
     src/geometry/grid_bounds.cpp
+    src/geometry/atlas.cpp
     src/geometry/glyph_tools.cpp
     src/geometry/master_hazards.cpp
     src/geometry/self_intersection.cpp

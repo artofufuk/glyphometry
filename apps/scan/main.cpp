@@ -33,6 +33,7 @@ Usage:
   glyphometry instance FONT GLYPH [--at TAG=VALUE] [--json]
   glyphometry deviation FONT GLYPH|--all --axis TAG=MIN:MAX [options]
   glyphometry clip FONT GLYPH|--all --axis TAG=MIN:MAX (--box XMIN YMIN XMAX YMAX | --endpoints) [options]
+  glyphometry atlas FONT GLYPH...|--all --axis TAG=MIN:MAX [--padding UNITS] [--span WIDTH] [options]
   glyphometry fit FONT GLYPH... --target MIN:MAX --axis TAG=MIN:MAX [options]
   glyphometry plan FONT GLYPH|--all --axis TAG=MIN:MAX [options]
   glyphometry joins GLYPH P00 P10 P01 P11 [--tangent RATIONAL] [--json] [--ci]
@@ -329,7 +330,8 @@ int main(int argc, char **argv) {
     try {
         std::vector<std::string> args(argv + 1, argv + argc);
         if (!args.empty() && (args[0] == "axes" || args[0] == "instance" ||
-                              args[0] == "deviation" || args[0] == "plan" || args[0] == "fit" || args[0] == "clip"))
+                              args[0] == "deviation" || args[0] == "plan" || args[0] == "fit" ||
+                              args[0] == "clip" || args[0] == "atlas"))
             return variation(args);
         if (!args.empty() && args.front() == "joins")
             return joins(args);

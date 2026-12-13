@@ -59,11 +59,17 @@ private:
     std::shared_ptr<const sfnt::CmapIndex> index_;
 };
 
+class FontFace;
+
 class Font {
 public:
     explicit Font(const std::filesystem::path& path);
     // Copies a single uncompressed sfnt after checking its 128 MiB limit.
     explicit Font(std::span<const std::uint8_t> bytes);
+    // Share a standalone face with its original lifetime contract.
+    // Borrowed bytes must outlive this reader and all of its copies.
+    // Use FontFace::font() for collections or an independent snapshot.
+    explicit Font(FontFace face);
     unsigned units_per_em() const;
     // Stored hmtx advance at the default location, in design units.
     unsigned default_advance(GlyphId glyph) const;
@@ -109,6 +115,8 @@ public:
 
 private:
     struct Impl;
+    friend class Font;
+    [[nodiscard]] std::span<const std::uint8_t> single_bytes() const;
     explicit FontFace(std::shared_ptr<const Impl> impl);
     std::shared_ptr<const Impl> impl_;
 };

@@ -1,5 +1,5 @@
 #include <glyphometry/grid_bounds.hpp>
-#include "comparison_limits.hpp"
+#include "grid_validation.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -71,13 +71,16 @@ std::size_t width(I n) {
     return std::bit_width(magnitude);
 }
 
-void validate(const FixedGlyph &glyph, GridBox frame, const detail::ComparisonBudget &budget) {
+} // namespace
+
+void detail::validate_grid(const FixedGlyph &glyph, GridBox frame, const ComparisonBudget &budget) {
     budget.visit(glyph.point_count());
     if (glyph.ends().size() > budget.limits.max_contours)
         throw StopReason::contour_limit;
     auto &stats = budget.stats;
+    const auto previous = stats.left_segments;
     stats.max_input_bits = std::max<std::size_t>(
-        {width(frame.xmin), width(frame.xmax), width(frame.ymin), width(frame.ymax), 15, width(glyph.scale())});
+        {stats.max_input_bits, width(frame.xmin), width(frame.xmax), width(frame.ymin), width(frame.ymax), 15, width(glyph.scale())});
     if (stats.max_input_bits > budget.limits.max_coordinate_bits)
         throw StopReason::coordinate_bits;
     // Every off-curve point owns one quadratic. An on-curve point
@@ -92,10 +95,9 @@ void validate(const FixedGlyph &glyph, GridBox frame, const detail::ComparisonBu
         }
         first = last + 1;
     }
-    if (stats.left_segments > budget.limits.max_segments)
+    if (stats.left_segments - previous > budget.limits.max_segments)
         throw StopReason::segment_limit;
 }
-} // namespace
 
 std::optional<GridBox> control_bounds(std::span<const FixedPoint> points) noexcept {
     if (points.empty())
@@ -206,7 +208,7 @@ ClipResult clip_profile(const FixedGlyph &glyph, const ClipOptions &options, con
     ClipResult result;
     const detail::ComparisonBudget budget{limits, stop, result.stats};
     try {
-        validate(glyph, frame, budget);
+        detail::validate_grid(glyph, frame, budget);
         auto ticks = options.fixed;
         ticks.resize(glyph.axis_count());
         std::vector<FixedPoint> points(glyph.point_count());
