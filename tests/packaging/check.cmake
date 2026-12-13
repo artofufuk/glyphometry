@@ -87,6 +87,12 @@ if(NOT DEFINED FULL_PREFIX OR CHECK_SHARED_C_API)
     run(plugin-build "${CMAKE_COMMAND}" --build "${plugin_build}" --config Release --parallel "${JOBS}")
     run(plugin-run "${CMAKE_CTEST_COMMAND}" --test-dir "${plugin_build}" -C Release --output-on-failure)
 endif()
+if(EXISTS "${WORK}/relocated full/include/glyphometry/studio.h")
+    set(studio_build "${WORK}/studio-client")
+    run(studio-configure "${CMAKE_COMMAND}" -S "${SOURCE}/examples/studio-client" -B "${studio_build}"
+        ${configure_options} "-DCMAKE_PREFIX_PATH=${WORK}/relocated full" -DCMAKE_DISABLE_FIND_PACKAGE_Boost=ON)
+    run(studio-build "${CMAKE_COMMAND}" --build "${studio_build}" --config Release --parallel "${JOBS}")
+endif()
 consumer(full-unknown "${WORK}/relocated full" missing-unknown_component)
 run(core-configure "${CMAKE_COMMAND}" -S "${SOURCE}" -B "${WORK}/core-build"
     ${configure_options} ${offline_options} -DGLYPHOMETRY_BUILD_VERIFIER=OFF)
@@ -98,6 +104,6 @@ run(module-configure "${CMAKE_COMMAND}" -S "${SOURCE}/examples/native-plugins" -
     ${configure_options} "-DCMAKE_PREFIX_PATH=${WORK}/relocated core" -DBUILD_PLUGIN_HOST=OFF
     -DCMAKE_DISABLE_FIND_PACKAGE_Boost=ON)
 run(module-build "${CMAKE_COMMAND}" --build "${WORK}/modules" --config Release --parallel "${JOBS}")
-foreach(component verifier motion_weights c_api unknown_component)
+foreach(component verifier motion_weights c_api studio unknown_component)
     consumer("core-${component}" "${WORK}/relocated core" "missing-${component}")
 endforeach()

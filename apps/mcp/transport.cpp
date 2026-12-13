@@ -1,4 +1,5 @@
 #include "transport.hpp"
+#include "prompts.hpp"
 
 #include <atomic>
 #include <condition_variable>
@@ -136,6 +137,7 @@ boost::json::object server_info_object() {
 boost::json::object server_capabilities_object() {
     boost::json::object caps;
     caps.emplace("tools", boost::json::object{});
+    caps.emplace("prompts", boost::json::object{});
     return caps;
 }
 
@@ -424,7 +426,7 @@ std::unordered_set<std::string> build_tool_index(const boost::json::array &tools
 
 bool is_known_method(std::string_view m) noexcept {
     return m == "server/discover" || m == "ping" || m == "initialize" ||
-           m == "tools/list" || m == "tools/call";
+           m == "tools/list" || m == "tools/call" || m == "prompts/list" || m == "prompts/get";
 }
 
 void handle_line(
@@ -554,6 +556,35 @@ void handle_line(
         result.emplace("capabilities", server_capabilities_object());
         result.emplace("serverInfo", server_info_object());
         send_json(state, make_result_reply(id, std::move(result), false));
+        return;
+    }
+    if (method == "prompts/list" || method == "prompts/get") {
+        namespace j = boost::json;
+        if (!modern && legacy_state != LegacyState::Initialized) {
+            send_json(state, make_error_reply(id_to_json(id), kErrInvalidRequest, "Server not initialized"));
+            return;
+        }
+        if (method == "prompts/list") {
+            j::array items;
+            for (const auto &p : prompts)
+                items.push_back(j::object{{"name", p.name}, {"description", p.description}, {"arguments", j::array{}}});
+            send_json(state, make_result_reply(id, j::object{{"prompts", std::move(items)}}, modern));
+            return;
+        }
+        const auto *key = params ? params->if_contains("name") : nullptr;
+        const auto *arguments = params ? params->if_contains("arguments") : nullptr;
+        if (key && key->is_string() && (!arguments || (arguments->is_object() && arguments->as_object().empty()))) {
+            for (const auto &p : prompts) {
+                if (key->as_string() != p.name)
+                    continue;
+                j::object content{{"type", "text"}, {"text", p.instruction}};
+                j::object message{{"role", "user"}, {"content", std::move(content)}};
+                j::object reply{{"description", p.description}, {"messages", j::array{std::move(message)}}};
+                send_json(state, make_result_reply(id, std::move(reply), modern));
+                return;
+            }
+        }
+        send_json(state, make_error_reply(id_to_json(id), kErrInvalidParams, "Unknown prompt or unsupported arguments"));
         return;
     }
     if (method == "tools/list") {

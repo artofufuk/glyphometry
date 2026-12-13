@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.20)
+project(studio_client LANGUAGES C)
+find_package(glyphometry 0.32 CONFIG REQUIRED COMPONENTS studio)
+add_executable(studio_client main.c)
+set_target_properties(studio_client PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+target_link_libraries(studio_client PRIVATE glyphometry::studio)

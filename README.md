@@ -20,13 +20,29 @@ cmake --install build --prefix "$PWD/install"
 ## use with cmake
 
 ```cmake
-find_package(glyphometry 0.31 CONFIG REQUIRED COMPONENTS core)
+find_package(glyphometry 0.32 CONFIG REQUIRED COMPONENTS core)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry)
 ```
 
 Request the `verifier` component and link `glyphometry::verifier` for
 independent replay. Set `GLYPHOMETRY_BUILD_SHARED_C_API=ON` to build the
 shared C11 library.
+
+## edit with a local agent
+
+The [studio](docs/studio.md) exposes 19 MCP tools and three review prompts.
+An agent can inspect stems and counters, stage node edits, attach marks,
+fit pair spacing and compare proofs before committing. Keep the drawings
+as UFO 3 or compile a TrueType font with horizontal GPOS kerning.
+
+~~~sh
+build/glyphometry-mcp --request examples/typeface/studio.json --out trial
+build/glyphometry-mcp --project trial/project.json
+~~~
+
+The second command starts the stdio server. For in-process calls, enable
+both the CLI and shared C API and link the [C11 client](examples/studio-client)
+with `glyphometry::studio`.
 
 ## build a font
 

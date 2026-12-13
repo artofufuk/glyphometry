@@ -93,5 +93,36 @@ target_include_directories(glyphometry_mcp_transport PUBLIC apps/mcp)
 target_link_libraries(glyphometry_mcp_transport PUBLIC glyphometry_json Boost::headers Threads::Threads)
 set_target_properties(glyphometry_mcp_transport PROPERTIES CXX_EXTENSIONS OFF)
 
-glyphometry_program(glyphometry_mcp glyphometry-mcp apps/mcp/main.cpp apps/mcp/catalogue.cpp apps/mcp/tools.cpp)
-target_link_libraries(glyphometry_mcp PRIVATE glyphometry glyphometry_mcp_transport)
+add_library(glyphometry_design_tools STATIC apps/mcp/catalogue.cpp apps/mcp/tools.cpp
+    apps/mcp/studio.cpp apps/mcp/edit.cpp apps/mcp/study.cpp apps/mcp/proof.cpp apps/mcp/commands.cpp)
+target_include_directories(glyphometry_design_tools PUBLIC apps/mcp PRIVATE src/support)
+target_link_libraries(glyphometry_design_tools PUBLIC glyphometry glyphometry_json Threads::Threads)
+set_target_properties(glyphometry_design_tools PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_EXTENSIONS OFF)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(glyphometry_design_tools PRIVATE -fno-fast-math)
+endif()
+glyphometry_program(glyphometry_mcp glyphometry-mcp apps/mcp/main.cpp)
+target_link_libraries(glyphometry_mcp PRIVATE glyphometry_design_tools glyphometry_mcp_transport)
+
+if(GLYPHOMETRY_BUILD_SHARED_C_API)
+    add_library(glyphometry_studio SHARED apps/mcp/native.cpp)
+    add_library(glyphometry::studio ALIAS glyphometry_studio)
+    target_compile_definitions(glyphometry_studio PRIVATE GLYPHOMETRY_STUDIO_EXPORTS)
+    target_link_libraries(glyphometry_studio PRIVATE glyphometry_design_tools)
+    target_include_directories(glyphometry_studio INTERFACE
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+        "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
+    set_target_properties(glyphometry_studio PROPERTIES EXPORT_NAME studio VERSION "${PROJECT_VERSION}"
+        SOVERSION 0 CXX_EXTENSIONS OFF CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
+    if(APPLE)
+        target_link_options(glyphometry_studio PRIVATE "LINKER:-exported_symbol,_gm_studio_*" "LINKER:-exported_symbol,_gm_reply_*")
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        set(studio_map "${CMAKE_CURRENT_LIST_DIR}/glyphometry_studio.map")
+        target_link_options(glyphometry_studio PRIVATE "LINKER:--version-script=${studio_map}")
+        set_property(TARGET glyphometry_studio APPEND PROPERTY LINK_DEPENDS "${studio_map}")
+    endif()
+    install(TARGETS glyphometry_studio EXPORT glyphometryTargets
+        LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}" RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+        ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+    install(FILES include/glyphometry/studio.h DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/glyphometry")
+endif()

@@ -6,6 +6,9 @@ The same compiler runs in process through the [C++20](../include/glyphometry/typ
 and [C11](../include/glyphometry/typeface.h) interfaces. The server links the same
 Boost.JSON implementation as the other command line tools.
 
+For incremental editing, project handles, named anchors, kerning,
+proof images and UFO output, see the [studio workflow](studio.md).
+
 ## build and try a font
 
 From a checkout with CMake 3.20+, Boost 1.75+ and a C++20 compiler, run
@@ -66,7 +69,7 @@ and per-request metadata for 2026-07-28. Clients using 2025-11-25 or
 {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_fonts","arguments":{},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}
 ```
 
-Messages and local request files are limited to 1 MiB with nesting
+Incoming messages and local request files are limited to 1 MiB with nesting
 depth 32. Use unique request IDs. One worker processes geometry with
 up to 16 calls waiting. `notifications/cancelled` takes a `requestId`.
 Cancellation is cooperative. Responses can arrive out of order. The
@@ -150,7 +153,7 @@ The compiler partitions cubics with the [quadratic planner](quadratic-plan.md),
 then searches the [integer grid](truetype-plan.md). For an infeasible
 grid it can halve the positive partition tolerance and retry, for at
 most six attempts. It never relaxes the requested distance. The
-[writer](../src/font/sfnt_writer.cpp) encodes ten
+[writer](../src/font/sfnt_writer.cpp) encodes ten base
 [OpenType tables](https://learn.microsoft.com/en-us/typography/opentype/spec/otff)
 with fixed timestamps. The compiler reopens the resulting bytes and
 checks the mapping, advance, contour and piece counts, nonzero contour
@@ -202,7 +205,9 @@ by seven-node quadrature.
 The bound does not certify identical topology or rendering at a given
 pixel size. Output is a new, unhinted, static Regular TrueType font
 with nominal mappings. There is no editing of existing font tables,
-shaping, kerning, variable-font export or automatic licensing metadata.
+general shaping engine, variable-font export or automatic licensing metadata.
+Horizontal kerning is optional. Supply the same pair array as in the
+[studio project](studio.md#edit-vocabulary) to compile GPOS.
 
 ## measure an existing font
 

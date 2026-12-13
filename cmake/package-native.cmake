@@ -38,16 +38,25 @@ file(COPY "${root}/evidence/motion-release/three-dot-motion.pdf" DESTINATION "${
 file(ARCHIVE_EXTRACT INPUT "${root}/evidence/natural-corpus/difference-replay.zip"
     DESTINATION "${data}/examples"
     PATTERNS "bangers/494-505.inputs.json" "bangers/494-505.proof.json")
+file(COPY "${root}/examples/typeface" DESTINATION "${stage}/${name}/examples"
+    FILES_MATCHING PATTERN "*.json")
+if(EXISTS "${PREFIX}/include/glyphometry/studio.h")
+    file(COPY "${root}/examples/studio-client/CMakeLists.txt" "${root}/examples/studio-client/main.c"
+        DESTINATION "${stage}/${name}/examples/studio-client")
+endif()
 file(COPY "${root}/LICENSE" "${root}/VALIDATION.md" DESTINATION "${stage}/${name}")
 file(COPY "${root}/docs/ink.md" "${root}/docs/shapes.md" "${root}/docs/sweep.md"
     "${root}/docs/contact.md" "${root}/docs/area.md" "${root}/docs/joins.md"
     "${root}/docs/variable.md" "${root}/docs/font-access.md"
-    "${root}/docs/grid-bounds.md" "${root}/docs/support.md" "${root}/docs/mcp.md" DESTINATION "${stage}/${name}/docs")
+    "${root}/docs/grid-bounds.md" "${root}/docs/support.md" "${root}/docs/mcp.md" "${root}/docs/studio.md"
+    "${root}/docs/anchors.md" "${root}/docs/variation-join.md" "${root}/docs/unsubdivide.md"
+    "${root}/docs/quadratic-plan.md" "${root}/docs/truetype-plan.md" DESTINATION "${stage}/${name}/docs")
 file(WRITE "${stage}/${name}/START.txt" "glyphometry ${GLYPHOMETRY_VERSION} for macos arm64\n" [=[
 
 run from the package directory
 
 bin/glyphometry --version
+bin/glyphometry-mcp --request share/glyphometry/examples/typeface/studio.json --out studio
 bin/glyphometry-mcp --request share/glyphometry/examples/typeface/design.json --out kesit
 bin/glyphometry-mcp --font kesit=kesit/font.ttf --request share/glyphometry/examples/typeface/measure.json --out measures
 vf=share/glyphometry/fixtures/raleway/source/Raleway.ttf

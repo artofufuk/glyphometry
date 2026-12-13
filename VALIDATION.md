@@ -1,3 +1,72 @@
+# glyphometry 0.32.0 development checks
+
+## font editing and proofing
+
+Run the [studio recipe](examples/typeface/studio.json) in a fresh
+directory. The [export test](tests/cli/studio.cmake) compares the font,
+editable source, saved project and Markdown report after reopening the
+project. It also checks the embedded SHA-256 values against the files.
+
+~~~sh
+build/glyphometry-mcp --request examples/typeface/studio.json --out trial
+hb-shape trial/font.ttf 'AVA TO İZ' --features=kern
+hb-shape trial/font.ttf 'AVA TO İZ' --features=-kern
+~~~
+
+The installed macOS arm64 build produced 11 mappings plus GID 0.
+HarfBuzz returned the following first-glyph advances in design units.
+
+~~~text
+pair             AV     VA     TO
+kern disabled   700    700    604
+kern enabled    630    635    574
+
+font.ttf      343ee5da3f3813ceff39045818f07a2897ac062bea1852d9c043e2d88f2aa4bb
+source.ufoz   c04a9d91d5ec9a1b24c1dabd7038c9f9a2b3edd2dcc1b6744d586e6b3c07c848
+~~~
+
+The independent norad 0.16.1 reader opened the extracted UFO 3
+directory. It found 11 glyphs and three kerning rows. U+0130 had two
+contours, width 280 and one anchor at y = 762.
+
+The [workflow test](tests/unit/design_workflow_test.cpp) measured the
+left stem of O at y = 350 as 160 and the lower curve at x = 372 as 138.
+For AV the unadjusted gap is 276. Matching NN yielded a proposed
+adjustment of -160 and a horizontal lower bound of 116. Requesting a
+target of 10 with minimum 50 limited the adjustment to -226. The
+optical target is a heuristic. The exported font keeps the designer's
+-70 for AV. A blank right glyph produced no adjustment.
+
+An external stdio client using MCP TypeScript SDK 1.32.2 listed 19
+tools and retrieved three prompts. All 19 input schemas compiled with
+a draft 2020-12 validator. The client checked isolated projects, stale
+proposals, undo and redo, a Raleway import at wght 500 and byte equality
+between the staged PNG proof and the recipe output. The AV proposal
+changed total advance from 1330 to 1240. At 24 and 128 ppem the
+preview changed and the original PNG stayed byte-identical. The installed
+[C11 host](examples/studio-client) used no Boost headers. It reopened
+the 1612-byte font in memory and read advances of 700, 744 and 280
+for A, O and İ respectively.
+
+These checks cover a small static Latin design. They do not establish
+general shaping correctness or compatibility with every font editor.
+See [studio limits and proof semantics](docs/studio.md).
+
+## local test runs
+
+On macOS arm64, 117 tests passed in Release and 117 in a separate
+AddressSanitizer and UndefinedBehaviorSanitizer build with leak
+detection disabled. One earlier run timed out in `outline_math_smoke`
+during concurrent builds. The same 200-input test passed in isolation
+and again in the full suite with the original 300-second limit.
+ThreadSanitizer ran the transport, proof and design workflow tests five
+times each. All 15 runs passed. These runs do not cover every input.
+
+The packaging checks included the core-only install, relocated CMake
+consumers and the shared studio library. The C11 sample also compiled
+from a freshly unpacked arm64 archive with Boost discovery disabled.
+The packaged CLI reproduced all seven recipe outputs byte for byte.
+
 # glyphometry 0.31.0 development checks
 
 ## generated typeface

@@ -9,7 +9,7 @@ if(TARGET glyphometry_c)
         ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 endif()
 set(glyphometry_headers
-    anchors.h editor.h grid.h typeface.h typeface.hpp plugin.h unsubdivide.hpp variation_join.hpp
+    anchors.h editor.h grid.h typeface.h typeface.hpp design.hpp plugin.h unsubdivide.hpp variation_join.hpp
     area.hpp atlas.hpp axes.hpp c_api.h components.hpp deviation.hpp fast_math.hpp fixed_font.hpp font.hpp freetype.hpp gaps.hpp geometry.hpp glyph_math.hpp grid_bounds.hpp ink.hpp
     joins.hpp measure.hpp motion.hpp paired_clearance.hpp placement.hpp profile.hpp quadratic_plan.hpp truetype_plan.hpp representation.hpp section.hpp shape.hpp support.hpp sweep.hpp variable.hpp)
 if(TARGET glyphometry_verifier)

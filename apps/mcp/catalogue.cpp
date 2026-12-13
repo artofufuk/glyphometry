@@ -1,4 +1,5 @@
-#include "tools.hpp"
+#include "design.hpp"
+#include "sha256.hpp"
 
 namespace glyphometry::mcp {
 namespace {
@@ -28,7 +29,7 @@ std::string encode(std::span<const std::uint8_t> bytes) {
 } // namespace
 
 j::array catalogue() {
-    return {
+    j::array tools{
         tool("list_fonts", "List registered font aliases, snapshot digests, metrics and variation axes.",
              R"({"type":"object","properties":{},"additionalProperties":false})"),
         tool("document_font", "Measure unhinted outlines in design units. Returns exact winding moments, "
@@ -112,18 +113,33 @@ j::array catalogue() {
                 }
              })")
     };
+    extend_catalogue(tools);
+    return tools;
 }
 
 j::object result(const Report &report) {
+    const auto uri = [](const auto &bytes, const char *name) {
+        const auto hash = detail::sha256({reinterpret_cast<const std::uint8_t *>(bytes.data()), bytes.size()});
+        return "glyphometry://sha256/" + hash + "/" + name;
+    };
     j::array content{j::object{{"type", "text"}, {"text", j::serialize(report.fields)}}};
     if (!report.markdown.empty()) {
-        const auto &digest = report.fields.at("sha256").as_string();
-        const std::string base = "glyphometry://sha256/" + std::string(digest.data(), digest.size());
-        content.push_back(j::object{{"type", "resource"}, {"resource", {{"uri", base + "/report.md"},
+        content.push_back(j::object{{"type", "resource"}, {"resource", {{"uri", uri(report.markdown, "report.md")},
             {"mimeType", "text/markdown"}, {"text", report.markdown}}}});
         if (!report.ttf.empty())
-            content.push_back(j::object{{"type", "resource"}, {"resource", {{"uri", base + "/font.ttf"},
+            content.push_back(j::object{{"type", "resource"}, {"resource", {{"uri", uri(report.ttf, "font.ttf")},
                 {"mimeType", "font/ttf"}, {"blob", encode(report.ttf)}}}});
+    }
+    if (!report.ufo.empty()) {
+        content.push_back(j::object{{"type", "resource"}, {"resource", {{"uri", uri(report.ufo, "source.ufoz")},
+            {"mimeType", "application/zip"}, {"blob", encode(report.ufo)}}}});
+        content.push_back(j::object{{"type", "resource"}, {"resource", {{"uri", uri(report.project, "project.json")},
+            {"mimeType", "application/json"}, {"text", report.project}}}});
+    }
+    if (!report.png.empty()) {
+        content.push_back(j::object{{"type", "image"}, {"mimeType", "image/png"}, {"data", encode(report.png)}});
+        content.push_back(j::object{{"type", "resource"}, {"resource", {{"uri", uri(report.svg, "proof.svg")},
+            {"mimeType", "image/svg+xml"}, {"text", report.svg}}}});
     }
     return {{"content", std::move(content)}, {"structuredContent", report.fields}, {"isError", false}};
 }

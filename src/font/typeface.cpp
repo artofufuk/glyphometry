@@ -251,9 +251,9 @@ LetterReport replay(const Letter &source, const Outline &decoded, const Prepared
         r.error.mean2 /= r.segments;
     return r;
 }
-} // namespace
 
-Typeface compile_typeface(const TypefaceOptions &o, std::span<const Letter> letters, std::stop_token stop) {
+Typeface compile(const TypefaceOptions &o, std::span<const Letter> letters,
+                 std::span<const KerningPair> pairs, std::stop_token stop) {
     checkpoint(stop);
     validate(o, letters);
     std::vector<const Letter *> ordered;
@@ -273,7 +273,7 @@ Typeface compile_typeface(const TypefaceOptions &o, std::span<const Letter> lett
     }
     checkpoint(stop);
     Typeface result;
-    result.bytes = detail::write_truetype(o.family, o.postscript_name, o.units_per_em, o.ascent, o.descent, grid);
+    result.bytes = detail::write_truetype(o.family, o.postscript_name, o.units_per_em, o.ascent, o.descent, grid, pairs);
     const Font font(result.bytes);
     if (font.units_per_em() != o.units_per_em || font.glyph_count() != grid.size() + 1)
         throw std::runtime_error("Decoded font metrics changed");
@@ -288,5 +288,14 @@ Typeface compile_typeface(const TypefaceOptions &o, std::span<const Letter> lett
     }
     checkpoint(stop);
     return result;
+}
+} // namespace
+
+Typeface compile_typeface(const TypefaceOptions &o, std::span<const Letter> letters, std::stop_token stop) {
+    return compile(o, letters, {}, stop);
+}
+
+Typeface compile_design(const FontDesign &design, std::stop_token stop) {
+    return compile(design.options, design.letters, design.kerning, stop);
 }
 } // namespace glyphometry

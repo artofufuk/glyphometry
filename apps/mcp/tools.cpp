@@ -1,4 +1,4 @@
-#include "tools.hpp"
+#include "design.hpp"
 #include <glyphometry/glyph_math.hpp>
 #include <glyphometry/typeface.hpp>
 #include <glyphometry/variation_join.hpp>
@@ -8,16 +8,14 @@
 #include <sstream>
 
 namespace glyphometry::mcp {
-namespace {
-namespace j = boost::json;
-using Fields = std::initializer_list<const char *>;
+
 
 void check(bool valid, const char *message) {
     if (!valid)
         throw std::invalid_argument(message);
 }
 
-void fields(const j::object &o, Fields required, Fields optional = {}) {
+void fields(const j::object &o, Fields required, Fields optional) {
     std::size_t known = required.size();
     for (const char *key : required)
         if (!o.if_contains(key))
@@ -43,7 +41,7 @@ std::string string(const j::value &v) {
     return {v.as_string().data(), v.as_string().size()};
 }
 
-double number(const j::value &v, int min, int max, int scale = 1) {
+double number(const j::value &v, int min, int max, int scale) {
     check(v.is_number(), "Expected a number");
     const auto x = v.to_number<double>();
     check(std::isfinite(x) && x >= min && x <= max && std::trunc(x * scale) == x * scale,
@@ -51,7 +49,7 @@ double number(const j::value &v, int min, int max, int scale = 1) {
     return x;
 }
 
-unsigned index(const j::value &v, int max = 65535) {
+unsigned index(const j::value &v, int max) {
     return static_cast<unsigned>(number(v, 0, max));
 }
 
@@ -146,29 +144,54 @@ std::vector<Contour> drawing(const j::object &source, std::size_t &left) {
     return contours;
 }
 
-Report build(const j::object &args, std::stop_token stop) {
-    fields(args, {"family", "postscriptName", "unitsPerEm", "ascent", "descent", "tolerance", "glyphs"});
-    TypefaceOptions options{string(args.at("family")), string(args.at("postscriptName")),
+Letter read_letter(const j::object &g, unsigned upem, std::size_t &left) {
+    fields(g, {"codepoint", "advance"}, {"contours", "drawing"});
+    check(g.size() == 3, "Provide exactly one of contours or drawing");
+    Letter letter;
+    letter.scalar = scalar(g.at("codepoint"));
+    letter.advance = index(g.at("advance"));
+    letter.outline.units_per_em = upem;
+    if (const auto *page = g.if_contains("drawing"))
+        letter.outline.contours = drawing(object(*page), left);
+    else
+        for (const auto &path : array(g.at("contours"), 0, 64))
+            letter.outline.contours.push_back(contour(path, left));
+    return letter;
+}
+
+FontDesign read_design(const j::object &args, bool allow_empty) {
+    fields(args, {"family", "postscriptName", "unitsPerEm", "ascent", "descent", "tolerance", "glyphs"},
+           {"kerning", "anchors"});
+    FontDesign d;
+    d.options = {string(args.at("family")), string(args.at("postscriptName")),
         index(args.at("unitsPerEm"), 16384), static_cast<int>(number(args.at("ascent"), 1, 32767)),
         static_cast<int>(number(args.at("descent"), -32768, 0)), Rational(number(args.at("tolerance"), 0, 16384, 64))};
-    std::vector<Letter> letters;
     std::size_t left = 4096;
-    for (const auto &v : array(args.at("glyphs"), 1, 256)) {
-        const auto &g = object(v);
-        fields(g, {"codepoint", "advance"}, {"contours", "drawing"});
-        check(g.size() == 3, "Provide exactly one of contours or drawing");
-        auto &letter = letters.emplace_back();
-        letter.scalar = scalar(g.at("codepoint"));
-        letter.advance = index(g.at("advance"));
-        letter.outline.units_per_em = options.units_per_em;
-        if (const auto *page = g.if_contains("drawing"))
-            letter.outline.contours = drawing(object(*page), left);
-        else
-            for (const auto &path : array(g.at("contours"), 0, 64))
-                letter.outline.contours.push_back(contour(path, left));
+    for (const auto &v : array(args.at("glyphs"), allow_empty ? 0 : 1, 256))
+        d.letters.push_back(read_letter(object(v), d.options.units_per_em, left));
+    if (const auto *pairs = args.if_contains("kerning")) {
+        for (const auto &v : array(*pairs, 0, 4096)) {
+            const auto &pair = object(v);
+            fields(pair, {"left", "right", "adjustment"});
+            d.kerning.push_back({scalar(pair.at("left")), scalar(pair.at("right")),
+                                 static_cast<int>(number(pair.at("adjustment"), -32768, 32767))});
+        }
     }
+    if (const auto *anchors = args.if_contains("anchors")) {
+        check(allow_empty, "Named anchors require open_design or run_recipe");
+        for (const auto &v : array(*anchors, 0, 4096)) {
+            const auto &anchor = object(v);
+            fields(anchor, {"codepoint", "name", "x", "y"});
+            d.anchors.push_back({scalar(anchor.at("codepoint")), string(anchor.at("name")),
+                {Rational(number(anchor.at("x"), -32768, 32767, 64)), Rational(number(anchor.at("y"), -32768, 32767, 64))}});
+        }
+    }
+    return d;
+}
 
-    auto font = compile_typeface(options, letters, stop);
+Report build(const FontDesign &design, std::stop_token stop) {
+    const auto &options = design.options;
+    auto font = compile_design(design, stop);
     std::ostringstream md;
     md << "# font transfer report\n\n~~~\n" << options.postscript_name << "   TrueType Regular\n"
        << "sha256 " << font.sha256 << "\nunits per em " << options.units_per_em
@@ -201,7 +224,7 @@ Report build(const j::object &args, std::stop_token stop) {
         rows.push_back(std::move(row));
     }
     md << "~~~\n";
-    return {{{"sha256", font.sha256}, {"size", font.bytes.size()}, {"family", options.family},
+    return {{{"sha256", font.sha256}, {"size", font.bytes.size()}, {"kerningPairs", design.kerning.size()}, {"family", options.family},
              {"postscriptName", options.postscript_name}, {"unitsPerEm", options.units_per_em},
              {"ascent", options.ascent}, {"descent", options.descent}, {"tolerance", options.tolerance.str()},
              {"glyphs", std::move(rows)}}, md.str(), std::move(font.bytes)};
@@ -396,7 +419,6 @@ Report join(const Fonts &fonts, const j::object &args, std::stop_token stop) {
         out["reference"] = describe(proof.reference);
     return {std::move(out), {}, {}};
 }
-} // namespace
 
 Report run(const Fonts &fonts, std::string_view name, const j::object &args, std::stop_token stop) {
     if (name == "list_fonts") {
@@ -404,7 +426,7 @@ Report run(const Fonts &fonts, std::string_view name, const j::object &args, std
         return inventory(fonts);
     }
     if (name == "build_font")
-        return build(args, stop);
+        return build(read_design(args, false), stop);
     if (name == "document_font")
         return document(fonts, args, stop);
     if (name == "check_join")

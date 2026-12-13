@@ -11,6 +11,8 @@ struct Report {
     boost::json::object fields;
     std::string markdown;
     std::vector<std::uint8_t> ttf;
+    std::vector<std::uint8_t> ufo{}, png{};
+    std::string svg{}, project{};
 };
 
 boost::json::array catalogue();

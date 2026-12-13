@@ -1,4 +1,5 @@
 #include "sfnt_writer.hpp"
+#include "pair_positioning.hpp"
 
 #include <algorithm>
 #include <array>
@@ -623,7 +624,7 @@ struct TableEntry {
 
 std::vector<std::uint8_t> write_truetype(const std::string &family, const std::string &postscript,
                                          unsigned upem, int ascent, int descent,
-                                         std::span<const GridLetter> letters) {
+                                         std::span<const GridLetter> letters, std::span<const KerningPair> pairs) {
     if (family.empty())
         throw std::invalid_argument("family name must not be empty");
     if (family.size() > kMaxFamilyBytes)
@@ -910,10 +911,12 @@ std::vector<std::uint8_t> write_truetype(const std::string &family, const std::s
     os2.i16(cap_height);
     os2.u16(0u);      // usDefaultChar (.notdef)
     os2.u16(0x0020u); // usBreakChar (space)
-    os2.u16(0u);      // usMaxContext
+    os2.u16(pairs.empty() ? 0u : 2u); // usMaxContext
 
     std::vector<TableEntry> tables;
-    tables.reserve(10u);
+    tables.reserve(pairs.empty() ? 10u : 11u);
+    if (!pairs.empty())
+        tables.push_back(TableEntry{"GPOS", pair_positioning(letters, pairs), 0u, 0u});
     tables.push_back(TableEntry{"OS/2", os2.take(), 0u, 0u});
     tables.push_back(TableEntry{"cmap", build_cmap(letters), 0u, 0u});
     tables.push_back(TableEntry{"glyf", glyf.take(), 0u, 0u});

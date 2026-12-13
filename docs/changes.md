@@ -1,5 +1,15 @@
 changes
 
+0.32.0 (unreleased)
+
+- add [project editing](studio.md) with reviewable proposals, revision
+  checks, undo and redo, nominal proofs and reloadable source files.
+- export UFO 3 ZIP with editable curves, anchors and pairs. compile
+  horizontal pair adjustments into GPOS and compare against HarfBuzz.
+- inspect counters, stems and interpolation hazards. fit spacing to a
+  reference and check horizontal limits on source and decoded outlines.
+- embed the same design tools through a [C11 interface](../include/glyphometry/studio.h).
+
 0.31.0 (unreleased)
 
 - compile closed paths into a static TrueType font from C11 and C++20.

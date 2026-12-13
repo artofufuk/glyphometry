@@ -1,0 +1,4 @@
+{
+    global: gm_studio_*; gm_reply_*;
+    local: *;
+};
