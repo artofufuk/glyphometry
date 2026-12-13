@@ -115,6 +115,54 @@ void malformed() {
     rejects([&] { (void)FontFace::borrow(large); });
 }
 
+void decoded_woff2() {
+    for (const bool wide : {false, true}) {
+        auto tables = fixtures::variable_tables(fixtures::VariableCase::standard);
+        auto &glyf = tables["glyf"];
+        auto &loca = tables["loca"];
+        if (!wide) {
+            tables["head"].at(51) = 0;
+            const int middle = static_cast<int>(word(loca, 8) / 2);
+            loca.clear();
+            words(loca, {0, 0, middle, static_cast<int>(glyf.size() / 2)});
+        }
+        const auto expected = fixtures::variable_data::sfnt(tables);
+        check(glyphometry::sfnt::normalize_woff2(expected) == expected, "valid decoded face unchanged");
+
+        // Recreate the adjacent reconstructed tables and the absolute
+        // end written by the decoder. Exercise short offset wraparound.
+        auto data = expected;
+        if (!wide)
+            data.resize(131072 + 256);
+        const auto append = [&](std::uint32_t tag, const Bytes &table) {
+            for (std::size_t pos = 12; pos < 12 + tables.size() * 16; pos += 16) {
+                if (word(data, pos) != tag)
+                    continue;
+                put32(data, pos + 8, static_cast<std::uint32_t>(data.size()));
+                data.insert(data.end(), table.begin(), table.end());
+                return;
+            }
+            throw std::runtime_error("missing fixture table");
+        };
+        append(0x676c7966, glyf);
+        const auto absolute = static_cast<std::uint32_t>(data.size());
+        append(0x6c6f6361, loca);
+        if (wide) {
+            put32(data, data.size() - 4, absolute);
+        } else {
+            data.at(data.size() - 2) = static_cast<std::uint8_t>(absolute >> 9);
+            data.back() = static_cast<std::uint8_t>(absolute >> 1);
+        }
+        rejects([&] { (void)Font(data); });
+        check(glyphometry::sfnt::normalize_woff2(data) == expected, "relative end and checksums");
+        auto wrong = data;
+        wrong.back() ^= 1;
+        rejects([&] { (void)glyphometry::sfnt::normalize_woff2(wrong); });
+        data.at(absolute + (wide ? 8 : 4)) = 0xff;
+        rejects([&] { (void)glyphometry::sfnt::normalize_woff2(data); });
+    }
+}
+
 void lifetime() {
     auto bytes = fixtures::variable_font();
     auto view = FontFace::borrow(bytes);
@@ -139,6 +187,7 @@ void lifetime() {
 int main() try {
     shared_tables();
     malformed();
+    decoded_woff2();
     lifetime();
 } catch (const std::exception &e) {
     std::cerr << e.what() << '\n';

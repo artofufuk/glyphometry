@@ -29,4 +29,9 @@ namespace glyphometry {
     return bytes;
 }
 
+// Use only when the caller knows the original container was WOFF2.
+[[nodiscard]] inline std::vector<std::uint8_t> sfnt_from_woff2(FT_Face face) {
+    return sfnt::normalize_woff2(sfnt_from_freetype(face));
+}
+
 } // namespace glyphometry

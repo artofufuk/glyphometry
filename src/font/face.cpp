@@ -149,14 +149,18 @@ FontCoverage FontFace::coverage() const {
     return FontCoverage(impl_->cmap);
 }
 
-std::vector<std::uint8_t> FontFace::standalone() const {
-    if (!impl_->face.offset)
-        return {impl_->bytes.data.begin(), impl_->bytes.data.end()};
+namespace {
+struct LocaEnd {
+    bool wide;
+    std::uint32_t length;
+};
 
-    // TTC records point into the full file. Rebase only the selected
-    // directory. A collection signature cannot authenticate its subset.
-    const auto records = impl_->tables.records();
-    const auto count = static_cast<unsigned>(records.size() - impl_->tables.contains("DSIG"));
+// Copy each table independently. A signature cannot authenticate a
+// subset of a collection or a reconstructed directory.
+std::vector<std::uint8_t> repack(Bytes bytes, std::size_t directory, const sfnt::Directory &tables,
+                                std::optional<LocaEnd> end = {}) {
+    const auto records = tables.records();
+    const auto count = static_cast<unsigned>(records.size() - tables.contains("DSIG"));
     if (count > 4095)
         throw Unsupported("Too many tables for standalone sfnt search fields");
     const std::size_t header = 12 + count * 16;
@@ -171,7 +175,7 @@ std::vector<std::uint8_t> FontFace::standalone() const {
 
     std::vector<std::uint8_t> out(size);
     const auto search = std::bit_floor(count);
-    put32(out, 0, impl_->bytes.u32(impl_->face.offset));
+    put32(out, 0, bytes.u32(directory));
     put16(out, 4, count);
     put16(out, 6, 16 * search);
     put16(out, 8, std::bit_width(search) - 1);
@@ -181,12 +185,18 @@ std::vector<std::uint8_t> FontFace::standalone() const {
     for (const auto &record : records) {
         if (record.tag == signature)
             continue;
-        const auto source = impl_->bytes.slice(record.offset, record.length).data;
+        const auto source = bytes.slice(record.offset, record.length).data;
         std::copy(source.begin(), source.end(), out.begin() + offset);
         if (record.tag == head) {
-            // Reading unitsPerEm already required at least 20 bytes.
+            if (source.size() < 12)
+                invalid("truncated head");
             adjustment = offset + 8;
             put32(out, adjustment, 0);
+        } else if (end && record.tag == 0x6c6f6361) { // loca
+            if (end->wide)
+                put32(out, offset + source.size() - 4, end->length);
+            else
+                put16(out, offset + source.size() - 2, end->length / 2);
         }
         const auto check = checksum(std::span(out).subspan(offset, padded(source.size())));
         put32(out, dir, record.tag);
@@ -199,6 +209,48 @@ std::vector<std::uint8_t> FontFace::standalone() const {
     }
     put32(out, adjustment, 0xb1b0afbau - sum - checksum(std::span(out).first(header)));
     return out;
+}
+} // namespace
+
+std::vector<std::uint8_t> FontFace::standalone() const {
+    if (!impl_->face.offset)
+        return {impl_->bytes.data.begin(), impl_->bytes.data.end()};
+    return repack(impl_->bytes, impl_->face.offset, impl_->tables);
+}
+
+std::vector<std::uint8_t> sfnt::normalize_woff2(std::vector<std::uint8_t> decoded) {
+    const Bytes bytes{decoded};
+    if (bytes.size() > max_font_bytes || bytes.u32(0) == collection)
+        invalid("expected a single decoded face");
+    const Directory tables(bytes, bytes.size());
+    const auto *glyf = tables.find("glyf");
+    if (!glyf)
+        return decoded;
+    const auto table = [&](std::string_view name) {
+        const auto &entry = tables.require(name);
+        return bytes.slice(entry.offset, entry.length);
+    };
+    const auto format = table("head").u16(50);
+    const auto count = table("maxp").u16(4);
+    if (format > 1 || !count)
+        invalid("invalid decoded loca format or glyph count");
+    const bool wide = format == 1;
+    const auto loca = table("loca");
+    const auto pos = count * (wide ? 4u : 2u);
+    const auto last = wide ? loca.u32(pos) : 2u * loca.u16(pos);
+    const GlyphOffsets starts(loca, count, wide, glyf->length);
+    if (last >= starts[count - 1] && last <= glyf->length)
+        return decoded;
+
+    // Some WOFF2 decoders wrote the absolute end of glyf to the final
+    // entry. Short loca stores the low 16 bits of a word offset. Only
+    // correct this exact layout, after checking every glyph start.
+    const auto absolute = glyf->offset + glyf->length;
+    if (loca.size() != pos + (wide ? 4u : 2u) || tables.require("loca").offset != absolute ||
+        last != (wide ? absolute : absolute & 0x1ffffu) ||
+        (!wide && ((absolute & 1) || glyf->length > 0x1fffeu || (glyf->length & 1))))
+        invalid("invalid decoded loca end");
+    return repack(bytes, 0, tables, LocaEnd{wide, glyf->length});
 }
 
 Font FontFace::font() const {

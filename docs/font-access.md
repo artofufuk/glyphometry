@@ -154,8 +154,9 @@ the corresponding decoder enabled.
 ```cpp
 #include <glyphometry/freetype.hpp>
 
-glyphometry::Font read_font(FT_Face face) {
-    const auto bytes = glyphometry::sfnt_from_freetype(face);
+glyphometry::Font read_font(FT_Face face, bool woff2) {
+    const auto bytes = woff2 ? glyphometry::sfnt_from_woff2(face)
+                             : glyphometry::sfnt_from_freetype(face);
     return glyphometry::Font(bytes);
 }
 ```
@@ -167,6 +168,14 @@ the stored font, without current variation coordinates or rendering
 settings. The size limit checks the decoded data available to the
 adapter. The caller is responsible for limits during decompression.
 The digest of a decoded sfnt can differ from that of its web container.
+
+Use `sfnt_from_woff2` when the original container was WOFF2. Some
+decoders write an absolute file offset in the last loca entry. The
+adapter checks every glyph start and fixes an invalid end only when
+it matches the adjacent reconstructed tables, including the short
+offset representation. It rebuilds the checksums and drops DSIG on
+that path. Ordinary font loading and `sfnt_from_freetype` leave the
+table contents untouched.
 
 ## choose a box
 

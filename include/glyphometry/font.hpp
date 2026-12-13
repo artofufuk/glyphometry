@@ -18,7 +18,11 @@ public:
     using std::runtime_error::runtime_error;
 };
 
-namespace sfnt { struct VariableReader; struct CmapIndex; }
+namespace sfnt {
+struct VariableReader;
+struct CmapIndex;
+std::vector<std::uint8_t> normalize_woff2(std::vector<std::uint8_t> decoded);
+}
 
 // Optional page index for repeated nominal lookups. Missing characters,
 // surrogates and values beyond U+10FFFF map to glyph zero.

@@ -22,22 +22,26 @@ FreeType 2.15.0 and HarfBuzz 15.2.0. The inputs were in memory. For web
 fonts FreeType decoded the container first. Timings exclude decompression.
 The standalone web input was also checked against its original FreeType
 face. The [optional adapter](docs/font-access.md#import-a-web-font-through-freetype)
-uses the decoder supplied by the calling application.
+uses the decoder supplied by the calling application. On three TrueType
+WOFF2 inputs the decoded final loca entry contained an absolute offset.
+The WOFF2 import path normalizes that case before timing. A separate
+check compared all 11020 glyph pairs in the six WOFF and WOFF2 pairs.
+Every contour and default advance matched.
 
 ```text
 median ns per operation     glyphometry   freetype   harfbuzz   core text
-face inventory                   61.86    9168.61     270.17
-mixed scalar lookup               1.40      31.56      40.28
-covered batch                     0.52      37.30      38.55
-covered batch with setup          0.74      37.53      38.24
-ordered BMP batch                 0.54      21.82      26.16       23.46
+face inventory                   60.58    9380.23     268.25
+mixed scalar lookup               1.40      31.56      40.02
+covered batch                     0.53      37.50      38.21
+covered batch with setup          0.74      38.11      38.38
+ordered BMP batch                 0.54      21.68      26.46       23.43
 
 median paired speedup                    freetype   harfbuzz   core text
-face inventory                            153.401      4.478
-mixed scalar lookup                        22.556     28.570
-covered batch                              72.012     73.877
-covered batch with setup                   34.530     24.186
-ordered BMP batch                          41.073     49.083      44.108
+face inventory                            155.074      4.456
+mixed scalar lookup                        22.435     28.357
+covered batch                              71.162     73.523
+covered batch with setup                   34.570     24.333
+ordered BMP batch                          40.508     48.626      43.009
 ```
 
 Each measured comparison favoured Glyphometry on all 72 faces.
@@ -56,7 +60,7 @@ The following distinctions are important when using those numbers.
 - Batch times are per code point. The row with setup starts from bytes,
   builds a fresh index or font, maps all 32768 characters and destroys
   the object. Other lookup rows reuse prepared inputs. The median cost
-  of opening a face and compiling its map was 5792 ns. The median payload
+  of opening a face and compiling its map was 5822.75 ns. The median payload
   of the two arrays was 13045 bytes. Output arrays are reused. Glyphometry
   writes 16-bit IDs and HarfBuzz writes its native 32-bit IDs.
 - The Core Text comparison uses 32768 mapped BMP characters in ascending

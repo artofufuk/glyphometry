@@ -322,7 +322,12 @@ void run(const Library &library, const Path &path, bool verify) {
     if (web) {
         compressed = std::move(storage);
         original = open_ft(library, compressed, 0);
-        storage = sfnt_from_freetype(original.get());
+        storage = path.extension() == ".woff2" ? sfnt_from_woff2(original.get()) : sfnt_from_freetype(original.get());
+        if (verify) {
+            const Font imported(storage);
+            require(imported.glyph_count() == static_cast<unsigned>(original->num_glyphs), "web font glyph count");
+            (void)imported.outline(static_cast<GlyphId>(imported.glyph_count() - 1));
+        }
     }
     const auto first = FontFace::borrow(storage);
     const auto ft = open_ft(library, storage, 0);
