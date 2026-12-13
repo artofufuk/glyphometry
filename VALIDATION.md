@@ -1,3 +1,45 @@
+# glyphometry 0.35.0 development checks
+
+All 130 Release tests passed locally on macOS arm64 with Apple Clang 17,
+Boost 1.92 and OpenSSL 4.1.0. Experiments and the shared C API were
+enabled. A second build with Clang 22.1.8 and OpenSSL 3.6.3 passed 12
+focused tests under AddressSanitizer and UndefinedBehaviorSanitizer
+with leak detection disabled.
+
+~~~sh
+ctest --test-dir build --output-on-failure \
+  -R '^(ownership|ownership_vector|tts|tts_cli|tts_vector|tyq|tyq_crypto|tyq_cli|mcp_transport|mcp_describe|design_workflow|agent_docs)$'
+~~~
+
+The [ownership test](tests/unit/ownership_test.cpp) changes one bit
+per byte in the 240-byte detached record and the 1,384-byte stamped
+fixture. It also checks a change that preserves the whole-font sum,
+the wrong publisher, another source, the variable Raleway fixture
+and detached verification for an OTF with an existing DSIG.
+The [delivery tests](tests/cli/tts.cmake) check two separate issuances
+of the same font, recovery of both copy IDs and receipt substitution.
+
+In a separate local check, Apple CryptoKit verified the embedded
+Ed25519 signatures from OpenSSL. OpenSSL verified three detached
+signatures made with CryptoKit. The [public sample](docs/ownership.md#verify-a-public-example)
+retains one such record. CoreText returned equal paths before and
+after stamping at 48 points for 12 studio glyphs, 1,071 default
+Raleway glyphs and seven component fixture glyphs. HarfBuzz output for
+`İZ AVA` matched on each pair. These comparisons cover the tested
+inputs, including missing mappings, at the stated settings.
+
+The [MCP checks](tests/cli/ownership.cmake) exercise stdio and local
+requests. The restricted profile advertises two tools and no prompts.
+The standard catalogue has 22 tools and three prompts. A verified TYQ
+binding adds two tools. [Studio tests](tests/unit/design_workflow_test.cpp)
+cover edit cancellation, remapped references, discarded proposal reuse,
+failed batches and matching or incorrect export digests. Installed
+consumers exercised the TYQ ownership header, TTS, optional discovery
+without OpenSSL, core-only installation, C11 bindings and the plugin host.
+
+These checks do not constitute an independent security audit. Linux
+and Windows were not exercised locally for this revision.
+
 # glyphometry 0.34.0 development checks
 
 On macOS arm64 with Apple Clang 17, Boost 1.92 and OpenSSL 4.1.0,

@@ -135,8 +135,9 @@ j::object result(const Report &report) {
         content.push_back(j::object{{"type", "resource"}, {"resource", {{"uri", uri(report.project, "project.json")},
             {"mimeType", "application/json"}, {"text", report.project}}}});
     }
-    if (!report.png.empty()) {
+    if (!report.png.empty())
         content.push_back(j::object{{"type", "image"}, {"mimeType", "image/png"}, {"data", encode(report.png)}});
+    if (!report.svg.empty()) {
         content.push_back(j::object{{"type", "resource"}, {"resource", {{"uri", uri(report.svg, "proof.svg")},
             {"mimeType", "image/svg+xml"}, {"text", report.svg}}}});
     }

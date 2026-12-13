@@ -10,3 +10,5 @@
 *.[tT][tT][sS][kK][eE][yY]
 *.[tT][tT][sS]
 !/fixtures/tts/parcel.tts
+*.[gG][mM][oO][wW]
+!/fixtures/ownership/example.gmow

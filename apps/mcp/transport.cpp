@@ -142,10 +142,11 @@ boost::json::object server_info_object() {
     return info;
 }
 
-boost::json::object server_capabilities_object() {
+boost::json::object server_capabilities_object(bool include_prompts) {
     boost::json::object caps;
     caps.emplace("tools", boost::json::object{});
-    caps.emplace("prompts", boost::json::object{});
+    if (include_prompts)
+        caps.emplace("prompts", boost::json::object{});
     return caps;
 }
 
@@ -443,7 +444,7 @@ void handle_line(
     const boost::json::array &tools,
     const std::unordered_set<std::string> &tool_names,
     ServerState &state,
-    LegacyState &legacy_state) {
+    LegacyState &legacy_state, bool include_prompts) {
     boost::system::error_code ec;
     boost::json::value parsed = boost::json::parse(to_json_sv(line), ec, boost::json::storage_ptr{}, parse_opts);
     if (ec) {
@@ -524,7 +525,7 @@ void handle_line(
         meta_out.emplace(to_json_sv(kMetaServerInfo), server_info_object());
         boost::json::object result;
         result.emplace("supportedVersions", supported_versions());
-        result.emplace("capabilities", server_capabilities_object());
+        result.emplace("capabilities", server_capabilities_object(include_prompts));
         result.emplace("_meta", std::move(meta_out));
         send_json(state, make_result_reply(id, std::move(result), true));
         return;
@@ -561,12 +562,16 @@ void handle_line(
         legacy_state = LegacyState::Initializing;
         boost::json::object result;
         result.emplace("protocolVersion", to_json_sv(negotiated));
-        result.emplace("capabilities", server_capabilities_object());
+        result.emplace("capabilities", server_capabilities_object(include_prompts));
         result.emplace("serverInfo", server_info_object());
         send_json(state, make_result_reply(id, std::move(result), false));
         return;
     }
     if (method == "prompts/list" || method == "prompts/get") {
+        if (!include_prompts) {
+            send_json(state, make_error_reply(id_to_json(id), kErrMethodNotFound, "Method not found"));
+            return;
+        }
         namespace j = boost::json;
         if (!modern && legacy_state != LegacyState::Initialized) {
             send_json(state, make_error_reply(id_to_json(id), kErrInvalidRequest, "Server not initialized"));
@@ -689,16 +694,16 @@ struct WorkerGuard {
 
 } // namespace
 
-boost::json::object describe_server(boost::json::array tools) {
+boost::json::object describe_server(boost::json::array tools, bool include_prompts) {
     namespace j = boost::json;
     return {{"format", "glyphometry-mcp/1"}, {"serverInfo", server_info_object()},
             {"transport", "stdio"}, {"protocolVersions", supported_versions()},
             {"limits", j::object{{"frameBytes", kMaxFrameBytes}, {"pendingCalls", kMaxPendingCalls},
                                  {"jsonDepth", kMaxParseDepth}}},
-            {"tools", std::move(tools)}, {"prompts", prompt_catalogue()}};
+            {"tools", std::move(tools)}, {"prompts", include_prompts ? prompt_catalogue() : j::array{}}};
 }
 
-int serve(std::istream &input, std::ostream &output, const boost::json::array &tools, const Handler &call) {
+int serve(std::istream &input, std::ostream &output, const boost::json::array &tools, const Handler &call, bool include_prompts) {
     const auto tool_names = build_tool_index(tools);
     ServerState state(output, call);
     WorkerGuard worker_guard(state, std::thread(worker_loop, std::ref(state)));
@@ -729,7 +734,7 @@ int serve(std::istream &input, std::ostream &output, const boost::json::array &t
         if (rr.kind == ReadKind::Oversized) {
             send_json(state, make_error_reply(nullptr, kErrParse, "Parse error: frame exceeds 1 MiB limit"));
         } else if (!line.empty()) {
-            handle_line(line, parse_opts, tools, tool_names, state, legacy_state);
+            handle_line(line, parse_opts, tools, tool_names, state, legacy_state, include_prompts);
         }
         if (rr.eof_reached) {
             break;

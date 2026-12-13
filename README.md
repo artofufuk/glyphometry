@@ -11,6 +11,7 @@ A separate verifier replays geometric certificates.
 - [Build a font](#build-a-font) from drawings or [edit a design and export UFO](docs/studio.md)
   through the local studio.
 - [Connect an agent](docs/agents.md) and inspect the [MCP tool schemas](docs/mcp-tools.json).
+- [Sign an ownership claim](docs/ownership.md) or share a fixed PNG preview.
 - [Sign optical sizes](docs/tyq.md) and [encrypt a font for one recipient](docs/tts.md).
 
 ## build
@@ -28,7 +29,7 @@ cmake --install build --prefix "$PWD/install"
 ## use with cmake
 
 ```cmake
-find_package(glyphometry 0.34 CONFIG REQUIRED COMPONENTS core)
+find_package(glyphometry 0.35 CONFIG REQUIRED COMPONENTS core)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry)
 ```
 
@@ -38,10 +39,12 @@ shared C11 library.
 
 ## edit with a local agent
 
-The [studio](docs/studio.md) exposes 19 MCP tools and three review prompts.
+The [studio](docs/studio.md) exposes 22 MCP tools and three review prompts.
 An agent can inspect stems and counters, stage node edits, attach marks,
-fit pair spacing and compare proofs before committing. Keep the drawings
-as UFO 3 or compile a TrueType font with horizontal GPOS kerning.
+fit pair spacing, remap characters and compare proofs before committing.
+Review the source changes and preflight the compiled font. Use the
+returned digests to check the final export. Keep the drawings as UFO 3
+or compile a TrueType font with horizontal GPOS kerning.
 
 ~~~sh
 build/glyphometry-mcp --describe
@@ -55,6 +58,16 @@ both the CLI and shared C API and link the [C11 client](examples/studio-client)
 with `glyphometry::studio`.
 
 ## publish a signed font
+
+[GMOW](docs/ownership.md) binds a public owner name and a fresh copy ID
+to one exact font under a trusted publisher key. Embed the record in a
+TTF or OTF, keep it separately, or use `glyphometry-tts seal-copy` to
+issue an encrypted copy for a recipient. For a review without delivering
+the font, [send a fixed PNG](docs/ownership.md#fixed-preview).
+
+Use the publisher's independently confirmed address. A signature
+authenticates their claim. It cannot settle disputed ownership or
+prevent redistribution of an opened file.
 
 [TYQ](docs/tyq.md) stores a compiled font and a bounded optical spacing
 program in one signed `.tyq` file. Verify the publisher address and

@@ -1,4 +1,5 @@
 #include <glyphometry/tts.hpp>
+#include <glyphometry/ownership.hpp>
 #include "address.hpp"
 #include "crypto.hpp"
 #include "sha256.hpp"
@@ -106,6 +107,14 @@ void test() {
     const auto second = tyq::generate_key(pass);
     const tyq::SigningKey guest(second.encrypted, pass);
     const auto guest_sign = [&](View message) { return guest.sign(message); };
+    const auto stamp_sign = [&](View message) { return author.sign(message); };
+    const auto proof = ownership::issue(source, "İz Atölye", local.public_key, stamp_sign);
+    const auto stamped = ownership::embed(source, proof, local.public_key);
+    const auto delivery = seal(stamped, alice.address, local.public_key, stamp_sign);
+    const auto opened = VerifiedDelivery::verify(delivery.bytes, local.public_key, delivery.receipt).open(owner);
+    expect(opened == stamped && ownership::verify_embedded(opened, local.public_key).owner == "İz Atölye",
+           "Ownership claim lost in delivery");
+    rejects([&] { (void)seal(stamped, alice.address, second.public_key, guest_sign); });
     const auto foreign = seal(source, alice.address, second.public_key, guest_sign);
     rejects([&] { (void)VerifiedDelivery::verify(foreign.bytes, local.public_key, foreign.receipt); });
     rejects([&] { (void)seal(source, alice.address, local.public_key, guest_sign); });

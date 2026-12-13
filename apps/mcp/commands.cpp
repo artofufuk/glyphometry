@@ -15,7 +15,8 @@ Object record(Object properties, Array required) {
             {"additionalProperties", false}};
 }
 
-Object operations(const Object &glyph) {
+Object operations(const Object &design) {
+    const auto &glyph = design.at("glyphs").as_object().at("items").as_object();
     const auto cp = integer(32, 0x10ffff);
     const auto n = integer(0, 4095);
     const auto str = shape("string");
@@ -34,6 +35,14 @@ Object operations(const Object &glyph) {
         schema["description"] = help;
         options.push_back(std::move(schema));
     };
+    add("rename", {{"family", design.at("family")}, {"postscriptName", design.at("postscriptName")}},
+        "Set family and PostScript names together.");
+    add("metrics", {}, "Set at least one global vertical metric or the TrueType fitting tolerance.",
+        {{"ascent", design.at("ascent")}, {"descent", design.at("descent")}, {"tolerance", design.at("tolerance")}});
+    options.back().as_object()["anyOf"] = Array{Object{{"required", Array{"ascent"}}},
+        Object{{"required", Array{"descent"}}}, Object{{"required", Array{"tolerance"}}}};
+    add("remap", {{"codepoint", cp}, {"newCodepoint", cp}},
+        "Move a glyph to an unused scalar. Update all its anchor and kerning references.");
     add("draw", {{"glyph", glyph}}, "Add a glyph. Use replace to redraw it, preserving anchors and pair references.",
         {{"replace", shape("boolean")}});
     add("import", {{"font", str}, {"text", str}}, "Copy unique unhinted glyphs from a registered source you may use. "
@@ -83,7 +92,7 @@ void extend_catalogue(j::array &tools) {
     properties.at("glyphs").as_object()["minItems"] = 0;
     properties["anchors"] = sequence(record({{"codepoint", cp}, {"name", str}, {"x", shape("number")}, {"y", shape("number")}},
         {"codepoint", "name", "x", "y"}), 0, 4096);
-    const auto edits = operations(properties.at("glyphs").as_object().at("items").as_object());
+    const auto edits = operations(properties);
     const auto defs = design.at("$defs");
     const auto add = [&](const char *name, const char *description, Object schema, bool read = true) {
         const std::string_view method(name);
@@ -95,13 +104,17 @@ void extend_catalogue(j::array &tools) {
     };
     add("open_design", "Start a local design and retain its project handle. Use an empty glyphs array for a blank project. "
         "Export before disconnect. Coordinates in design units, y up, on the 1/64 grid.", design, false);
-    add("read_design", "Read revision, coverage and history. Pass codepoints for paths or full for all editable source data.",
+    add("read_design", "Read revision, pending proposal and history. Pass codepoints for paths, anchors and related pairs or full for the source.",
         record({{"proposal", str}, {"codepoints", sequence(cp, 1, 32)}, {"full", yes}}, {}));
     Object preview = record({{"revision", rev}, {"edits", edits}}, {"revision", "edits"});
     preview["$defs"] = defs;
     add("preview_edits", "Stage one atomic batch. Zero-based paths. Use snap:true on an edit to round to 1/64. "
         "Review the returned proposal with proof_text or audit_design. A valid new proposal supersedes the prior one.",
         std::move(preview), false);
+    add("review_edits", "Compare the proposed metadata, glyphs, advances, anchors and kerning against the committed revision.",
+        record({{"revision", rev}, {"proposal", str}}, {"revision", "proposal"}));
+    add("discard_edits", "Discard only this pending proposal. Committed history and revision stay unchanged.",
+        record({{"revision", rev}, {"proposal", str}}, {"revision", "proposal"}), false);
     add("commit_edits", "Commit exactly the reviewed proposal at its original revision, creating one undo step.",
         record({{"revision", rev}, {"proposal", str}}, {"revision", "proposal"}), false);
     add("undo_edit", "Restore the preceding committed snapshot. Revision increases.", record({{"revision", rev}}, {"revision"}), false);
@@ -123,9 +136,12 @@ void extend_catalogue(j::array &tools) {
     query["proposal"] = str;
     add("proof_text", "Render nominal LTR text in PNG and SVG with kerning, optionally from the reconstructed TTF curves.",
         record(std::move(query), {"text"}));
-    add("export_design", "Return committed files in memory. Source gives editable UFO 3 ZIP and reloadable JSON. "
-        "TTF includes pair positioning and a transfer report. Default all.",
-        record({{"revision", rev}, {"format", formats}}, {"revision"}));
+    add("preflight_export", "Compile and check a revision or staged proposal. Return transfer metrics and hashes without files.",
+        record({{"revision", rev}, {"proposal", str}}, {"revision"}));
+    const Object hash{{"type", "string"}, {"pattern", "^[0-9a-f]{64}$"}};
+    add("export_design", "Return committed files in memory. Source gives UFO 3 ZIP and JSON. Default all. "
+        "Pin the preflight designSha256 with expectedDesignSha256 or the compiled sha256 with expectedSha256 (ttf or all).",
+        record({{"revision", rev}, {"format", formats}, {"expectedSha256", hash}, {"expectedDesignSha256", hash}}, {"revision"}));
     add("list_designs", "Get open project handles, revisions and coverage.", record({}, {}));
     add("close_design", "Discard this in-memory design and history. Export first.",
         record({{"revision", rev}}, {"project", "revision"}), false);

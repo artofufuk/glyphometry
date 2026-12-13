@@ -6,7 +6,7 @@ if(NOT release STREQUAL VERSION OR NOT repo STREQUAL "https://github.com/artofuf
     message(FATAL_ERROR "Update codemeta.json to match the project")
 endif()
 file(STRINGS "${ROOT}/llms.txt" links REGEX "^- ")
-set(required "AGENTS.md" "docs/agents.md" "docs/mcp-tools.json" "docs/tts.md" "SECURITY.md")
+set(required "AGENTS.md" "docs/agents.md" "docs/mcp-tools.json" "docs/tts.md" "docs/ownership.md" "SECURITY.md")
 foreach(link IN LISTS links)
     if(NOT link MATCHES "[(]https://raw[.]githubusercontent[.]com/artofufuk/glyphometry/main/([A-Za-z0-9._/-]+)[)]")
         message(FATAL_ERROR "Invalid discovery link in ${link}")

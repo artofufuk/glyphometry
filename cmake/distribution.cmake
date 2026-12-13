@@ -25,6 +25,13 @@ function(glyphometry_archive stage name destination)
             message(FATAL_ERROR "Refusing to package a private font key at ${path}")
         endif()
         file(SHA256 "${directory}/${path}" hash)
+        if(prefix STREQUAL "474d4f570001" OR lower_path MATCHES "[.]gmow$")
+            if(NOT path MATCHES "^(share/glyphometry/)?fixtures/ownership/example[.]gmow$" OR
+               NOT hash STREQUAL "0f89b52c42bb893d021c7b601cd4f93627a239f383f519f5bdd9ac5a6fb71ca1")
+                file(REMOVE_RECURSE "${stage}")
+                message(FATAL_ERROR "Refusing to package a customer claim at ${path}")
+            endif()
+        endif()
         # Only the independently generated public TTS fixture belongs
         # in source and native distributions, even after a local rename.
         if(prefix STREQUAL "545453464e54" OR lower_path MATCHES "[.]tts$")

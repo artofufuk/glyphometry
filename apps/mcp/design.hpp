@@ -45,7 +45,7 @@ private:
     std::string id_;
     Snapshot current_, staged_;
     std::deque<Snapshot> undo_, redo_;
-    std::uint64_t revision_{};
+    std::uint64_t revision_{}, proposal_sequence_{};
     std::string ticket_;
     void publish(Snapshot next, std::stop_token stop);
 };

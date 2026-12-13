@@ -12,6 +12,10 @@ proof images and UFO output, see the [studio workflow](studio.md).
 With a [verified TYQ publication](tyq.md#mcp) at startup, two more
 tools expose program bounds and render signed-source TTF instances.
 
+For a limited review, [proof-only mode](ownership.md#fixed-preview)
+offers just `font_owner` and `preview_owner`. It accepts a signed font
+and fixed text from the operator. Studio calls and prompts are disabled.
+
 For offline discovery, run `glyphometry-mcp --describe`. The
 [checked-in JSON](mcp-tools.json) covers the unbound server. See the
 [task guide](agents.md) for tool selection, error handling and the

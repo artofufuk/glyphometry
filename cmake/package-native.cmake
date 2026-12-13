@@ -30,7 +30,7 @@ endif()
 file(MAKE_DIRECTORY "${stage}/${name}")
 file(COPY "${PREFIX}/" DESTINATION "${stage}/${name}" PATTERN "*.tyqkey" EXCLUDE PATTERN "*.ttskey" EXCLUDE)
 set(data "${stage}/${name}/share/glyphometry")
-foreach(group components measure atkinson historical bangers raleway tts)
+foreach(group components measure atkinson historical bangers raleway tts ownership)
     file(COPY "${root}/fixtures/${group}" DESTINATION "${data}/fixtures" PATTERN "*.tyqkey" EXCLUDE PATTERN "*.ttskey" EXCLUDE)
 endforeach()
 file(COPY "${root}/evidence/deep/representation" DESTINATION "${data}/examples")
@@ -50,7 +50,7 @@ file(COPY "${root}/docs/ink.md" "${root}/docs/shapes.md" "${root}/docs/sweep.md"
     "${root}/docs/contact.md" "${root}/docs/area.md" "${root}/docs/joins.md"
     "${root}/docs/variable.md" "${root}/docs/font-access.md"
     "${root}/docs/grid-bounds.md" "${root}/docs/support.md" "${root}/docs/mcp.md" "${root}/docs/studio.md" "${root}/docs/tyq.md"
-    "${root}/docs/tts.md" "${root}/docs/agents.md" "${root}/docs/mcp-tools.json"
+    "${root}/docs/tts.md" "${root}/docs/ownership.md" "${root}/docs/agents.md" "${root}/docs/mcp-tools.json"
     "${root}/docs/anchors.md" "${root}/docs/variation-join.md" "${root}/docs/unsubdivide.md"
     "${root}/docs/quadratic-plan.md" "${root}/docs/truetype-plan.md" DESTINATION "${stage}/${name}/docs")
 file(WRITE "${stage}/${name}/START.txt" "glyphometry ${GLYPHOMETRY_VERSION} for macos arm64\n" [=[
@@ -105,6 +105,13 @@ the separate source package contains all experiments, raw corpus reports and
 reproduction commands.
 ]=])
 if(EXISTS "${PREFIX}/bin/glyphometry-tyq")
+    file(APPEND "${stage}/${name}/START.txt" [=[
+
+verify the public owner claim without a private key
+
+sample=share/glyphometry/fixtures
+bin/glyphometry-tyq owner "$(cat "$sample/ownership/publisher.txt")" "$sample/components/before.ttf" "$sample/ownership/example.gmow"
+]=])
     execute_process(COMMAND otool -L "${PREFIX}/bin/glyphometry-tyq" OUTPUT_VARIABLE dylibs
         COMMAND_ERROR_IS_FATAL ANY)
     string(REGEX MATCH "[^ \t\n]+libcrypto[^ \t\n]*[.]dylib" crypto "${dylibs}")

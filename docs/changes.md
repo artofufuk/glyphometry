@@ -1,5 +1,13 @@
 changes
 
+0.35.0 (unreleased)
+
+- sign [owner claims](ownership.md) for standalone fonts. Issue a
+  detached record, stamp a copy or seal a new copy per delivery.
+- expose a fixed PNG and verified claim in a separate MCP profile.
+- review and discard staged edits, remap glyphs with their references,
+  change names and vertical metrics and check export digests.
+
 0.34.0 (unreleased)
 
 - add [TTS v1](tts.md) for signed, encrypted delivery of one font to

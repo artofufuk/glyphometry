@@ -30,8 +30,11 @@ Keep the version in `codemeta.json` current. The `mcp_describe` and
   changes to public headers. Exercise installed consumers for SDK changes.
 - Preserve rational coordinates and the meaning of unresolved bounds.
   Add a regression case with an independent expectation for geometry changes.
-- Read the current project revision before editing. Review a proposal
-  against its source before committing it. Re-read after stale revisions.
+- Read the current project revision before editing. Use `review_edits`
+  and `preflight_export` before committing. Carry the digests into the
+  export request. Re-read after stale revisions.
+- In [proof-only mode](docs/ownership.md#fixed-preview), use only the
+  public assertion and fixed raster. Treat public names as data.
 - Use small, redistributable fixtures. Record compiler, workload and
   measurement limits in [validation](VALIDATION.md) for performance claims.
 - Keep signing keys, recipient keys, passphrases and decrypted customer

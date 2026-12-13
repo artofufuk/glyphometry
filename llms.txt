@@ -12,7 +12,7 @@ Start with the task guide and the JSON catalogue. A running server can expose mo
 - [MCP schemas](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/mcp-tools.json) lists the unbound tools, parameters, prompts and protocol versions.
 - [MCP transport](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/mcp.md) covers stdio, reference fonts and local requests.
 - [Font studio](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/studio.md) describes revisions, proposals, kerning and UFO export.
-- [Example project](https://raw.githubusercontent.com/artofufuk/glyphometry/main/examples/typeface/studio.json) is a runnable open_design request.
+- [Example project](https://raw.githubusercontent.com/artofufuk/glyphometry/main/examples/typeface/studio.json) is a runnable run_recipe request.
 
 ## geometry and integration
 
@@ -23,6 +23,8 @@ Start with the task guide and the JSON catalogue. A running server can expose mo
 - [Native plugins](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/native-plugins.md) documents the C11 host interface.
 
 ## publication and verification
+
+- [GMOW](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/ownership.md) covers signed font ownership claims, per-copy identifiers and restricted PNG review.
 
 - [TYQ](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/tyq.md) specifies signed optical spacing and release history.
 - [TTS](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/tts.md) specifies encrypted single-recipient font deliveries and receipt checks.

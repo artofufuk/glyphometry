@@ -91,6 +91,55 @@ void review(const Fonts &fonts, const Object &recipe) {
     rejected([&] { call("read_design", {{"project", other}}); });
     const auto current = call("commit_edits", {{"project", project}, {"proposal", p2}, {"revision", 4}});
     require(current.fields.at("revision") == 5, "Cross-project mutation");
+    const auto batch = j::parse(R"([
+        {"op":"rename","family":"İz Test","postscriptName":"IzTest-Regular"},
+        {"op":"metrics","ascent":940,"descent":-200,"tolerance":1.5},
+        {"op":"advance","codepoint":65,"advance":720},
+        {"op":"anchor","codepoint":65,"name":"top","x":350,"y":701},
+        {"op":"kern","left":65,"right":65,"adjustment":-12},
+        {"op":"remap","codepoint":65,"newCodepoint":66}
+    ])").as_array();
+    const auto prior = stage(batch, 5);
+    const Object outdated{{"revision", 5}, {"proposal", prior}};
+    rejected([&] { call("discard_edits", {{"revision", 4}, {"proposal", prior}}); });
+    require(call("discard_edits", outdated).fields.at("revision") == 5, "Discard moved revision");
+    require(!call("read_design", {}).fields.contains("pendingProposal"), "Still staged");
+    const auto fresh = stage(batch, 5);
+    require(fresh != prior, "Restaging revived a discarded proposal");
+    rejected([&] { call("commit_edits", outdated); });
+    rejected([&] { call("review_edits", outdated); });
+    rejected([&] { call("review_edits", {{"revision", 5}}); });
+    rejected([&] { stage({Object{{"op","remap"},{"codepoint",65},{"newCodepoint",86}}}, 5); });
+    rejected([&] { stage({Object{{"op","metrics"},{"descent",12}}}, 5); });
+    require(call("read_design", {}).fields.at("pendingProposal") == fresh, "Lost pending proposal");
+    const Object next{{"revision", 5}, {"proposal", fresh}};
+    const auto delta = call("review_edits", next).fields;
+    require(delta.at("ascent") == 940 && delta.at("descent") == -200 &&
+            delta.at("postscriptName") == "IzTest-Regular" && delta.at("tolerance") == 1.5 &&
+            !delta.at("kerningDiff").as_object().at("removed").as_array().empty(), "Incomplete review");
+    const auto selection = call("read_design", {{"proposal", fresh}, {"codepoints", Array{66}}}).fields;
+    require(selection.at("selectedAnchors").as_array().size() == 1 &&
+            selection.at("glyphs").as_array().front().as_object().at("advance") == 720, "Remapped source");
+    bool self = false;
+    for (const auto &pair : selection.at("relatedKerning").as_array())
+        self |= pair.as_object().at("left") == 66 && pair.as_object().at("right") == 66;
+    require(self, "Missing remapped pair");
+    auto trial_export = call("preflight_export", next);
+    require(trial_export.ttf.empty() && trial_export.project.empty() && trial_export.ufo.empty() &&
+            trial_export.fields.at("designSha256") == delta.at("designSha256"), "Unexpected preflight");
+    rejected([&] { call("export_design", next); });
+    call("commit_edits", next);
+    auto pins = Object{{"revision", 6}, {"expectedSha256", trial_export.fields.at("sha256")},
+                       {"expectedDesignSha256", delta.at("designSha256")}};
+    require(!call("export_design", pins).ttf.empty(), "Pinned export");
+    pins["format"] = "source";
+    rejected([&] { call("export_design", pins); });
+    pins["format"] = "ttf";
+    pins["expectedDesignSha256"] = delta.at("beforeDesignSha256");
+    rejected([&] { call("export_design", pins); });
+    pins.erase("expectedDesignSha256");
+    pins["expectedSha256"] = std::string(64, '0');
+    rejected([&] { call("export_design", pins); });
 }
 
 void geometry(const Fonts &fonts, Object input) {

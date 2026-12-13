@@ -371,6 +371,12 @@ if(TARGET glyphometry_studio)
 endif()
 
 if(TARGET glyphometry_tyq)
+    add_executable(ownership_test tests/unit/ownership_test.cpp)
+    target_link_libraries(ownership_test PRIVATE glyphometry_tyq OpenSSL::Crypto)
+    target_include_directories(ownership_test PRIVATE src/tyq src/support)
+    add_test(NAME ownership COMMAND ownership_test "${fixtures}/components/before.ttf"
+        "${raleway_font}" "${fixtures}/production/source-code/SourceCodePro-Regular.otf")
+    set_tests_properties(ownership PROPERTIES RUN_SERIAL TRUE)
     foreach(part patch curve crypto profile)
         glyphometry_cpp_test(tyq_${part} tyq_${part}_test tests/unit/tyq_${part}_test.cpp
             glyphometry_tyq OpenSSL::Crypto)
@@ -378,6 +384,9 @@ if(TARGET glyphometry_tyq)
     endforeach()
     glyphometry_cpp_test(tyq tyq_test tests/unit/tyq_test.cpp glyphometry_tyq OpenSSL::Crypto Threads::Threads)
     if(TARGET glyphometry_tyq_cli)
+        add_test(NAME ownership_vector COMMAND "${CMAKE_COMMAND}"
+            "-DCLI=$<TARGET_FILE:glyphometry_tyq_cli>" "-DFIXTURES=${fixtures}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/ownership_vector.cmake")
         add_test(NAME tyq_cli COMMAND "${CMAKE_COMMAND}"
             "-DCLI=$<TARGET_FILE:glyphometry_tyq_cli>" "-DMCP=$<TARGET_FILE:glyphometry_mcp>"
             "-DRECIPE=${CMAKE_CURRENT_SOURCE_DIR}/examples/typeface/studio.json"

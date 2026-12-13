@@ -73,8 +73,10 @@ void export_report(const Report &report, const fs::path &out) {
 
 int main(int argc, char **argv) try {
     Fonts fonts;
+    bool include_prompts = true;
 #ifdef GLYPHOMETRY_TYQ
     Publications publications;
+    std::optional<ProofOnly> restricted;
 #endif
     fs::path request, out, project;
     bool describe = false;
@@ -85,6 +87,7 @@ int main(int argc, char **argv) try {
             std::cout << "glyphometry-mcp [--font alias=path]... [--project project.json] [--request tool.json --out new-directory]\n";
 #ifdef GLYPHOMETRY_TYQ
             std::cout << "Optional signed fonts: --tyq alias=path tyq1Address[@sha256]\n";
+            std::cout << "Fixed PNG and owner only: --proof-only STAMPED_FONT tyq1Address[@sha256] TEXT\n";
 #endif
             return 0;
         }
@@ -97,7 +100,11 @@ int main(int argc, char **argv) try {
         if (option == "--font")
             bind_font(fonts, argv[i]);
 #ifdef GLYPHOMETRY_TYQ
-        else if (option == "--tyq") {
+        else if (option == "--proof-only" && !restricted && i + 2 < argc) {
+            restricted.emplace(argv[i], argv[i+1], argv[i+2]);
+            include_prompts = false;
+            i += 2;
+        } else if (option == "--tyq") {
             if (i + 1 >= argc)
                 throw std::invalid_argument("Supply a trusted key after the TYQ binding");
             publications.bind(argv[i], argv[i + 1]);
@@ -113,9 +120,15 @@ int main(int argc, char **argv) try {
         else
             throw std::invalid_argument("Invalid or duplicate option");
     }
+#ifdef GLYPHOMETRY_TYQ
+    if (restricted && (!project.empty() || !fonts.empty() || !publications.empty()))
+        throw std::invalid_argument("Use --proof-only without project, font or TYQ bindings");
+#endif
     const auto active_tools = [&] {
         auto tools = catalogue();
 #ifdef GLYPHOMETRY_TYQ
+        if (restricted)
+            return ProofOnly::tools();
         publications.advertise(tools);
 #endif
         return tools;
@@ -123,12 +136,14 @@ int main(int argc, char **argv) try {
     if (describe) {
         if (!request.empty() || !out.empty() || !project.empty())
             throw std::invalid_argument("Use --describe without a project, request or output path");
-        std::cout << j::serialize(describe_server(active_tools())) << '\n';
+        std::cout << j::serialize(describe_server(active_tools(), include_prompts)) << '\n';
         return 0;
     }
     Studio studio(fonts);
     const auto dispatch = [&](std::string_view name, const j::object &args, std::stop_token stop) {
 #ifdef GLYPHOMETRY_TYQ
+        if (restricted)
+            return restricted->call(name, args);
         if (auto report = publications.call(name, args))
             return std::move(*report);
 #endif
@@ -145,7 +160,7 @@ int main(int argc, char **argv) try {
     std::cin.tie(nullptr);
     return serve(std::cin, std::cout, active_tools(), [&](std::string_view name, const j::object &args, std::stop_token stop) {
         return result(dispatch(name, args, stop));
-    });
+    }, include_prompts);
 } catch (const std::exception &e) {
     std::cerr << "glyphometry-mcp: " << e.what() << '\n';
     return 1;

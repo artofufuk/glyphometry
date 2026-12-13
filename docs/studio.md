@@ -58,7 +58,8 @@ review. Tools work independently of prompt support.
    `list_fonts` for registered references.
 2. Pass the returned `project` handle to subsequent tools. Read the
    current `revision` with `read_design`. Request selected
-   `codepoints` for editable path commands or `full:true` for all
+   `codepoints` for editable paths, `selectedAnchors` and `relatedKerning`,
+   or `full:true` for all
    project fields, including anchors and kerning.
 3. Check coverage and geometry with `audit_design`, `inspect_glyph`
    and `check_masters`. Compare a `proof_text` at reading and display
@@ -67,7 +68,9 @@ review. Tools work independently of prompt support.
    original stays available. Pass the returned `proposal` alongside
    `project` to the read, audit, inspection, master, spacing and proof
    tools to inspect the candidate. Omit it to inspect the original.
-5. Call `commit_edits` with the same project, revision and proposal.
+5. Use `review_edits` and `preflight_export` to inspect the same proposal.
+   Choose `discard_edits` to withdraw it or `commit_edits` to apply it.
+   Both require the same revision and proposal.
    Use `undo_edit` or `redo_edit` with the latest revision. Each
    successful change advances the revision, even an undo.
 6. Call `export_design` with the current revision. The `format` can
@@ -91,6 +94,24 @@ a request to read the latest geometry before constructing a new edit.
 Cancellation is cooperative. After an interrupted commit check the
 revision before retrying.
 
+## verify an export
+
+`read_design` reports `pendingProposal` while changes are staged.
+`review_edits` shows the before inventory, the candidate inventory,
+changed glyphs, width changes and added and removed anchor and kerning
+rows. A changed pair appears once on each side even when counts agree.
+Discarding an edit keeps the current revision and undo history.
+Restaging the same change creates a fresh proposal identifier.
+
+`preflight_export` compiles a candidate or the current revision in
+memory. It returns transfer metrics without any files. Its `designSha256`
+covers the serialized design including names and editor anchors.
+The `sha256` field covers the compiled TTF. Pass those values as
+`expectedDesignSha256` and `expectedSha256` on the committed export
+to reject mismatches. Source-only export accepts only the design pin.
+Use the server's digest directly. Whitespace or key ordering in a
+client's JSON serialization can change a locally computed digest.
+
 ## compare a pair before accepting it
 
 Start the server with the sample `--project trial/project.json`. The
@@ -110,6 +131,8 @@ Skip preview when the edit list is empty.
 
 ~~~json
 {"name":"preview_edits","arguments":{"project":"P","revision":1,"edits":[{"op":"kern","left":65,"right":86,"adjustment":-160}]}}
+{"name":"review_edits","arguments":{"project":"P","revision":1,"proposal":"Q"}}
+{"name":"preflight_export","arguments":{"project":"P","revision":1,"proposal":"Q"}}
 {"name":"proof_text","arguments":{"project":"P","text":"AV","ppem":24,"grid":true,"guides":false}}
 {"name":"proof_text","arguments":{"project":"P","proposal":"Q","text":"AV","ppem":24,"grid":true,"guides":false}}
 ~~~
@@ -131,6 +154,9 @@ for glyph references. Use zero-based path, segment and control indices.
 Inspect `tools/list` for the complete input schemas.
 
 ```text
+rename           family, postscriptName
+metrics          one or more of ascent, descent, tolerance
+remap            codepoint, newCodepoint (moves anchors and both sides of pairs)
 draw             glyph, optional replace
 import           font, text, optional location
 clone            codepoint, source

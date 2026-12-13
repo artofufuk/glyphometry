@@ -171,6 +171,23 @@ void draw(FontDesign &d, const j::object &a) {
 void operation(FontDesign &d, const j::object &a, const Fonts &fonts, std::stop_token stop) {
     check(a.if_contains("op"), "Missing edit op");
     const auto op = string(a.at("op"));
+    if (op == "rename") {
+        fields(a, {"op", "family", "postscriptName"});
+        d.options.family = string(a.at("family"));
+        d.options.postscript_name = string(a.at("postscriptName"));
+        return;
+    }
+    if (op == "metrics") {
+        fields(a, {"op"}, {"ascent", "descent", "tolerance"});
+        check(a.size() > 1, "Specify at least one metric");
+        if (const auto *v = a.if_contains("ascent"))
+            d.options.ascent = static_cast<int>(number(*v, 1, 32767));
+        if (const auto *v = a.if_contains("descent"))
+            d.options.descent = static_cast<int>(number(*v, -32768, 0));
+        if (const auto *v = a.if_contains("tolerance"))
+            d.options.tolerance = Rational(number(*v, 0, 16384, 64));
+        return;
+    }
     if (op == "draw")
         return draw(d, a);
     if (op == "import")
@@ -202,7 +219,21 @@ void operation(FontDesign &d, const j::object &a, const Fonts &fonts, std::stop_
         return;
     }
     auto &g = target(d, a);
-    if (op == "remove") {
+    if (op == "remap") {
+        fields(a, {"op", "codepoint", "newCodepoint"});
+        const auto dest = scalar(a.at("newCodepoint"));
+        check(find_letter(d, dest) == d.letters.end(), "Remap would overwrite a glyph");
+        g.scalar = dest;
+        for (auto &anchor : d.anchors)
+            if (anchor.scalar == cp)
+                anchor.scalar = dest;
+        for (auto &pair : d.kerning) {
+            if (pair.left == cp)
+                pair.left = dest;
+            if (pair.right == cp)
+                pair.right = dest;
+        }
+    } else if (op == "remove") {
         fields(a, {"op", "codepoint"});
         std::erase_if(d.anchors, [&](const auto &v) { return v.scalar == cp; });
         std::erase_if(d.kerning, [&](const auto &v) { return v.left == cp || v.right == cp; });

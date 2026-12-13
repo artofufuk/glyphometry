@@ -53,6 +53,9 @@ void usage() {
     std::cout <<
         "glyphometry-tyq keygen NEW.tyqkey [--password-stdin]\n"
         "glyphometry-tyq public KEY.tyqkey [--password-stdin]\n"
+        "glyphometry-tyq stamp KEY.tyqkey OWNER FONT NEW_FONT [--password-stdin]\n"
+        "glyphometry-tyq attest KEY.tyqkey OWNER FONT NEW.gmow [--password-stdin]\n"
+        "glyphometry-tyq owner TRUST FONT [FILE.gmow]\n"
         "glyphometry-tyq publish KEY.tyqkey PROJECT.json PROGRAM.json NEW.tyq [--previous FILE.tyq] [--password-stdin]\n"
         "glyphometry-tyq verify TRUST FILE.tyq\n"
         "glyphometry-tyq chain TRUST ROOT.tyq NEXT.tyq [NEXT.tyq ...]\n"
@@ -106,7 +109,33 @@ int main(int argc, char **argv) try {
         std::cout << j::serialize(describe(verified)) << '\n';
         return 0;
     }
-    check(!pipe, "Only keygen, public and publish accept password input");
+    if ((command == "stamp" || command == "attest") && argc == 6) {
+        const auto source = g::read_bytes(argv[4], g::max_font_bytes);
+        const auto font = bytes_of(source);
+        g::PublicKey publisher;
+        g::Bytes record;
+        {
+            const auto encrypted = g::read_bytes(argv[2], g::key_record_size);
+            const g::SigningKey key(encrypted, g::Password{}.read(pipe, false));
+            publisher = key.public_key();
+            record = ownership::issue(font, argv[3], publisher, [&](auto data) { return key.sign(data); });
+        }
+        const auto trust = g::address(publisher);
+        const bool stamp = command == "stamp";
+        if (stamp)
+            record = ownership::embed(font, record, publisher);
+        const auto report = stamp ? verify_owner(record, trust) : verify_owner(font, trust, record);
+        g::save(argv[5], record.data(), record.size());
+        std::cout << j::serialize(report) << '\n';
+        return 0;
+    }
+    check(!pipe, "This command does not accept password input");
+    if (command == "owner" && (argc == 4 || argc == 5)) {
+        const auto source = g::read_bytes(argv[3], g::max_font_bytes);
+        const auto record = argc == 5 ? g::read_bytes(argv[4], ownership::record_size) : std::string{};
+        std::cout << j::serialize(verify_owner(bytes_of(source), argv[2], bytes_of(record))) << '\n';
+        return 0;
+    }
     if (command == "chain" && argc >= 5) {
         check(argc <= 67, "Expected up to 64 linked publications");
         const std::string_view trust(argv[2]);

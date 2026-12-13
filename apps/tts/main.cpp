@@ -1,4 +1,5 @@
 #include <glyphometry/tts.hpp>
+#include <glyphometry/ownership.hpp>
 #include "crypto.hpp"
 #include "input.hpp"
 #include "output.hpp"
@@ -28,6 +29,7 @@ void usage() {
         "glyphometry-tts keygen NEW.ttskey [--password-stdin]\n"
         "glyphometry-tts public KEY.ttskey [--password-stdin]\n"
         "glyphometry-tts seal SIGNER.tyqkey RECIPIENT FONT NEW.tts [--password-stdin]\n"
+        "glyphometry-tts seal-copy SIGNER.tyqkey RECIPIENT OWNER FONT NEW.tts [--password-stdin]\n"
         "glyphometry-tts verify PUBLISHER RECEIPT FILE.tts\n"
         "glyphometry-tts open KEY.ttskey PUBLISHER RECEIPT FILE.tts NEW_FONT [--password-stdin]\n"
         "Authenticate the ttsr1 recipient and tyq1 publisher addresses independently.\n"
@@ -68,17 +70,32 @@ int main(int argc, char **argv) try {
         const auto key = local::read_bytes(argv[2], local::key_record_size);
         const t::RecipientKey recipient(key, local::Password{}.read(pipe, false, local::KeyRole::recipient));
         std::cout << recipient.address() << '\n';
-    } else if (command == "seal" && argc == 6) {
+    } else if ((command == "seal" && argc == 6) || (command == "seal-copy" && argc == 7)) {
         const auto key = local::read_bytes(argv[2], local::key_record_size);
-        auto source = local::read_bytes(argv[4], local::max_publication_bytes);
+        auto source = local::read_bytes(argv[argc-2], local::max_publication_bytes);
         Clear guard{source};
+        std::string copy_id, source_hash;
         const auto result = [&] {
             const local::SigningKey author(key, local::Password{}.read(pipe, false));
-            return t::seal(view(source), argv[3], author.public_key(),
-                           [&](t::View message) { return author.sign(message); });
+            const auto sign = [&](t::View message) { return author.sign(message); };
+            const auto pub = author.public_key();
+            if (command == "seal")
+                return t::seal(view(source), argv[3], pub, sign);
+            namespace owner = glyphometry::ownership;
+            const auto claim = owner::issue(view(source), argv[4], pub, sign);
+            auto marked = owner::embed(view(source), claim, pub);
+            Clear clear_copy{marked};
+            const auto verified = owner::verify_embedded(marked, pub);
+            copy_id = verified.copy_id;
+            source_hash = verified.source_sha256;
+            return t::seal(marked, argv[3], pub, sign);
         }();
-        local::save(argv[5], result.bytes.data(), result.bytes.size());
-        std::cout << result.receipt.text() << '\n';
+        local::save(argv[argc-1], result.bytes.data(), result.bytes.size());
+        if (command == "seal")
+            std::cout << result.receipt.text() << '\n';
+        else
+            std::cout << "{\"copyId\":\"" << copy_id << "\",\"sourceSha256\":\"" << source_hash
+                      << "\",\"receipt\":\"" << result.receipt.text() << "\"}\n";
     } else if (command == "verify" && argc == 5 && !pipe) {
         report(authenticate(argv[2], argv[3], argv[4]), false);
     } else if (command == "open" && argc == 7) {

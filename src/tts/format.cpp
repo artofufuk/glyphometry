@@ -1,5 +1,6 @@
 #include <glyphometry/tts.hpp>
 #include <glyphometry/font.hpp>
+#include <glyphometry/ownership.hpp>
 #include "address.hpp"
 #include "crypto.hpp"
 #include "sha256.hpp"
@@ -66,6 +67,8 @@ void check_source(View bytes, const tyq::PublicKey &publisher, std::stop_token s
     const bool otf = std::equal(bytes.begin(), bytes.begin() + 4, "OTTO");
     require((ttf || otf) && bytes.size() <= tyq::max_font_bytes, "Expected a standalone TTF, OTF or signed TYQ");
     const auto face = FontFace::borrow(bytes);
+    if (face.table("GMOW"))
+        (void)ownership::verify_embedded(bytes, publisher);
     require(face.face_count() == 1 && face.glyph_count() && face.units_per_em() &&
             (ttf ? face.table("glyf") && face.table("loca") : face.table("CFF ") || face.table("CFF2")),
             "Expected one outline font");

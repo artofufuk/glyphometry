@@ -10,6 +10,12 @@ with the same outlines and different names or timestamps have different
 identities. Two deliveries of identical bytes keep that identity and
 use fresh encryption. A receipt pins both digests.
 
+Use [seal-copy](ownership.md#one-copy-per-delivery) to issue a freshly
+signed GMOW copy in memory before encryption. Its receipt selects the
+stamped bytes. Ordinary `seal` preserves the input and its existing
+serial, if present. Both commands require a GMOW record, when present,
+to verify under the delivery publisher. Opening repeats this check.
+
 ## build
 
 Use OpenSSL 3.2 or later with HPKE enabled. The build checks the
@@ -21,7 +27,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
 cmake --build build --target glyphometry_tyq_cli glyphometry_tts_cli --parallel 2
 ~~~
 
-For an installed SDK, request `find_package(glyphometry 0.34 CONFIG
+For an installed SDK, request `find_package(glyphometry 0.35 CONFIG
 REQUIRED COMPONENTS tts)` and link `glyphometry::tts`. For an optional
 feature use `COMPONENTS core OPTIONAL_COMPONENTS tts` and check
 `glyphometry_tts_FOUND`. The [C++20 API](../include/glyphometry/tts.hpp)

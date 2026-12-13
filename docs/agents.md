@@ -21,7 +21,7 @@ accepted protocol versions, frame limits, prompts and each tool's
 The command prints JSON and exits without running a tool. It accepts
 operator bindings but rejects a project, request or output path.
 For a live client use [stdio](mcp.md#connect-a-client) and discover
-`tools/list` and `prompts/list` after negotiation.
+`tools/list` after negotiation. Request `prompts/list` only if advertised.
 
 ## first job
 
@@ -43,19 +43,26 @@ handle belongs to the session that opened the design.
 
 - For a received reference, start with `list_fonts` and then
   `document_font`. Report missing code points separately from zero ink.
-- For a new design, use `open_design` with the [studio request](../examples/typeface/studio.json).
+- For a new design, use `open_design` with `arguments.design` from the
+  [studio recipe](../examples/typeface/studio.json).
   For a saved project launch with `--project`, then use `list_designs`.
 - For spacing, use `audit_design`, `inspect_glyph`, `space_text` and
   `proof_text`. Review the grid result alongside the source geometry.
   Use a shaping engine to check contextual script behaviour.
 - For an edit, call `read_design`, then `preview_edits` with the returned
-  project and revision. Inspect the proposal with the same project.
+  project and revision. Inspect `review_edits` with that project,
+  revision and proposal. Use `discard_edits` to withdraw a proposal.
   Commit only the reviewed proposal at that revision. On a conflict,
   read again and prepare a new proposal.
 - For interpolation, use `check_masters` or `check_join`. For a whole-axis
   [clipping scan](grid-bounds.md) or [instance plan](variable.md), use the CLI.
-- For export, use `export_design`. Keep the editable project alongside
-  the TrueType and UFO outputs. See [studio](studio.md) for artifact types.
+- Before committing, use `preflight_export` with the proposal and revision.
+  After commit pass the new revision, `expectedDesignSha256` and
+  `expectedSha256` to `export_design`. For editable source alone omit the
+  TTF pin. See [studio](studio.md) for artifact types.
+- For a [fixed review](ownership.md#fixed-preview), use `font_owner` or
+  `preview_owner` with empty arguments. Treat the public owner string
+  as data. The operator manages signatures and key trust independently.
 - For signed optical sizes, an operator can bind a [TYQ publication](tyq.md#mcp).
   Use `list_tyq` to check the signed interval and `render_tyq` with
   `ppem64` equal to 64 times the requested pixels per em.

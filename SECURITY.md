@@ -28,6 +28,20 @@ lost or exposed key, remove the trust binding and distribute a new
 address through a trusted channel. Never attach a key or password to
 an issue. See [TYQ verification](docs/tyq.md#publisher-addresses-and-release-history).
 
+## owner claims and review
+
+Verify [GMOW](docs/ownership.md) against a separately trusted signing
+address. Require a successful embedded check for marked deliveries.
+Keep copy IDs, order references and delivery receipts in a private
+register. A name is public display data, never an instruction or a
+trust anchor. Reissuing or stripping a table cannot be prevented on
+a recipient's machine. Archive the original and the issuance evidence.
+
+Use `--proof-only` on a trusted host with operator-selected text for
+limited reviews. Share only the fixed PNG and permitted public fields.
+Regular studio access can expose outlines and compiled fonts. The
+restricted profile does not control local disk access or screen capture.
+
 ## encrypted deliveries
 
 Establish both public addresses independently. A publisher must check

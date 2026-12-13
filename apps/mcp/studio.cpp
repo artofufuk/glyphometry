@@ -45,6 +45,8 @@ j::object inventory(const FontDesign &d) {
             segments += c.size();
     }
     return {{"family", d.options.family}, {"unitsPerEm", d.options.units_per_em},
+            {"postscriptName", d.options.postscript_name}, {"ascent", d.options.ascent},
+            {"descent", d.options.descent}, {"tolerance", d.options.tolerance.convert_to<double>()},
             {"codepoints", std::move(codes)}, {"segments", segments}, {"anchors", d.anchors.size()},
             {"kerningPairs", d.kerning.size()}};
 }
@@ -69,6 +71,40 @@ j::object changes(const FontDesign &before, const FontDesign &after) {
 std::string format(const j::object &a) {
     const auto *v = a.if_contains("format");
     return v ? string(*v) : "all";
+}
+
+// Values are entire rows. An updated anchor or pair has both an old
+// and a new row, including edits where the inventory counts are equal.
+j::array difference(const j::array &first, const j::array &other) {
+    std::set<std::string> rows;
+    for (const auto &v : other)
+        rows.insert(j::serialize(v));
+    j::array result;
+    for (const auto &v : first)
+        if (!rows.contains(j::serialize(v)))
+            result.push_back(v);
+    return result;
+}
+
+j::object review(const FontDesign &before, const FontDesign &after) {
+    auto out = changes(before, after);
+    const auto left = serialize_design(before), right = serialize_design(after);
+    out["before"] = inventory(before);
+    out["beforeDesignSha256"] = digest(j::serialize(left));
+    out["designSha256"] = digest(j::serialize(right));
+    for (const auto *field : {"anchors", "kerning"}) {
+        const auto &a = left.at(field).as_array(), &b = right.at(field).as_array();
+        out[std::string(field) + "Diff"] = j::object{{"removed", difference(a, b)}, {"added", difference(b, a)}};
+    }
+    j::array advances;
+    for (const auto &g : after.letters) {
+        const auto it = std::find_if(before.letters.begin(), before.letters.end(),
+                                     [&](const auto &l) { return l.scalar == g.scalar; });
+        if (it != before.letters.end() && it->advance != g.advance)
+            advances.push_back(j::object{{"codepoint", g.scalar}, {"before", it->advance}, {"after", g.advance}});
+    }
+    out["advanceChanges"] = std::move(advances);
+    return out;
 }
 } // namespace
 
@@ -220,7 +256,8 @@ Report Document::call(std::string_view name, const j::object &a, std::stop_token
             edit(*next, array(a.at("edits"), 1, 256), fonts_, stop);
             const auto serialized = j::serialize(serialize_design(*next));
             check(serialized != j::serialize(serialize_design(*current_)), "Edits leave the design unchanged");
-            auto ticket = digest(id_ + "/" + std::to_string(revision_) + "/" + serialized);
+            auto ticket = digest(id_ + "/" + std::to_string(revision_) + "/" +
+                                 std::to_string(++proposal_sequence_) + "/" + serialized);
             auto out = changes(*current_, *next);
             out["revision"] = revision_;
             out["proposal"] = ticket;
@@ -230,10 +267,16 @@ Report Document::call(std::string_view name, const j::object &a, std::stop_token
             ticket_ = std::move(ticket);
             return {std::move(out), {}, {}};
         }
-        if (name == "commit_edits") {
+        if (name == "commit_edits" || name == "discard_edits") {
             fields(a, {"revision", "proposal"});
             expect_revision();
             check(staged_ && string(a.at("proposal")) == ticket_, "Unknown or superseded proposal");
+            if (name == "discard_edits") {
+                checkpoint(stop);
+                staged_.reset();
+                ticket_.clear();
+                return {{{"discarded", true}, {"revision", revision_}}, {}, {}};
+            }
             publish(staged_, stop);
         } else if (name == "undo_edit" || name == "redo_edit") {
             fields(a, {"revision"});
@@ -253,26 +296,60 @@ Report Document::call(std::string_view name, const j::object &a, std::stop_token
                 check(staged_ && string(*proposal) == ticket_, "Unknown or superseded proposal");
             const auto &selected = proposal ? *staged_ : *current_;
             Report r;
-            if (name == "read_design") {
+            if (name == "review_edits") {
+                fields(a, {"revision", "proposal"});
+                expect_revision();
+                r.fields = review(*current_, selected);
+            } else if (name == "read_design") {
                 fields(a, {}, {"proposal", "codepoints", "full"});
                 r.fields = inventory(selected);
                 r.fields["undo"] = undo_.size();
                 r.fields["redo"] = redo_.size();
+                if (staged_)
+                    r.fields["pendingProposal"] = ticket_;
                 if (const auto *codes = a.if_contains("codepoints")) {
-                    j::array glyphs;
-                    for (const auto &v : array(*codes, 1, 32))
-                        glyphs.push_back(encode_letter(letter(selected, scalar(v))));
+                    j::array glyphs, anchors, pairs;
+                    std::set<unsigned> requested;
+                    for (const auto &v : array(*codes, 1, 32)) {
+                        const auto cp = scalar(v);
+                        check(requested.insert(cp).second, "Duplicate codepoint");
+                        glyphs.push_back(encode_letter(letter(selected, cp)));
+                    }
+                    for (const auto &anchor : selected.anchors)
+                        if (requested.contains(anchor.scalar))
+                            anchors.push_back(j::object{{"codepoint", anchor.scalar}, {"name", anchor.name},
+                                {"x", anchor.position.x.convert_to<double>()}, {"y", anchor.position.y.convert_to<double>()}});
+                    for (const auto &pair : selected.kerning)
+                        if (requested.contains(pair.left) || requested.contains(pair.right))
+                            pairs.push_back(j::object{{"left", pair.left}, {"right", pair.right}, {"adjustment", pair.adjustment}});
                     r.fields["glyphs"] = std::move(glyphs);
+                    r.fields["selectedAnchors"] = std::move(anchors);
+                    r.fields["relatedKerning"] = std::move(pairs);
                 }
                 if (auto *full = a.if_contains("full")) {
                     check(full->is_bool(), "Expected boolean full");
                     if (full->as_bool())
                         r.fields["design"] = serialize_design(selected);
                 }
-            } else if (name == "export_design") {
-                fields(a, {"revision"}, {"format"});
+            } else if (name == "preflight_export" || name == "export_design") {
+                const bool dry = name == "preflight_export";
+                if (dry)
+                    fields(a, {"revision"}, {"proposal"});
+                else
+                    fields(a, {"revision"}, {"format", "expectedSha256", "expectedDesignSha256"});
                 expect_revision();
-                r = export_design(selected, format(a), stop);
+                const auto hash = digest(j::serialize(serialize_design(selected)));
+                if (const auto *pin = a.if_contains("expectedDesignSha256"))
+                    check(string(*pin) == hash, "Design differs from preflight");
+                if (dry) {
+                    r.fields = export_design(selected, "ttf", stop).fields;
+                } else {
+                    r = export_design(selected, format(a), stop);
+                    if (const auto *pin = a.if_contains("expectedSha256"))
+                        check(!r.ttf.empty() && string(*pin) == string(r.fields.at("sha256")),
+                              "Expected the matching preflight TTF digest and a TTF export");
+                }
+                r.fields["designSha256"] = hash;
             } else {
                 auto args = a;
                 args.erase("proposal");
