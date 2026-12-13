@@ -18,6 +18,7 @@ set(name "glyphometry-${GLYPHOMETRY_VERSION}-macos-arm64")
 execute_process(COMMAND "${PREFIX}/bin/glyphometry" --version OUTPUT_VARIABLE binary_version
     OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
 if(NOT binary_version STREQUAL GLYPHOMETRY_VERSION OR NOT EXISTS "${PREFIX}/bin/glyphometry-ink" OR
+        NOT EXISTS "${PREFIX}/bin/glyphometry-mcp" OR
         NOT EXISTS "${PREFIX}/bin/glyphometry-section" OR NOT EXISTS "${PREFIX}/bin/glyphometry-motion" OR
         NOT EXISTS "${PREFIX}/bin/glyphometry-clearance-location" OR
         NOT EXISTS "${PREFIX}/bin/glyphometry-paired-clearance" OR NOT EXISTS "${PREFIX}/bin/glyphometry-verify-paired")
@@ -41,12 +42,14 @@ file(COPY "${root}/LICENSE" "${root}/VALIDATION.md" DESTINATION "${stage}/${name
 file(COPY "${root}/docs/ink.md" "${root}/docs/shapes.md" "${root}/docs/sweep.md"
     "${root}/docs/contact.md" "${root}/docs/area.md" "${root}/docs/joins.md"
     "${root}/docs/variable.md" "${root}/docs/font-access.md"
-    "${root}/docs/grid-bounds.md" "${root}/docs/support.md" DESTINATION "${stage}/${name}/docs")
+    "${root}/docs/grid-bounds.md" "${root}/docs/support.md" "${root}/docs/mcp.md" DESTINATION "${stage}/${name}/docs")
 file(WRITE "${stage}/${name}/START.txt" "glyphometry ${GLYPHOMETRY_VERSION} for macos arm64\n" [=[
 
 run from the package directory
 
 bin/glyphometry --version
+bin/glyphometry-mcp --request share/glyphometry/examples/typeface/design.json --out kesit
+bin/glyphometry-mcp --font kesit=kesit/font.ttf --request share/glyphometry/examples/typeface/measure.json --out measures
 vf=share/glyphometry/fixtures/raleway/source/Raleway.ttf
 bin/glyphometry axes "$vf"
 bin/glyphometry fit "$vf" U+0041 U+0056 U+0041 --axis wght=100:900 --target 2028:2030

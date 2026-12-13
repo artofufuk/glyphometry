@@ -1,3 +1,52 @@
+# glyphometry 0.31.0 development checks
+
+## generated typeface
+
+The [design](examples/typeface/design.json) gives 13 mappings plus
+GID 0. The encoder wrote 1580 bytes with SHA-256
+`2bc1fed29f6c2d2ac8f0fde9b0b59a935ccd00c85f88df28fcc5e5fdcedad302`.
+Decoding the embedded MCP resource reproduced the local export byte for
+byte. The [transport tests](tests/unit/mcp_transport_test.cpp) cover
+both protocol lifecycles, framing, queue limits and cancellation.
+
+The [reader comparison](experiments/reader/typeface.cpp) matched every
+decoded contour against FreeType, including the empty space and the
+missing-glyph rectangle. FreeType, HarfBuzz and Core Text each returned
+the expected 13 character mappings and 13 advances. This check covers
+one generated font on macOS arm64. No host application or Adobe plugin
+was involved.
+
+The two [page paths](examples/typeface/drawing.json) and the equivalent
+design-coordinate O yielded the same report after accounting for GID.
+
+```text
+source cubics                    8
+decoded quadratics              16
+stored points                   20
+implied points                  12
+signed area before       -1317644/5
+signed area after          -263522
+squared peak distance        [1,1]
+mean squared distance     1261/6720
+fill change upper bound  1338713/1920
+```
+
+The [transfer tests](tests/unit/typeface_test.cpp) use de Casteljau
+evaluation and closed Newton-Cotes quadrature to check a separate
+cubic. A translated rectangle checks a tight swept-area bound when
+the signed area change vanishes. See the [derivation](docs/mcp.md#interpret-a-transfer-report)
+for units, correspondence and limitations.
+
+## build checks
+
+Release and combined AddressSanitizer and UndefinedBehaviorSanitizer
+builds each passed 111 tests with experiments and the shared library
+enabled. The MCP transport passed ten consecutive ThreadSanitizer
+runs. All 26 packaging checks passed. The shared library retained
+all 84 C symbols from 0.30.0 and added five typeface functions.
+An editor test compiled against the 0.30.0 headers passed with the
+new library.
+
 # glyphometry 0.30.0 development checks
 
 ## variable node preview

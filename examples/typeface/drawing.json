@@ -1,0 +1,32 @@
+{
+  "name": "build_font",
+  "arguments": {
+    "family": "Kesit Oval",
+    "postscriptName": "KesitOval-Regular",
+    "unitsPerEm": 1000,
+    "ascent": 920,
+    "descent": -180,
+    "tolerance": 1,
+    "glyphs": [
+      {"codepoint": 79, "advance": 744, "drawing": {
+        "origin": [100,500],
+        "unitsPerPoint": 2,
+        "yDown": true,
+        "paths": [
+          {"closed": true, "pathPoints": [
+            {"anchor":[286,144],"leftDirection":[183,144],"rightDirection":[389,144]},
+            {"anchor":[454,325],"leftDirection":[454,216],"rightDirection":[454,434]},
+            {"anchor":[286,506],"leftDirection":[389,506],"rightDirection":[183,506]},
+            {"anchor":[118,325],"leftDirection":[118,434],"rightDirection":[118,216]}
+          ]},
+          {"closed": true, "pathPoints": [
+            {"anchor":[286,213],"leftDirection":[346,213],"rightDirection":[226,213]},
+            {"anchor":[198,325],"leftDirection":[198,256.5],"rightDirection":[198,393.5]},
+            {"anchor":[286,437],"leftDirection":[226,437],"rightDirection":[346,437]},
+            {"anchor":[374,325],"leftDirection":[374,393.5],"rightDirection":[374,256.5]}
+          ]}
+        ]
+      }}
+    ]
+  }
+}

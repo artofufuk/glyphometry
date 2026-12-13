@@ -20,13 +20,28 @@ cmake --install build --prefix "$PWD/install"
 ## use with cmake
 
 ```cmake
-find_package(glyphometry 0.30 CONFIG REQUIRED COMPONENTS core)
+find_package(glyphometry 0.31 CONFIG REQUIRED COMPONENTS core)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry)
 ```
 
 Request the `verifier` component and link `glyphometry::verifier` for
 independent replay. Set `GLYPHOMETRY_BUILD_SHARED_C_API=ON` to build the
 shared C11 library.
+
+## build a font
+
+Compile original drawings into a static TrueType font from [C++20](include/glyphometry/typeface.hpp),
+[C11](include/glyphometry/typeface.h) or a [local MCP client](docs/mcp.md).
+The compiler reopens the bytes and bounds both curve displacement and
+the area where the nonzero fill changes.
+
+```sh
+build/glyphometry-mcp --request examples/typeface/design.json --out kesit
+build/glyphometry-mcp --font kesit=kesit/font.ttf --request examples/typeface/measure.json --out measures
+```
+
+The [drawing example](examples/typeface/drawing.json) accepts absolute
+anchors and handles in page coordinates. Each output directory must be new.
 
 ## editor plugins
 

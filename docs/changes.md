@@ -1,5 +1,15 @@
 changes
 
+0.31.0 (unreleased)
+
+- compile closed paths into a static TrueType font from C11 and C++20.
+  check the encoded curves and bound nonzero-fill change after grid fitting.
+- add a [local MCP server](mcp.md) for original drawings, font measurement
+  and variable node checks. export the same requests locally with JSON and
+  Markdown reports.
+- add [page-coordinate examples](../examples/typeface) and compare the
+  generated font with FreeType, HarfBuzz and Core Text when available.
+
 0.30.0 (unreleased)
 
 - check a [subdivision over a variation box](variation-join.md) in C++20

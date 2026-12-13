@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.20)
+string(RANDOM LENGTH 12 stamp)
+set(output "${CMAKE_CURRENT_BINARY_DIR}/typeface-${stamp}")
+execute_process(COMMAND "${CLI}" --request "${DESIGN}" --out "${output}" COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${CHECK}" "${output}/font.ttf" COMMAND_ERROR_IS_FATAL ANY)
+file(REMOVE_RECURSE "${output}")

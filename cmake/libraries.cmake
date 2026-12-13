@@ -19,11 +19,14 @@ set(glyphometry_c_sources
     src/c_api/anchors.cpp
     src/c_api/c_api.cpp
     src/c_api/editor.cpp
+    src/c_api/typeface.cpp
     src/c_api/grid.cpp)
 
 add_library(glyphometry STATIC
     src/font/cff.cpp
     src/font/font.cpp
+    src/font/sfnt_writer.cpp
+    src/font/typeface.cpp
     src/font/sfnt_file.cpp
     src/font/face.cpp
     src/font/glyph_map.cpp

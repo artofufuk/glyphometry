@@ -154,3 +154,18 @@ if(TARGET check_benchmark)
             "-DDEST=${CMAKE_CURRENT_BINARY_DIR}/ink" -P "${CMAKE_CURRENT_SOURCE_DIR}/experiments/benchmark/ink.cmake"
         DEPENDS glyphometry-ink-corpus check_benchmark VERBATIM)
 endif()
+
+if(GLYPHOMETRY_BUILD_EXPERIMENTS AND glyphometry_tests_enabled AND TARGET glyphometry_mcp)
+    add_executable(reader_typeface experiments/reader/typeface.cpp)
+    target_link_libraries(reader_typeface PRIVATE glyphometry Freetype::Freetype)
+    if(TARGET PkgConfig::GLYPHOMETRY_HB)
+        target_link_libraries(reader_typeface PRIVATE PkgConfig::GLYPHOMETRY_HB)
+        target_compile_definitions(reader_typeface PRIVATE GLYPHOMETRY_HAVE_HARFBUZZ)
+    endif()
+    if(APPLE)
+        target_link_libraries(reader_typeface PRIVATE "-framework CoreGraphics" "-framework CoreText" "-framework CoreFoundation")
+    endif()
+    add_test(NAME typeface_readers COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:glyphometry_mcp>"
+        "-DCHECK=$<TARGET_FILE:reader_typeface>" "-DDESIGN=${CMAKE_CURRENT_SOURCE_DIR}/examples/typeface/design.json"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/typeface_readers.cmake")
+endif()

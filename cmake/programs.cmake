@@ -20,6 +20,7 @@ if(NOT TARGET glyphometry_verifier)
     target_link_libraries(glyphometry_profile PRIVATE glyphometry_json)
 endif()
 install(DIRECTORY profiles/ DESTINATION "${CMAKE_INSTALL_DATADIR}/glyphometry/profiles")
+install(DIRECTORY examples/typeface DESTINATION "${CMAKE_INSTALL_DATADIR}/glyphometry/examples")
 
 if(TARGET glyphometry_verifier)
     target_sources(glyphometry_cli PRIVATE apps/scan/shapes.cpp)
@@ -83,3 +84,14 @@ if(TARGET glyphometry_verify AND glyphometry_standalone)
             -P "${CMAKE_CURRENT_SOURCE_DIR}/experiments/shapes/study.cmake"
         DEPENDS check_shapes glyphometry_ink glyphometry_verify VERBATIM)
 endif()
+
+find_package(Threads REQUIRED)
+add_library(glyphometry_mcp_transport STATIC apps/mcp/transport.cpp)
+target_compile_features(glyphometry_mcp_transport PUBLIC cxx_std_20)
+target_compile_definitions(glyphometry_mcp_transport PRIVATE GLYPHOMETRY_VERSION_STRING="${PROJECT_VERSION}")
+target_include_directories(glyphometry_mcp_transport PUBLIC apps/mcp)
+target_link_libraries(glyphometry_mcp_transport PUBLIC glyphometry_json Boost::headers Threads::Threads)
+set_target_properties(glyphometry_mcp_transport PROPERTIES CXX_EXTENSIONS OFF)
+
+glyphometry_program(glyphometry_mcp glyphometry-mcp apps/mcp/main.cpp apps/mcp/catalogue.cpp apps/mcp/tools.cpp)
+target_link_libraries(glyphometry_mcp PRIVATE glyphometry glyphometry_mcp_transport)

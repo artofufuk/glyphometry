@@ -1,0 +1,107 @@
+cmake_minimum_required(VERSION 3.20)
+string(RANDOM LENGTH 12 stamp)
+set(tmp "${CMAKE_CURRENT_BINARY_DIR}/mcp-${stamp}")
+file(MAKE_DIRECTORY "${tmp}")
+set(bind --font "raleway=${FONT}")
+
+function(export_tool name)
+    execute_process(COMMAND "${CLI}" ${ARGN} --request "${EXAMPLES}/${name}.json" --out "${tmp}/${name}"
+                    COMMAND_ERROR_IS_FATAL ANY)
+    file(READ "${tmp}/${name}/report.json" report)
+    set("${name}" "${report}" PARENT_SCOPE)
+endfunction()
+
+function(expect doc expected)
+    string(JSON actual GET "${${doc}}" ${ARGN})
+    if(NOT "${actual}" STREQUAL "${expected}")
+        message(FATAL_ERROR "${doc} ${ARGN} expected ${expected}, got ${actual}")
+    endif()
+endfunction()
+
+export_tool(design)
+set(ttf "${tmp}/design/font.ttf")
+file(SHA256 "${ttf}" digest)
+expect(design "${digest}" sha256)
+expect(design "1261/6720" glyphs 9 meanSquared)
+expect(design "1" glyphs 9 peakSquared 0)
+expect(design "1" glyphs 9 peakSquared 1)
+expect(design "0" glyphs 12 meanSquared)
+export_tool(drawing)
+string(JSON direct GET "${design}" glyphs 9)
+string(JSON handles GET "${drawing}" glyphs 0)
+string(JSON direct SET "${direct}" gid 1)
+string(JSON identical EQUAL "${direct}" "${handles}")
+if(NOT identical)
+    message(FATAL_ERROR "Page and design coordinates produced different reports")
+endif()
+execute_process(COMMAND "${CLI}" --request "${EXAMPLES}/drawing.json" --out "${tmp}/design"
+                RESULT_VARIABLE overwrite ERROR_QUIET)
+file(SHA256 "${ttf}" after)
+if(overwrite STREQUAL "0" OR NOT digest STREQUAL after)
+    message(FATAL_ERROR "Overwrote an existing directory")
+endif()
+
+export_tool(measure --font "kesit=${ttf}")
+expect(measure "${digest}" sha256)
+expect(measure "350" glyphs 1 windingCentroid 0)
+expect(measure "-263522" glyphs 2 signedArea)
+expect(measure "16" glyphs 2 quadratics)
+expect(measure "13" glyphs 3 gid)
+string(JSON missing TYPE "${measure}" glyphs 4 gid)
+if(NOT missing STREQUAL "NULL")
+    message(FATAL_ERROR "Unmapped glyph reported as present")
+endif()
+export_tool(join ${bind})
+expect(join "not_subdivision" decision)
+expect(join "500" witness wght user 0)
+expect(join "3277/8192" witness wght normalized)
+
+# Exercise the installed program's actual stream framing, with both lifecycles.
+file(READ "${EXAMPLES}/design.json" request)
+string(REPLACE "\n" "" request "${request}")
+file(WRITE "${tmp}/requests" [=[
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"fixture","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/list"}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_fonts"}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"document_font","arguments":{"font":"kesit","codepoints":[79,304,97]}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"document_font","arguments":{"font":"../font.ttf","codepoints":[65]}}}
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"check_join","arguments":{"font":"raleway","codepoint":1026,"contour":0,"seam":1,"ranges":{"wght":[900,900]}},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"document_font","arguments":{"font":"raleway","codepoints":[1026],"location":{"wght":500}}}}
+{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"document_font","arguments":{"font":"raleway","codepoints":[1026],"location":{"wght":950}}}}
+{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"list_fonts","arguments":{"path":"x"}}}
+]=])
+file(APPEND "${tmp}/requests" "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"tools/call\",\"params\":${request}}\n")
+execute_process(COMMAND "${CLI}" ${bind} --font "kesit=${ttf}" INPUT_FILE "${tmp}/requests"
+                OUTPUT_FILE "${tmp}/responses" COMMAND_ERROR_IS_FATAL ANY)
+file(STRINGS "${tmp}/responses" lines ENCODING UTF-8)
+list(LENGTH lines count)
+if(NOT count EQUAL 10)
+    message(FATAL_ERROR "Expected ten responses, got ${count}")
+endif()
+foreach(line IN LISTS lines)
+    string(JSON id GET "${line}" id)
+    string(JSON reply${id} GET "${line}" result)
+endforeach()
+expect(reply1 "2025-11-25" protocolVersion)
+expect(reply2 "build_font" tools 3 name)
+expect(reply3 "${digest}" structuredContent fonts 0 sha256)
+expect(reply4 "-263522" structuredContent glyphs 0 signedArea)
+expect(reply4 "text/markdown" content 1 resource mimeType)
+expect(reply5 "ON" isError)
+expect(reply6 "complete" resultType)
+expect(reply6 "1/2" structuredContent parameter)
+expect(reply7 "500" structuredContent location wght)
+expect(reply7 "555" structuredContent glyphs 0 gid)
+expect(reply8 "ON" isError)
+expect(reply9 "ON" isError)
+expect(reply10 "font/ttf" content 2 resource mimeType)
+expect(reply10 "${digest}" structuredContent sha256)
+string(JSON blob GET "${reply10}" content 2 resource blob)
+string(LENGTH "${blob}" encoded)
+file(SIZE "${ttf}" n)
+math(EXPR expected "4 * ((${n} + 2) / 3)")
+if(NOT encoded EQUAL expected OR NOT blob MATCHES "^AAEAAA")
+    message(FATAL_ERROR "Invalid embedded TrueType resource")
+endif()
+file(REMOVE_RECURSE "${tmp}")

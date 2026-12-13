@@ -72,7 +72,7 @@ dependency on the C++ engine, Boost or the shared C library.
 ```cmake
 cmake_minimum_required(VERSION 3.20)
 project(node_tool LANGUAGES C)
-find_package(glyphometry 0.30 CONFIG REQUIRED COMPONENTS plugin_sdk)
+find_package(glyphometry 0.31 CONFIG REQUIRED COMPONENTS plugin_sdk)
 add_library(node_tool MODULE node_tool.c)
 target_compile_definitions(node_tool PRIVATE GM_BUILD_PLUGIN)
 target_link_libraries(node_tool PRIVATE glyphometry::plugin_sdk)
