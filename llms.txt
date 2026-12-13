@@ -1,0 +1,30 @@
+# glyphometry
+
+> C++20 font geometry and production library with C11 bindings, exact outline measurements, variable font analysis, a local MCP server and verifiable font delivery.
+
+Start with the task guide and the JSON catalogue. A running server can expose more tools when the operator binds signed publications.
+
+## agent integration
+
+- [Build and test](https://raw.githubusercontent.com/artofufuk/glyphometry/main/AGENTS.md) gives the native build, checks and key handling rules.
+- [Software metadata](https://raw.githubusercontent.com/artofufuk/glyphometry/main/codemeta.json) identifies the project, version, license and dependencies.
+- [Task guide](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/agents.md) covers operation selection, prerequisites and result handling.
+- [MCP schemas](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/mcp-tools.json) lists the unbound tools, parameters, prompts and protocol versions.
+- [MCP transport](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/mcp.md) covers stdio, reference fonts and local requests.
+- [Font studio](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/studio.md) describes revisions, proposals, kerning and UFO export.
+- [Example project](https://raw.githubusercontent.com/artofufuk/glyphometry/main/examples/typeface/studio.json) is a runnable open_design request.
+
+## geometry and integration
+
+- [C++ and C API](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/library.md) maps public interfaces to operations.
+- [Font access](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/font-access.md) covers supported containers, coverage and lifetime.
+- [Variable fonts](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/variable.md) explains axes, instances, fitting and interpolation error.
+- [Geometry limits](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/geometry.md) describes supported inputs and numerical guarantees.
+- [Native plugins](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/native-plugins.md) documents the C11 host interface.
+
+## publication and verification
+
+- [TYQ](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/tyq.md) specifies signed optical spacing and release history.
+- [TTS](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/tts.md) specifies encrypted single-recipient font deliveries and receipt checks.
+- [Security](https://raw.githubusercontent.com/artofufuk/glyphometry/main/SECURITY.md) describes key custody and private reporting.
+- [Validation](https://raw.githubusercontent.com/artofufuk/glyphometry/main/VALIDATION.md) records tests, benchmark scope and limitations.

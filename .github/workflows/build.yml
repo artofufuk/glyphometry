@@ -15,15 +15,23 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libboost-all-dev libfreetype-dev
+          sudo apt-get install -y ninja-build libboost-all-dev libfreetype-dev libssl-dev
       - name: Install macOS dependencies
         if: runner.os == 'macOS'
-        run: brew install ninja boost freetype
-      - run: cmake --preset release
+        run: brew install ninja boost freetype openssl@3
+      - name: Configure with signing and HPKE on macOS
+        if: runner.os == 'macOS'
+        run: cmake --preset release -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)" -DGLYPHOMETRY_BUILD_TYQ=ON -DGLYPHOMETRY_BUILD_TTS=ON
+      - name: Configure with signing on Linux
+        if: runner.os == 'Linux'
+        run: cmake --preset release -DGLYPHOMETRY_BUILD_TYQ=ON
       - run: cmake --build --preset release --parallel 3
       - run: ctest --preset release --parallel 2 --timeout 300
       - run: cmake --build --preset release --target check_reader shape_study check_ink check_production_cases
-      - run: cmake -DSOURCE="$PWD" -DWORK="$RUNNER_TEMP/glyphometry-package" -P tests/packaging/check.cmake
+      - name: Test installed components and core-only builds
+        run: |
+          cmake --install out/build/release --prefix "$RUNNER_TEMP/sdk"
+          cmake -DSOURCE="$PWD" -DWORK="$RUNNER_TEMP/glyphometry-package" -DFULL_PREFIX="$RUNNER_TEMP/sdk" -DCHECK_SHARED_C_API=ON -P tests/packaging/check.cmake
   sanitizer:
     runs-on: ubuntu-24.04
     timeout-minutes: 35

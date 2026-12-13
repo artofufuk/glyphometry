@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.20)
 include(cmake/version.cmake)
-project(glyphometry VERSION ${GLYPHOMETRY_VERSION} LANGUAGES C CXX)
+project(glyphometry VERSION ${GLYPHOMETRY_VERSION}
+    DESCRIPTION "C++20 font geometry, variable font analysis and local MCP tools"
+    HOMEPAGE_URL "https://github.com/artofufuk/glyphometry"
+    LANGUAGES C CXX)
 
 include(GNUInstallDirs)
 find_package(Boost 1.75 CONFIG REQUIRED)
@@ -32,6 +35,7 @@ if(GLYPHOMETRY_BUILD_CLI)
     include(cmake/programs.cmake)
 endif()
 include(cmake/tyq.cmake)
+include(cmake/tts.cmake)
 if(glyphometry_tests_enabled)
     include(cmake/tests.cmake)
 endif()

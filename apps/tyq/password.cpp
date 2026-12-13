@@ -84,7 +84,7 @@ std::string_view Password::line(bool interactive) {
     return {buffer_.data(), n};
 }
 
-std::string_view Password::read(bool from_pipe, bool confirm) {
+std::string_view Password::read(bool from_pipe, bool confirm, KeyRole role) {
 #if defined(_WIN32)
     const bool terminal = ::_isatty(::_fileno(stdin)) != 0;
 #else
@@ -96,13 +96,14 @@ std::string_view Password::read(bool from_pipe, bool confirm) {
         pass = line(false);
     } else {
         Password second;
+        const char *prompt = role == KeyRole::recipient ? "Local recipient key password: " : "Local signing key password: ";
 #if defined(_WIN32)
         require(UI_UTIL_read_pw(buffer_.data(), second.buffer_.data(), static_cast<int>(buffer_.size()),
-                                "Local signing key password: ", confirm) == 0, "Password entry failed");
+                                prompt, confirm) == 0, "Password entry failed");
         pass = buffer_.data();
 #else
         const HiddenInput hidden;
-        std::fputs("Local signing key password: ", stderr);
+        std::fputs(prompt, stderr);
         pass = line(true);
         if (confirm) {
             std::fputs("\nConfirm password: ", stderr);

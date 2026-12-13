@@ -1,10 +1,9 @@
-#include <glyphometry/tyq.hpp>
+#include "address.hpp"
 #include <stdexcept>
 
 namespace glyphometry::tyq {
 namespace {
-// Bech32m checksum, BIP 350. The TYQ profile has one fixed prefix,
-// 52 data symbols for the raw public key and six checksum symbols.
+// Bech32m checksum, BIP 350.
 constexpr std::string_view symbols = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 
 std::uint32_t step(std::uint32_t state, unsigned value) {
@@ -20,9 +19,9 @@ std::uint32_t step(std::uint32_t state, unsigned value) {
 }
 } // namespace
 
-std::string address(const PublicKey &key) {
-    constexpr std::string_view prefix = "tyq";
-    std::string result = "tyq1";
+std::string encode_address(std::string_view prefix, const PublicKey &key) {
+    std::string result(prefix);
+    result.push_back('1');
     std::uint32_t state = 1;
     for (char c : prefix)
         state = step(state, c >> 5);
@@ -52,15 +51,16 @@ std::string address(const PublicKey &key) {
     return result;
 }
 
-PublicKey parse_address(std::string_view text) {
-    if (text.size() != 62 || !text.starts_with("tyq1"))
-        throw std::invalid_argument("Expected a lowercase tyq1 publisher address");
-    if (text.substr(4).find_first_not_of(symbols) != text.npos)
-        throw std::invalid_argument("Invalid TYQ address symbol");
+PublicKey decode_address(std::string_view prefix, std::string_view text) {
+    const auto start = prefix.size() + 1;
+    if (text.size() != start + 58 || !text.starts_with(prefix) || text[prefix.size()] != '1')
+        throw std::invalid_argument("Expected a lowercase " + std::string(prefix) + "1 address");
+    if (text.substr(start).find_first_not_of(symbols) != text.npos)
+        throw std::invalid_argument("Invalid address symbol");
     PublicKey key{};
     std::uint32_t bits = 0;
     unsigned available = 0, written = 0;
-    for (const char c : text.substr(4, 52)) {
+    for (const char c : text.substr(start, 52)) {
         const auto value = symbols.find(c);
         bits = (bits << 5) | static_cast<unsigned>(value);
         available += 5;
@@ -70,8 +70,11 @@ PublicKey parse_address(std::string_view text) {
         }
     }
     // Canonical re-encoding checks the four padding bits and checksum.
-    if (address(key) != text)
-        throw std::invalid_argument("Invalid TYQ address checksum or padding");
+    if (encode_address(prefix, key) != text)
+        throw std::invalid_argument("Invalid address checksum or padding");
     return key;
 }
+
+std::string address(const PublicKey &key) { return encode_address("tyq", key); }
+PublicKey parse_address(std::string_view text) { return decode_address("tyq", text); }
 } // namespace glyphometry::tyq

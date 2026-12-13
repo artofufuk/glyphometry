@@ -3,7 +3,6 @@
 #include <glyphometry/tyq.hpp>
 
 namespace glyphometry::mcp {
-std::string read_bytes(const std::filesystem::path &path, std::size_t limit);
 std::string hex_key(const tyq::PublicKey &key);
 tyq::VerifiedFont open_tyq(const std::filesystem::path &path, std::string_view trust);
 j::object describe(const tyq::VerifiedFont &font);

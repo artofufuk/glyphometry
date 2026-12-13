@@ -28,10 +28,10 @@ if(EXISTS "${stage}")
     message(FATAL_ERROR "Staging path already exists")
 endif()
 file(MAKE_DIRECTORY "${stage}/${name}")
-file(COPY "${PREFIX}/" DESTINATION "${stage}/${name}" PATTERN "*.tyqkey" EXCLUDE)
+file(COPY "${PREFIX}/" DESTINATION "${stage}/${name}" PATTERN "*.tyqkey" EXCLUDE PATTERN "*.ttskey" EXCLUDE)
 set(data "${stage}/${name}/share/glyphometry")
-foreach(group components measure atkinson historical bangers raleway)
-    file(COPY "${root}/fixtures/${group}" DESTINATION "${data}/fixtures" PATTERN "*.tyqkey" EXCLUDE)
+foreach(group components measure atkinson historical bangers raleway tts)
+    file(COPY "${root}/fixtures/${group}" DESTINATION "${data}/fixtures" PATTERN "*.tyqkey" EXCLUDE PATTERN "*.ttskey" EXCLUDE)
 endforeach()
 file(COPY "${root}/evidence/deep/representation" DESTINATION "${data}/examples")
 file(COPY "${root}/evidence/motion-release/three-dot-motion.pdf" DESTINATION "${data}/examples")
@@ -44,11 +44,13 @@ if(EXISTS "${PREFIX}/include/glyphometry/studio.h")
     file(COPY "${root}/examples/studio-client/CMakeLists.txt" "${root}/examples/studio-client/main.c"
         DESTINATION "${stage}/${name}/examples/studio-client")
 endif()
-file(COPY "${root}/LICENSE" "${root}/VALIDATION.md" DESTINATION "${stage}/${name}")
+file(COPY "${root}/LICENSE" "${root}/VALIDATION.md" "${root}/SECURITY.md" "${root}/llms.txt"
+    DESTINATION "${stage}/${name}")
 file(COPY "${root}/docs/ink.md" "${root}/docs/shapes.md" "${root}/docs/sweep.md"
     "${root}/docs/contact.md" "${root}/docs/area.md" "${root}/docs/joins.md"
     "${root}/docs/variable.md" "${root}/docs/font-access.md"
     "${root}/docs/grid-bounds.md" "${root}/docs/support.md" "${root}/docs/mcp.md" "${root}/docs/studio.md" "${root}/docs/tyq.md"
+    "${root}/docs/tts.md" "${root}/docs/agents.md" "${root}/docs/mcp-tools.json"
     "${root}/docs/anchors.md" "${root}/docs/variation-join.md" "${root}/docs/unsubdivide.md"
     "${root}/docs/quadratic-plan.md" "${root}/docs/truetype-plan.md" DESTINATION "${stage}/${name}/docs")
 file(WRITE "${stage}/${name}/START.txt" "glyphometry ${GLYPHOMETRY_VERSION} for macos arm64\n" [=[
@@ -56,6 +58,7 @@ file(WRITE "${stage}/${name}/START.txt" "glyphometry ${GLYPHOMETRY_VERSION} for 
 run from the package directory
 
 bin/glyphometry --version
+bin/glyphometry-mcp --describe
 bin/glyphometry-mcp --request share/glyphometry/examples/typeface/studio.json --out studio
 bin/glyphometry-mcp --request share/glyphometry/examples/typeface/design.json --out kesit
 bin/glyphometry-mcp --font kesit=kesit/font.ttf --request share/glyphometry/examples/typeface/measure.json --out measures
@@ -106,8 +109,19 @@ if(EXISTS "${PREFIX}/bin/glyphometry-tyq")
         COMMAND_ERROR_IS_FATAL ANY)
     string(REGEX MATCH "[^ \t\n]+libcrypto[^ \t\n]*[.]dylib" crypto "${dylibs}")
     if(crypto)
+        set(crypto_programs "glyphometry-tyq and glyphometry-mcp")
+        if(EXISTS "${PREFIX}/bin/glyphometry-tts")
+            set(crypto_programs "glyphometry-tts, glyphometry-tyq and glyphometry-mcp")
+            file(APPEND "${stage}/${name}/START.txt" [=[
+
+verify the public TTS sample without a private key
+
+sample=share/glyphometry/fixtures/tts
+bin/glyphometry-tts verify "$(cat "$sample/publisher.txt")" "$(cat "$sample/receipt.txt")" "$sample/parcel.tts"
+]=])
+        endif()
         file(APPEND "${stage}/${name}/START.txt"
-            "\nglyphometry-tyq and glyphometry-mcp require the following external library\n${crypto}\n")
+            "\n${crypto_programs} require the following external library\n${crypto}\n")
     endif()
 endif()
 include("${CMAKE_CURRENT_LIST_DIR}/distribution.cmake")

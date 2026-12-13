@@ -80,6 +80,10 @@ if(EXISTS "${WORK}/relocated full/include/glyphometry/tyq.hpp")
     consumer(tyq "${WORK}/relocated full" tyq)
     consumer(default-tyq "${WORK}/relocated full" default-tyq)
 endif()
+if(EXISTS "${WORK}/relocated full/include/glyphometry/tts.hpp")
+    consumer(tts "${WORK}/relocated full" tts)
+    consumer(default-tts "${WORK}/relocated full" default-tts)
+endif()
 if(NOT DEFINED FULL_PREFIX OR CHECK_SHARED_C_API)
     set(c_build "${WORK}/consumer-c")
     run(c-configure "${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_LIST_DIR}/c_consumer" -B "${c_build}"
@@ -109,6 +113,6 @@ run(module-configure "${CMAKE_COMMAND}" -S "${SOURCE}/examples/native-plugins" -
     ${configure_options} "-DCMAKE_PREFIX_PATH=${WORK}/relocated core" -DBUILD_PLUGIN_HOST=OFF
     -DCMAKE_DISABLE_FIND_PACKAGE_Boost=ON)
 run(module-build "${CMAKE_COMMAND}" --build "${WORK}/modules" --config Release --parallel "${JOBS}")
-foreach(component verifier motion_weights c_api studio tyq unknown_component)
+foreach(component verifier motion_weights c_api studio tyq tts unknown_component)
     consumer("core-${component}" "${WORK}/relocated core" "missing-${component}")
 endforeach()

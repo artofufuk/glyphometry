@@ -4,13 +4,15 @@
 #include <string_view>
 
 namespace glyphometry::tyq {
+enum class KeyRole { publisher, recipient };
+
 class Password {
 public:
     Password() = default;
     Password(const Password &) = delete;
     Password &operator=(const Password &) = delete;
     ~Password();
-    std::string_view read(bool from_pipe, bool confirm);
+    std::string_view read(bool from_pipe, bool confirm, KeyRole role = KeyRole::publisher);
 
 private:
     std::array<char, 1026> buffer_{};

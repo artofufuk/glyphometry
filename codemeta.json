@@ -1,0 +1,22 @@
+{
+  "@context": "https://w3id.org/codemeta/3.0",
+  "@type": "SoftwareSourceCode",
+  "name": "glyphometry",
+  "description": "C++20 font geometry library with C11 bindings, variable font analysis, TrueType compilation, local MCP tools and signed, encrypted font delivery.",
+  "version": "0.34.0",
+  "developmentStatus": "development",
+  "codeRepository": "https://github.com/artofufuk/glyphometry",
+  "issueTracker": "https://github.com/artofufuk/glyphometry/issues",
+  "readme": "https://github.com/artofufuk/glyphometry/blob/main/README.md",
+  "license": "https://spdx.org/licenses/MIT",
+  "programmingLanguage": ["C++", "C", "CMake"],
+  "softwareRequirements": [
+    "C++20", "CMake >= 3.20", "Boost >= 1.75",
+    "OpenSSL >= 3.0 for TYQ", "OpenSSL >= 3.2 with HPKE for TTS"
+  ],
+  "keywords": [
+    "font geometry", "typography", "Bézier curves", "OpenType", "TrueType",
+    "variable fonts", "kerning", "font verification", "Model Context Protocol",
+    "MCP server", "encrypted font delivery"
+  ]
+}

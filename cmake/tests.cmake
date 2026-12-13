@@ -387,3 +387,26 @@ if(TARGET glyphometry_tyq)
     endif()
     set_tests_properties(tyq_crypto PROPERTIES RUN_SERIAL TRUE)
 endif()
+if(TARGET glyphometry_mcp)
+    add_test(NAME mcp_describe COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:glyphometry_mcp>"
+        "-DVERSION=${PROJECT_VERSION}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/describe.cmake")
+    add_test(NAME agent_docs COMMAND "${CMAKE_COMMAND}" "-DROOT=${CMAKE_CURRENT_SOURCE_DIR}"
+        "-DVERSION=${PROJECT_VERSION}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/agent_docs.cmake")
+endif()
+if(TARGET glyphometry_tts)
+    glyphometry_cpp_test(tts tts_test tests/unit/tts_test.cpp glyphometry_tts OpenSSL::Crypto)
+    target_include_directories(tts_test PRIVATE src/tyq src/support)
+    set_tests_properties(tts PROPERTIES RUN_SERIAL TRUE)
+    if(TARGET glyphometry_tts_cli)
+        add_test(NAME tts_vector COMMAND "${CMAKE_COMMAND}"
+            "-DCLI=$<TARGET_FILE:glyphometry_tts_cli>" "-DFIXTURES=${fixtures}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/tts_vector.cmake")
+        add_test(NAME tts_cli COMMAND "${CMAKE_COMMAND}"
+            "-DCLI=$<TARGET_FILE:glyphometry_tts_cli>" "-DTYQ=$<TARGET_FILE:glyphometry_tyq_cli>"
+            "-DMCP=$<TARGET_FILE:glyphometry_mcp>"
+            "-DTTF=${fixtures}/raleway/source/Raleway.ttf"
+            "-DOTF=${fixtures}/production/source-code/SourceCodePro-Regular.otf"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/tts.cmake")
+        set_tests_properties(tts_cli PROPERTIES RUN_SERIAL TRUE)
+    endif()
+endif()

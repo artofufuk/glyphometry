@@ -1,23 +1,12 @@
 #include "bridge.hpp"
 #include "sha256.hpp"
 
-#include <fstream>
+#include "input.hpp"
 #include <sstream>
 
 namespace glyphometry::mcp {
 namespace {
 constexpr std::string_view alphabet = "0123456789abcdef";
-}
-
-std::string read_bytes(const std::filesystem::path &path, std::size_t limit) {
-    std::ifstream file(path, std::ios::binary | std::ios::ate);
-    const auto size = file.tellg();
-    check(size > 0 && size <= static_cast<std::streamoff>(limit), "Input missing, empty or over size limit");
-    std::string data(static_cast<std::size_t>(size), '\0');
-    file.seekg(0);
-    file.read(data.data(), static_cast<std::streamsize>(size));
-    check(file.good() && file.peek() == std::char_traits<char>::eof() && !file.bad(), "Incomplete or changing input");
-    return data;
 }
 
 std::string hex_key(const tyq::PublicKey &key) {
@@ -35,7 +24,7 @@ tyq::VerifiedFont open_tyq(const std::filesystem::path &path, std::string_view t
     const auto key = tyq::parse_address(trust.substr(0, 62));
     const auto digest = trust.size() == 62 ? std::string_view{} : trust.substr(63);
     check(digest.find_first_not_of(alphabet) == digest.npos, "Expected a lowercase SHA-256 release digest");
-    const auto data = read_bytes(path, tyq::max_publication_bytes);
+    const auto data = tyq::read_bytes(path, tyq::max_publication_bytes);
     return tyq::VerifiedFont::open({reinterpret_cast<const std::uint8_t *>(data.data()), data.size()},
         key, digest);
 }

@@ -1,0 +1,39 @@
+# working with glyphometry
+
+Glyphometry is a C++20 font geometry library with C11 bindings, a CLI
+and a local Model Context Protocol server. Start with [task selection](docs/agents.md).
+The [tool catalogue](docs/mcp-tools.json) describes the unbound server.
+For a running instance use its advertised tools and prompts.
+
+## build and check
+
+Run from the repository root. The core requires CMake 3.20+, Boost
+headers 1.75+ and a C++20 compiler. Use a separate build directory
+for each compiler or sanitizer configuration.
+
+~~~sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel 2
+ctest --test-dir build --output-on-failure
+~~~
+
+For a smaller integration build, select the target `glyphometry_mcp`.
+Use `build/glyphometry-mcp --describe` to inspect the schemas without
+starting a session. Regenerate `docs/mcp-tools.json` with that command
+after changes to the version, prompts, limits or tool catalogue.
+Keep the version in `codemeta.json` current. The `mcp_describe` and
+`agent_docs` tests check the snapshot, project metadata and index links.
+
+## changes
+
+- Keep the advertised C11 ABI and installed CMake targets in sync with
+  changes to public headers. Exercise installed consumers for SDK changes.
+- Preserve rational coordinates and the meaning of unresolved bounds.
+  Add a regression case with an independent expectation for geometry changes.
+- Read the current project revision before editing. Review a proposal
+  against its source before committing it. Re-read after stale revisions.
+- Use small, redistributable fixtures. Record compiler, workload and
+  measurement limits in [validation](VALIDATION.md) for performance claims.
+- Keep signing keys, recipient keys, passphrases and decrypted customer
+  fonts outside the checkout. Signing and opening deliveries belong to
+  the local operator. See [security](SECURITY.md).

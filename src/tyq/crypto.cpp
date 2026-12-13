@@ -10,7 +10,6 @@
 
 namespace glyphometry::tyq {
 namespace {
-using Pkey = std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)>;
 using Cipher = std::unique_ptr<EVP_CIPHER_CTX, decltype(&EVP_CIPHER_CTX_free)>;
 using Digest = std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)>;
 
@@ -37,7 +36,12 @@ struct Secret {
 };
 
 // Fixed v1 record. No input field controls memory cost, key size or algorithm.
-constexpr std::array<unsigned char, 8> magic{'T','Y','Q','K','E','Y',0,1};
+struct KeyProfile {
+    std::array<unsigned char, 8> magic;
+    int type;
+};
+constexpr KeyProfile signing{{'T','Y','Q','K','E','Y',0,1}, EVP_PKEY_ED25519};
+constexpr KeyProfile receiving{{'T','T','S','K','E','Y',0,1}, EVP_PKEY_X25519};
 constexpr int salt = 8, nonce = salt + 16, body = nonce + 12, tag = body + 32;
 using Record = std::array<unsigned char, tag + 16>;
 static_assert(sizeof(Record) == key_record_size);
@@ -56,25 +60,29 @@ Cipher start(const Record &record, std::string_view pass, bool encrypt) {
     return ctx;
 }
 
-Pkey from_seed(const Secret &seed) {
-    Pkey key(EVP_PKEY_new_raw_private_key(EVP_PKEY_ED25519, nullptr, seed.bytes.data(), 32), EVP_PKEY_free);
-    require(key != nullptr, "Ed25519 key unavailable");
+Pkey from_seed(const Secret &seed, const KeyProfile &profile) {
+    Pkey key(EVP_PKEY_new_raw_private_key(profile.type, nullptr, seed.bytes.data(), 32), EVP_PKEY_free);
+    require(key != nullptr, "Private key unavailable");
     return key;
 }
 
+} // namespace
+
 Key extract(EVP_PKEY *key) {
+    const ErrorScope errors;
     Key out{};
     std::size_t n = out.size();
     require(EVP_PKEY_get_raw_public_key(key, out.data(), &n) == 1 && n == out.size(), "Public key unavailable");
     return out;
 }
 
-Pkey unlock(std::string_view data, std::string_view password) {
+namespace {
+Pkey unlock(std::string_view data, std::string_view password, const KeyProfile &profile) {
     const ErrorScope errors;
     Record record{};
-    require(data.size() == record.size(), "Expected a TYQ signing key");
+    require(data.size() == record.size(), "Invalid encrypted key length");
     std::copy(data.begin(), data.end(), record.begin());
-    require(std::equal(magic.begin(), magic.end(), record.begin()), "Unknown private key format");
+    require(std::equal(profile.magic.begin(), profile.magic.end(), record.begin()), "Wrong key role or unknown key format");
     const auto ctx = start(record, password, false);
     Secret seed, tail;
     int n{};
@@ -82,14 +90,13 @@ Pkey unlock(std::string_view data, std::string_view password) {
             EVP_CIPHER_CTX_ctrl(ctx.get(), EVP_CTRL_GCM_SET_TAG, 16, record.data() + tag) == 1 &&
             EVP_CipherFinal_ex(ctx.get(), tail.bytes.data(), &n) == 1 && n == 0,
             "Incorrect password or damaged private key");
-    return from_seed(seed);
+    return from_seed(seed, profile);
 }
-} // namespace
 
-LocalKey generate_key(std::string_view password) {
+LocalKey generate(std::string_view password, const KeyProfile &profile) {
     const ErrorScope errors;
     Record record{};
-    std::copy(magic.begin(), magic.end(), record.begin());
+    std::copy(profile.magic.begin(), profile.magic.end(), record.begin());
     Secret seed, tail;
     require(RAND_priv_bytes(seed.bytes.data(), 32) == 1 && RAND_bytes(record.data() + salt, body - salt) == 1,
             "System randomness unavailable");
@@ -98,10 +105,17 @@ LocalKey generate_key(std::string_view password) {
     require(EVP_CipherUpdate(ctx.get(), record.data() + body, &n, seed.bytes.data(), 32) == 1 && n == 32 &&
             EVP_CipherFinal_ex(ctx.get(), tail.bytes.data(), &n) == 1 && n == 0 &&
             EVP_CIPHER_CTX_ctrl(ctx.get(), EVP_CTRL_GCM_GET_TAG, 16, record.data() + tag) == 1, "Key encryption failed");
-    return {std::string(reinterpret_cast<const char *>(record.data()), record.size()), extract(from_seed(seed).get())};
+    return {std::string(reinterpret_cast<const char *>(record.data()), record.size()), extract(from_seed(seed, profile).get())};
+}
+} // namespace
+
+LocalKey generate_key(std::string_view password) { return generate(password, signing); }
+LocalKey generate_receiver(std::string_view password) { return generate(password, receiving); }
+Pkey unlock_receiver(std::string_view data, std::string_view password) {
+    return unlock(data, password, receiving);
 }
 
-SigningKey::SigningKey(std::string_view data, std::string_view password) : key_(unlock(data, password)) {}
+SigningKey::SigningKey(std::string_view data, std::string_view password) : key_(unlock(data, password, signing)) {}
 
 Key SigningKey::public_key() const {
     return extract(key_.get());

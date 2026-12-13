@@ -1,3 +1,47 @@
+# glyphometry 0.34.0 development checks
+
+On macOS arm64 with Apple Clang 17, Boost 1.92 and OpenSSL 4.1.0,
+128 of 128 Release tests passed with experiments and the shared C API
+enabled. A second build used Clang 22.1.8 and OpenSSL 3.6.3. Eight
+focused tests passed under AddressSanitizer and UndefinedBehaviorSanitizer
+with leak detection disabled. Run the focused selection with
+
+~~~sh
+ctest --test-dir build --output-on-failure \
+  -R '^(tts|tts_cli|tts_vector|tyq|tyq_crypto|tyq_cli|mcp_describe|agent_docs)$'
+~~~
+
+The [delivery tests](tests/unit/tts_test.cpp) seal the same design twice
+and for two recipients, then change an advance by one unit. They check
+the stable source digest and distinct encapsulations. For one generated
+envelope they reject every shorter prefix and change one bit in each
+byte separately, recomputing the file digest each time. Other cases
+cover a valid delivery from a different publisher, an incorrect signer
+callback and a signed message that fails authenticated decryption.
+The [CLI checks](tests/cli/tts.cmake) compare recovered Raleway TTF
+and Source Code Pro OTF files byte for byte. They check the order of
+public and private operations, refusal to replace outputs, archive
+exclusions and separation from the MCP server.
+
+In a separate local interoperability check, Apple CryptoKit and OpenSSL
+each signed and sealed [before.ttf](fixtures/components/before.ttf).
+Both opened the other's delivery and recovered all 1,128 bytes.
+The [public vector](fixtures/tts/parcel.tts) is the 1,288-byte
+CryptoKit output. The permanent [vector test](tests/cli/tts_vector.cmake)
+checks the source and envelope digests and the Ed25519 signature without
+retaining any private key. Repeat public verification with the
+[sample commands](docs/tts.md#verify-a-public-sample).
+
+The installed SDK checks passed for required and default TTS discovery,
+optional crypto without OpenSSL, a C11 consumer, the plugin host, a
+studio client and a core-only installation. The unbound MCP catalogue
+matched 19 tools and three prompts. A verified TYQ binding advertised
+21 tools. The index check resolves local paths for the published links.
+
+These are local regression and interoperability checks. They do not
+establish security against every input or constitute an independent
+cryptographic audit. Linux and Windows were not tested for this revision.
+
 # glyphometry 0.33.1 development checks
 
 The macOS arm64 Release build used Apple Clang 17, Boost 1.92 and

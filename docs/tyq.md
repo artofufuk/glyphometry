@@ -5,6 +5,9 @@ optical sizing. A publisher chooses the spacing curve for each pair and
 the smallest horizontal clearance the design must retain. The reader
 checks the entire size interval before returning an instance.
 
+Use [TTS](tts.md) to encrypt a signed publication for one recipient.
+The outer delivery must have the same publisher as the inner TYQ.
+
 Version 1 runs one bounded operation per pair. It has no jumps, native
 code, imports, filesystem access or network operations. The public
 [C++20 API](../include/glyphometry/tyq.hpp) also accepts a signing
@@ -22,7 +25,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DGLYPHOMETRY_BUILD_TYQ=ON
 cmake --build build --target glyphometry_tyq_cli glyphometry_mcp --parallel 2
 ~~~
 
-For an installed SDK, request `find_package(glyphometry 0.33 CONFIG
+For an installed SDK, request `find_package(glyphometry 0.34 CONFIG
 REQUIRED COMPONENTS tyq)` and link `glyphometry::tyq`.
 If the application can run without signed publications, request
 `COMPONENTS core OPTIONAL_COMPONENTS tyq` and test `glyphometry_tyq_FOUND`

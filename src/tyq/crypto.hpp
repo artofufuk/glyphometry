@@ -2,6 +2,7 @@
 
 #include <openssl/evp.h>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -14,7 +15,11 @@ using Key = std::array<std::uint8_t, 32>;
 using Signature = std::array<std::uint8_t, 64>;
 struct LocalKey { std::string encrypted; Key public_key; };
 
+using Pkey = std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)>;
 LocalKey generate_key(std::string_view password);
+LocalKey generate_receiver(std::string_view password);
+Pkey unlock_receiver(std::string_view encrypted, std::string_view password);
+Key extract(EVP_PKEY *key);
 
 // The password is needed only during construction. The provider owns the
 // private material until this noncopyable handle goes out of scope.
@@ -24,7 +29,7 @@ public:
     [[nodiscard]] Key public_key() const;
     [[nodiscard]] Signature sign(std::span<const std::uint8_t> message) const;
 private:
-    std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> key_;
+    Pkey key_;
 };
 
 bool verify(const Key &, std::span<const std::uint8_t> message, const Signature &);

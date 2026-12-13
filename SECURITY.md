@@ -15,10 +15,11 @@ information and check the redistribution rights on any font you send.
 
 ## signed fonts
 
-Keep signing keys and backups outside the checkout and installed SDK.
-The archive scripts exclude the default key suffix and reject files
-with a TYQ key header. These checks cannot identify transformed copies
-or protect a key added directly to version control.
+Keep signing and recipient keys, passphrases, private deliveries and
+opened fonts outside the checkout and installed SDK. The archive
+scripts exclude the default private key suffixes and reject files
+with a TYQ or TTS key header. These checks cannot identify transformed
+copies or protect secrets added directly to version control.
 
 Confirm the publisher address independently. Pin a release digest to
 require specific bytes. A valid signature alone cannot establish the
@@ -26,3 +27,26 @@ most recent release or attest to the safety of all font data. For a
 lost or exposed key, remove the trust binding and distribute a new
 address through a trusted channel. Never attach a key or password to
 an issue. See [TYQ verification](docs/tyq.md#publisher-addresses-and-release-history).
+
+## encrypted deliveries
+
+Establish both public addresses independently. A publisher must check
+the recipient address before sealing. A recipient must use a trusted
+publisher address and the expected receipt. Keep the receipt private
+when identifying a source by its digest would disclose sensitive data.
+The public test vector has no authority over real deliveries.
+
+With [TTS](docs/tts.md), publishing the source code and the file format
+is part of the threat model. There is no shared repository secret.
+Anyone can generate a new identity. Software must never infer trust
+from the publisher field of the file under review. Public verification
+authenticates a signed envelope. Only opening checks the AEAD tag,
+the recovered font digest and the source profile.
+
+Use separate recipient keys per project or font to limit the impact
+of a lost key. Rotate a compromised recipient key and stop sending to
+its old address. Treat retained deliveries to the old key as exposed.
+An exact replay is valid unless the host records consumed receipts.
+Protect the machine handling plaintext. Neither signatures nor
+encryption prevent a recipient from copying an opened font. Never give
+private keys or passphrases to an MCP client.

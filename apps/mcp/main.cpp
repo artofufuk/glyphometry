@@ -77,14 +77,20 @@ int main(int argc, char **argv) try {
     Publications publications;
 #endif
     fs::path request, out, project;
+    bool describe = false;
     for (int i = 1; i < argc; ++i) {
         const std::string_view option(argv[i]);
         if (option == "--help") {
+            std::cout << "glyphometry-mcp --describe  Print the active tool and prompt catalogue as JSON.\n";
             std::cout << "glyphometry-mcp [--font alias=path]... [--project project.json] [--request tool.json --out new-directory]\n";
 #ifdef GLYPHOMETRY_TYQ
             std::cout << "Optional signed fonts: --tyq alias=path tyq1Address[@sha256]\n";
 #endif
             return 0;
+        }
+        if (option == "--describe" && !describe) {
+            describe = true;
+            continue;
         }
         if (++i == argc)
             throw std::invalid_argument("Missing option value");
@@ -107,6 +113,19 @@ int main(int argc, char **argv) try {
         else
             throw std::invalid_argument("Invalid or duplicate option");
     }
+    const auto active_tools = [&] {
+        auto tools = catalogue();
+#ifdef GLYPHOMETRY_TYQ
+        publications.advertise(tools);
+#endif
+        return tools;
+    };
+    if (describe) {
+        if (!request.empty() || !out.empty() || !project.empty())
+            throw std::invalid_argument("Use --describe without a project, request or output path");
+        std::cout << j::serialize(describe_server(active_tools())) << '\n';
+        return 0;
+    }
     Studio studio(fonts);
     const auto dispatch = [&](std::string_view name, const j::object &args, std::stop_token stop) {
 #ifdef GLYPHOMETRY_TYQ
@@ -124,11 +143,7 @@ int main(int argc, char **argv) try {
         return 0;
     }
     std::cin.tie(nullptr);
-    auto tools = catalogue();
-#ifdef GLYPHOMETRY_TYQ
-    publications.advertise(tools);
-#endif
-    return serve(std::cin, std::cout, tools, [&](std::string_view name, const j::object &args, std::stop_token stop) {
+    return serve(std::cin, std::cout, active_tools(), [&](std::string_view name, const j::object &args, std::stop_token stop) {
         return result(dispatch(name, args, stop));
     });
 } catch (const std::exception &e) {

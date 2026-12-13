@@ -1,5 +1,6 @@
 #include "bridge.hpp"
 #include "crypto.hpp"
+#include "input.hpp"
 #include "output.hpp"
 #include "password.hpp"
 
@@ -15,7 +16,7 @@ using namespace glyphometry::mcp;
 j::object load_json(const char *path, std::size_t limit) {
     j::parse_options options{};
     options.max_depth = 32;
-    const auto value = j::parse(read_bytes(path, limit), {}, options);
+    const auto value = j::parse(g::read_bytes(path, limit), {}, options);
     return object(value);
 }
 
@@ -77,7 +78,7 @@ int main(int argc, char **argv) try {
         return 0;
     }
     if (command == "public" && argc == 3) {
-        const auto encrypted = read_bytes(argv[2], g::key_record_size);
+        const auto encrypted = g::read_bytes(argv[2], g::key_record_size);
         std::cout << g::address(g::SigningKey(encrypted, g::Password{}.read(pipe, false)).public_key()) << '\n';
         return 0;
     }
@@ -88,7 +89,7 @@ int main(int argc, char **argv) try {
         const auto design = read_design(object(project.at("arguments")), true);
         validate_design(design, {});
         auto rules = program(argv[4]);
-        const auto encrypted = read_bytes(argv[2], g::key_record_size);
+        const auto encrypted = g::read_bytes(argv[2], g::key_record_size);
         g::Bytes bytes;
         g::PublicKey pub;
         {
@@ -131,7 +132,7 @@ int main(int argc, char **argv) try {
         if (command == "render") {
             g::save(argv[5], report.ttf.data(), report.ttf.size());
         } else {
-            const auto file = read_bytes(argv[5], g::max_font_bytes);
+            const auto file = g::read_bytes(argv[5], g::max_font_bytes);
             check(std::string_view(reinterpret_cast<const char *>(report.ttf.data()), report.ttf.size()) == file,
                   "This TTF does not match the signed program at the requested size");
         }

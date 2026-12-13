@@ -1,14 +1,22 @@
 # glyphometry
 
-C++20 library for measuring and comparing glyph outlines in rational
-design coordinates. It reads static and variable TrueType fonts and a
-subset of static CFF1. Select faces in TTC and OTC collections and map
-Unicode text with an optional page index. A separate verifier replays
-geometric certificates.
+Glyphometry is a C++20 font geometry library with a C11 interface,
+command line tools and a local Model Context Protocol (MCP) server.
+Measure Bézier outlines in rational design coordinates, compare glyphs
+across font versions and check spacing across a variable font axis.
+A separate verifier replays geometric certificates.
+
+- [Read fonts](docs/font-access.md) and select faces in TTC and OTC collections.
+  The reader supports static and variable TrueType and a subset of static CFF1.
+- [Build a font](#build-a-font) from drawings or [edit a design and export UFO](docs/studio.md)
+  through the local studio.
+- [Connect an agent](docs/agents.md) and inspect the [MCP tool schemas](docs/mcp-tools.json).
+- [Sign optical sizes](docs/tyq.md) and [encrypt a font for one recipient](docs/tts.md).
 
 ## build
 
 Requires CMake 3.20 or later, a C++20 compiler and Boost headers 1.75 or later.
+The optional signing and encryption components use OpenSSL.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -20,7 +28,7 @@ cmake --install build --prefix "$PWD/install"
 ## use with cmake
 
 ```cmake
-find_package(glyphometry 0.33 CONFIG REQUIRED COMPONENTS core)
+find_package(glyphometry 0.34 CONFIG REQUIRED COMPONENTS core)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry)
 ```
 
@@ -36,11 +44,13 @@ fit pair spacing and compare proofs before committing. Keep the drawings
 as UFO 3 or compile a TrueType font with horizontal GPOS kerning.
 
 ~~~sh
+build/glyphometry-mcp --describe
 build/glyphometry-mcp --request examples/typeface/studio.json --out trial
 build/glyphometry-mcp --project trial/project.json
 ~~~
 
-The second command starts the stdio server. For in-process calls, enable
+The first command prints the active schemas, protocol versions and
+limits as JSON. The last command starts the stdio server. For in-process calls, enable
 both the CLI and shared C API and link the [C11 client](examples/studio-client)
 with `glyphometry::studio`.
 
@@ -55,6 +65,23 @@ checks the minimum horizontal clearance across the full size interval.
 Enable `GLYPHOMETRY_BUILD_TYQ` with OpenSSL 3 or later. A server started
 with a verified publication also exposes `list_tyq` and `render_tyq`.
 Signing stays in the local publishing tool or a native host callback.
+
+## encrypt a font for one recipient
+
+[TTS v1](docs/tts.md) encrypts a standalone TTF, OTF or signed TYQ
+for a recipient's X25519 key. Every delivery gets a fresh HPKE context
+and an Ed25519 signature. The receipt identifies the exact font bytes
+and one encrypted file. Supply the trusted publisher address separately.
+
+~~~sh
+cmake -S . -B build -DGLYPHOMETRY_BUILD_TYQ=ON -DGLYPHOMETRY_BUILD_TTS=ON
+cmake --build build --target glyphometry_tyq_cli glyphometry_tts_cli --parallel 2
+build/glyphometry-tts --help
+~~~
+
+Requires OpenSSL 3.2 or later with HPKE. Follow the [delivery example](docs/tts.md#send-and-open)
+to create keys outside the checkout. Only the recipient needs to unlock
+a key to open the file. Once opened, the original font can be copied.
 
 ## build a font
 

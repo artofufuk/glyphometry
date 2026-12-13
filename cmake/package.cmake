@@ -14,10 +14,10 @@ if(EXISTS "${stage}")
     message(FATAL_ERROR "Staging path already exists")
 endif()
 file(MAKE_DIRECTORY "${stage}/${name}")
-foreach(item .github .gitignore CMakeLists.txt CMakePresets.json LICENSE README.md CONTRIBUTING.md SECURITY.md VALIDATION.md
+foreach(item .github .gitignore AGENTS.md llms.txt codemeta.json CMakeLists.txt CMakePresets.json LICENSE README.md CONTRIBUTING.md SECURITY.md VALIDATION.md
         apps cmake docs evidence examples experiments fixtures include notices profiles src tests verifier)
     file(COPY "${root}/${item}" DESTINATION "${stage}/${name}"
-        PATTERN ".DS_Store" EXCLUDE PATTERN "._*" EXCLUDE PATTERN "*.tyqkey" EXCLUDE)
+        PATTERN ".DS_Store" EXCLUDE PATTERN "._*" EXCLUDE PATTERN "*.tyqkey" EXCLUDE PATTERN "*.ttskey" EXCLUDE)
 endforeach()
 include("${CMAKE_CURRENT_LIST_DIR}/distribution.cmake")
 glyphometry_archive("${stage}" "${name}" "${dest}")

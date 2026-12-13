@@ -127,6 +127,14 @@ boost::json::array supported_versions() {
     return versions;
 }
 
+boost::json::array prompt_catalogue() {
+    boost::json::array items;
+    for (const auto &p : prompts)
+        items.push_back(boost::json::object{{"name", p.name}, {"description", p.description},
+                                           {"arguments", boost::json::array{}}});
+    return items;
+}
+
 boost::json::object server_info_object() {
     boost::json::object info;
     info.emplace("name", to_json_sv(kServerName));
@@ -565,10 +573,7 @@ void handle_line(
             return;
         }
         if (method == "prompts/list") {
-            j::array items;
-            for (const auto &p : prompts)
-                items.push_back(j::object{{"name", p.name}, {"description", p.description}, {"arguments", j::array{}}});
-            send_json(state, make_result_reply(id, j::object{{"prompts", std::move(items)}}, modern));
+            send_json(state, make_result_reply(id, j::object{{"prompts", prompt_catalogue()}}, modern));
             return;
         }
         const auto *key = params ? params->if_contains("name") : nullptr;
@@ -683,6 +688,15 @@ struct WorkerGuard {
 };
 
 } // namespace
+
+boost::json::object describe_server(boost::json::array tools) {
+    namespace j = boost::json;
+    return {{"format", "glyphometry-mcp/1"}, {"serverInfo", server_info_object()},
+            {"transport", "stdio"}, {"protocolVersions", supported_versions()},
+            {"limits", j::object{{"frameBytes", kMaxFrameBytes}, {"pendingCalls", kMaxPendingCalls},
+                                 {"jsonDepth", kMaxParseDepth}}},
+            {"tools", std::move(tools)}, {"prompts", prompt_catalogue()}};
+}
 
 int serve(std::istream &input, std::ostream &output, const boost::json::array &tools, const Handler &call) {
     const auto tool_names = build_tool_index(tools);

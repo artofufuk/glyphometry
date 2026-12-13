@@ -1,5 +1,16 @@
 changes
 
+0.34.0 (unreleased)
+
+- add [TTS v1](tts.md) for signed, encrypted delivery of one font to
+  one recipient. require a separate trusted publisher and pin the
+  source and envelope digests. keep the TYQ wire format unchanged.
+- expose the local MCP catalogue with [--describe](agents.md), including
+  the tools enabled by verified TYQ bindings. check the unbound schemas
+  against the executable.
+- add an optional installed C++20 delivery component and check both
+  signing and recipient key records at the archive boundary.
+
 0.33.1 (unreleased)
 
 - check the simple TrueType glyph profile throughout a signed publication.

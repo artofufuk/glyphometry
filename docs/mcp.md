@@ -12,6 +12,11 @@ proof images and UFO output, see the [studio workflow](studio.md).
 With a [verified TYQ publication](tyq.md#mcp) at startup, two more
 tools expose program bounds and render signed-source TTF instances.
 
+For offline discovery, run `glyphometry-mcp --describe`. The
+[checked-in JSON](mcp-tools.json) covers the unbound server. See the
+[task guide](agents.md) for tool selection, error handling and the
+boundary between local key operations and the agent.
+
 ## build and try a font
 
 From a checkout with CMake 3.20+, Boost 1.75+ and a C++20 compiler, run

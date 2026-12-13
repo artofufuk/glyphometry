@@ -5,5 +5,8 @@
 /compile_commands.json
 .DS_Store
 
-# Local signing keys
-*.tyqkey
+# Local keys and encrypted deliveries
+*.[tT][yY][qQ][kK][eE][yY]
+*.[tT][tT][sS][kK][eE][yY]
+*.[tT][tT][sS]
+!/fixtures/tts/parcel.tts
