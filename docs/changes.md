@@ -1,5 +1,17 @@
 changes
 
+0.28.0 (unreleased)
+
+- convert matched cubic masters to [quadratics](quadratic-plan.md)
+  with a common partition. minimize the segment count for a distance
+  tolerance or the maximum error for a segment budget.
+- plan [stored TrueType points](truetype-plan.md) on that partition.
+  verify the error after rounding, including the closing segment.
+  read contours that begin off curve or contain only controls.
+- align static TrueType components by stored point numbers, including
+  nested components. expose the original pair in C++ and in the CLI.
+  rebuild C++ consumers because the layout of `ComponentInstance` changed.
+
 0.27.0
 
 - measure control and tight trace boxes for a batch of glyphs at one

@@ -304,8 +304,15 @@ within the tolerance rather than an exact smooth node.
 `truetype_points(c)` writes the on-curve and off-curve points of a quadratic
 contour, leaving an on-curve point implied when it is the midpoint of the two
 neighbouring controls. `from_truetype_points` reads such a list back with the
-rule of the font reader. the tests check that the round trip reproduces every
-contour of `Ö` in dejavu sans 2.35 exactly.
+rule of the font reader. the first stored point may be off curve. when
+both ends are controls their midpoint starts the contour. a contour of
+controls alone is valid. the tests check that the round trip reproduces
+every contour of `Ö` in dejavu sans 2.35 exactly.
+
+for corresponding masters use [quadratic_plan](quadratic-plan.md) to
+select common segment boundaries. [truetype_plan](truetype-plan.md)
+then chooses a shared set of stored points and verifies the rounded
+curves against the original outlines.
 
 smooth truetype output
 

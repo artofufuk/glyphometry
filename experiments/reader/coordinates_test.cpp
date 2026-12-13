@@ -48,7 +48,12 @@ void run(const std::filesystem::path& dir) {
     const Font cff(dir/"cubic-cases.otf");
     require(cff.sha256() == "e0f5828ac5ee3c99cacd949d7b1424a1c227c634b15f03f791db831d2104953c", "Cubic fixture hash changed");
     require(cff.outline(1).contours.at(0).at(1) == Segment{{30,15},{33,19},{38,25},{45,25}}, "Type 2 cubic");
-    unsupported(font,9);
+    const auto attached = font.sourced_outline(9);
+    const auto &second = attached.components.instances.at(1);
+    require(second.attachment == PointAttachment{1, 0} && second.local.dx == 20 &&
+                second.placed.dx == 20 && attached.outline.contours.size() == 2 &&
+                attached.outline.contours[0][0].back() == attached.outline.contours[1][0].front(),
+            "Stored point placement");
     unsupported(font,12);
 }
 }

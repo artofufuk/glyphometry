@@ -20,7 +20,7 @@ cmake --install build --prefix "$PWD/install"
 ## use with cmake
 
 ```cmake
-find_package(glyphometry 0.27 CONFIG REQUIRED COMPONENTS core)
+find_package(glyphometry 0.28 CONFIG REQUIRED COMPONENTS core)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry)
 ```
 
@@ -48,6 +48,14 @@ int main(int argc, char** argv) {
 With `fixtures/historical/DejaVuSans-2.35.ttf`, this returns 0. The one
 exact map from A to ∀ is `(x, 1493 - y)`. Each match includes a matrix
 and a partition of both input paths into corresponding Bézier pieces.
+
+## outline conversion
+
+For matched cubic masters, choose a [shared quadratic partition](docs/quadratic-plan.md)
+by error tolerance or segment budget. Then [round to the TrueType grid](docs/truetype-plan.md)
+and minimize the number of stored points while checking the entire curve
+against each original. The [C++ example](examples/outline-conversion) counts
+the points needed by each font.
 
 ## variable fonts
 
@@ -121,4 +129,5 @@ Use `--all` in place of the glyph ID to check the entire font. Supply
 - [Font comparisons and mark placement](docs/examples.md)
 - [Supported geometry and limits](docs/geometry.md)
 - [Experiments](docs/experiments.md) and [validation](VALIDATION.md)
+- [Contributing](CONTRIBUTING.md) and [security reporting](SECURITY.md)
 - [Changes](docs/changes.md) and [MIT license](LICENSE)

@@ -396,9 +396,10 @@ std::optional<std::vector<Hazard>> interpolation_hazards(const Outline &a, const
                                                          const Rational &tolerance = Rational(1, 1 << 20));
 
 // Truetype point lists. The first point is always the on-curve start of the
-// first segment. An on-curve point between two quadratics is left implied
+// first segment for truetype_points. Between quadratics a node is implied
 // when it is the midpoint of their controls. from_truetype_points reads such
-// a list back, inserting implied points, and reproduces the contour.
+// a list back and also accepts cyclic lists starting off the curve.
+// Zero-length straight segments are omitted on decoding.
 struct OutlinePoint {
     Point point;
     bool on_curve = true;

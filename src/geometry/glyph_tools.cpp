@@ -1,5 +1,6 @@
 #include <glyphometry/glyph_math.hpp>
 #include "polynomial.hpp"
+#include "quadratic_contour.hpp"
 
 #include <algorithm>
 #include <array>
@@ -855,34 +856,9 @@ std::vector<OutlinePoint> truetype_points(const Contour &c) {
 }
 
 Contour from_truetype_points(const std::vector<OutlinePoint> &points) {
-    Contour c;
-    if (points.empty())
-        return c;
-    if (!points.front().on_curve)
-        throw std::invalid_argument("The first truetype point must be on the curve");
-    Point current = points.front().point;
-    std::optional<Point> control;
-    const auto step = [&](const OutlinePoint &p) {
-        if (p.on_curve) {
-            if (control)
-                c.push_back({current, *control, p.point});
-            else if (p.point != current)
-                c.push_back({current, p.point});
-            current = p.point;
-            control.reset();
-            return;
-        }
-        if (control) {
-            const Point mid = midpoint(*control, p.point);
-            c.push_back({current, *control, mid});
-            current = mid;
-        }
-        control = p.point;
-    };
-    for (std::size_t i = 1; i < points.size(); ++i)
-        step(points[i]);
-    step(points.front());
-    return c;
+    return detail::quadratic_contour(points.size(),
+        [&](std::size_t i) -> const Point & { return points[i].point; },
+        [&](std::size_t i) { return points[i].on_curve; }, false);
 }
 
 std::vector<NodeMetric> contour_metrics(const Contour &c, std::size_t contour_index) {

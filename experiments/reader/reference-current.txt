@@ -9,6 +9,7 @@ gid=5 case=inherit-child-metrics contours=1 segments=3 control_entries=6 matched
 gid=6 case=implied-half-unit contours=1 segments=3 control_entries=8 matched=true first_reference=(4,2) first_native=(4,2)
 gid=7 case=two-by-two contours=1 segments=3 control_entries=6 matched=true first_reference=(0,5) first_native=(0,5)
 gid=8 case=positive-scaled-offset contours=1 segments=3 control_entries=6 matched=true first_reference=(25,25) first_native=(25,25)
+gid=9 case=point-attachment contours=2 segments=6 control_entries=12 matched=true first_reference=(10,0) first_native=(10,0)
 gid=10 case=inherit-untranslated contours=1 segments=3 control_entries=6 matched=true first_reference=(3,0) first_native=(3,0)
 gid=11 case=nested-inherited-metrics contours=1 segments=3 control_entries=6 matched=true first_reference=(103,50) first_native=(103,50)
 gid=13 case=positive-scale-inherited-metrics contours=1 segments=3 control_entries=6 matched=true first_reference=(98,50) first_native=(98,50)

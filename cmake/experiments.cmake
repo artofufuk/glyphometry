@@ -1,6 +1,8 @@
 include("${CMAKE_CURRENT_LIST_DIR}/natural-controls.cmake")
 
 if(GLYPHOMETRY_BUILD_EXPERIMENTS)
+    add_executable(glyphometry-conversion-check experiments/conversion/check.cpp)
+    target_link_libraries(glyphometry-conversion-check PRIVATE glyphometry)
     add_executable(glyphometry-area-benchmark EXCLUDE_FROM_ALL experiments/area/benchmark.cpp)
     target_link_libraries(glyphometry-area-benchmark PRIVATE glyphometry)
     if(TARGET glyphometry_verifier)
@@ -78,6 +80,8 @@ if(GLYPHOMETRY_BUILD_EXPERIMENTS)
     target_compile_features(reader_fixtures PRIVATE cxx_std_20)
     add_executable(reader_differential "${reader_dir}/differential.cpp")
     target_link_libraries(reader_differential PRIVATE glyphometry Freetype::Freetype)
+    add_executable(reader_point_attachments "${reader_dir}/point_attachments.cpp")
+    target_link_libraries(reader_point_attachments PRIVATE glyphometry Freetype::Freetype)
     add_custom_target(check_reader
         COMMAND reader_fixtures "${CMAKE_CURRENT_BINARY_DIR}/reader-fixtures"
         COMMAND "${CMAKE_COMMAND}" -E compare_files "${CMAKE_CURRENT_BINARY_DIR}/reader-fixtures/coordinate-cases.ttf"
@@ -85,8 +89,12 @@ if(GLYPHOMETRY_BUILD_EXPERIMENTS)
         COMMAND "${CMAKE_COMMAND}" -E compare_files "${CMAKE_CURRENT_BINARY_DIR}/reader-fixtures/cubic-cases.otf"
                 "${reader_dir}/fixtures/cubic-cases.otf"
         COMMAND reader_differential "${CMAKE_CURRENT_BINARY_DIR}/reader-fixtures" "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/historical"
-        DEPENDS reader_fixtures reader_differential VERBATIM)
+        COMMAND reader_point_attachments
+        DEPENDS reader_fixtures reader_differential reader_point_attachments VERBATIM)
     if(glyphometry_tests_enabled)
+        add_test(NAME conversion_replay COMMAND glyphometry-conversion-check "${reader_dir}/fixtures/cubic-cases.otf")
+        set_tests_properties(conversion_replay PROPERTIES PASS_REGULAR_EXPRESSION "certified=4 explicit=6 exact=6 planned=5")
+        add_test(NAME reader_point_attachments COMMAND reader_point_attachments)
         add_test(NAME reader_differential COMMAND reader_differential "${reader_dir}/fixtures"
             "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/historical")
     endif()

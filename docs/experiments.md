@@ -38,10 +38,13 @@ cmake --build build-reader --parallel 4 --target check_reader
 build-reader/reader_differential --inventory fixtures
 ```
 
-the native reader and freetype agreed on 20 selected gids and an inventory of 13,687
+the native reader and freetype agreed on 21 selected gids and an inventory of 13,687
 gids across six files in the recorded run. the comparison uses unhinted
-outlines in font units with each glyph's horizontal origin. these checks
-cover the selected adapters and input files.
+outlines in font units with each glyph's horizontal origin. the generated
+[attachment test](../experiments/reader/point_attachments.cpp) compares
+both static paths and the default variable instance with freetype for
+1,350 combinations of point indices, index widths, matrices and offset
+flags. the chosen matrices keep stored coordinates integral.
 [reader inventory](../experiments/reader/inventory-current.txt)
 
 ## diacritics and production cases

@@ -80,7 +80,8 @@ int main(int argc, char** argv) {
             "a26a848065b0d8c911f042ed516a615509c9bfbfbd0370e5c1be694575b2942a",
             {{0,"empty"},{1,"simple-bearing"},{2,"composite-bearing"},{3,"nested-reflected"},
              {4,"flat-composite-equivalent"},{5,"inherit-child-metrics"},{6,"implied-half-unit"},
-             {7,"two-by-two"},{8,"positive-scaled-offset"},{10,"inherit-untranslated"},{11,"nested-inherited-metrics"},
+             {7,"two-by-two"},{8,"positive-scaled-offset"},{9,"point-attachment"},
+             {10,"inherit-untranslated"},{11,"nested-inherited-metrics"},
              {13,"positive-scale-inherited-metrics"},{14,"inherit-with-second-sibling"}});
         differences += test(lib, fixtures/"cubic-cases.otf",
             "e0f5828ac5ee3c99cacd949d7b1424a1c227c634b15f03f791db831d2104953c",

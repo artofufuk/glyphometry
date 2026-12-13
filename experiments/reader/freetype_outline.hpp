@@ -6,7 +6,9 @@
 #include FT_OUTLINE_H
 
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
+#include <span>
 #include <stdexcept>
 #include <string_view>
 #include <utility>
@@ -28,6 +30,13 @@ struct Face {
     FT_Face face{};
     Face(const Library& library, const Path& path) {
         checked(FT_New_Face(library.lib, path.string().c_str(), 0, &face), "FT_New_Face");
+    }
+    // The caller keeps the source alive and unchanged for this face's lifetime.
+    Face(const Library& library, std::span<const std::uint8_t> bytes) {
+        if (!std::in_range<FT_Long>(bytes.size()))
+            throw std::length_error("Input exceeds FreeType's memory face length");
+        checked(FT_New_Memory_Face(library.lib, bytes.data(), static_cast<FT_Long>(bytes.size()), 0, &face),
+                "FT_New_Memory_Face");
     }
     Face(const Face&) = delete;
     Face& operator=(const Face&) = delete;

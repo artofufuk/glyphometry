@@ -13,9 +13,8 @@ conversion or affine transform before comparing differently prepared inputs.
 the file reader accepts one uncompressed sfnt of up to 128 mebibytes with
 upm from 16 to 16,384. the static interface expands truetype outlines
 and a subset of non-cid cff1 type 2 outlines with a upm-compatible
-font matrix. it rejects point-attached truetype components.
-[variablefont](variable.md) reads variable truetype outlines and supports
-attachment between stored points. layered color, bitmap, cff2 and
+font matrix. [variablefont](variable.md) reads variable truetype outlines.
+both readers support attachment between stored points. layered color, bitmap, cff2 and
 legacy cff composite `endchar` are unsupported.
 for a version zero [svg table](https://learn.microsoft.com/en-us/typography/opentype/spec/svg)
 the reader checks the document list, offsets and ordered glyph ranges.
@@ -34,7 +33,11 @@ on either side. a surrogate code point alone has no inventory entry.
 coordinates are unhinted design units, x right and y up, relative to the
 horizontal glyph origin. truetype applies `F2DOT14` component matrices and
 explicit xy operands to unshifted child coordinates. an unspecified offset
-mode uses unscaled offsets. the root applies the horizontal shift
+mode uses unscaled offsets. for a point attachment the reader aligns the
+transformed child point with a point in the preceding components of the
+same parent. stored indices include off-curve controls and isolated points.
+implied midpoints have no index. references outside the stored points,
+including phantom points, are unsupported. the root applies the horizontal shift
 `hmtx.lsb - glyf.xMin` once. the last child flagged `USE_MY_METRICS`
 supplies the effective origin shift recursively. for a metrics-supplying
 component, the reader requires a positive diagonal linear map. in the
@@ -45,8 +48,10 @@ the separate reader experiment compares decoded coordinates and inventories.
 
 `Font::sourced_outline` records the file hash, gid, cmap mappings, reliable
 stored name and component graph. each component has an ordinal path, raw
-flags and xy operands, local and accumulated transforms, and a half-open
-contour range. in stored opentype coefficient order the map is
+flags, local and accumulated transforms, and a half-open contour range.
+xy components record `encoded_offset`. point attachments record both
+indices in `attachment`. the explanation command exports the corresponding
+`encoded_xy` or `encoded_points` pair. in stored opentype coefficient order the map is
 `(xx*x + yx*y + dx, xy*x + yy*y + dy)`. empty instances have empty ranges.
 a selection can use the deepest component whose full range it covers. shared
 stored source requires the same file digest and referenced gid. cff1 and

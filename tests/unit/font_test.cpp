@@ -175,6 +175,91 @@ void check_shared_glyph_array() {
     reject(cmap);
 }
 
+void check_attachments() {
+    using namespace glyphometry;
+    using namespace glyphometry::fixtures;
+    using namespace glyphometry::fixtures::variable_data;
+    auto tables = variable_tables(VariableCase::attached);
+    for (auto tag : {"fvar", "gvar", "avar", "STAT"})
+        tables.erase(tag);
+
+    // The stem starts with an on-curve point, then two off-curve points.
+    // Attach its second copy by those controls, using byte point numbers.
+    auto &glyf = tables["glyf"];
+    glyf.resize(glyf.size() - 8);
+    const auto attachment = glyf.size();
+    words(glyf, {0x0808, 1, 0x0201, 8192}); // match 2 to 1 after scaling by 1/2
+    const auto group = glyf.size();
+    words(glyf, {-1, 45, -576, 558, 499,
+                 0x223, 1, 5, -1,                          // first stem supplies metrics
+                 0x00a1, 2, 4, 7, 16384, 8192, -4096, 16384, // attach the nested pair by word indices
+                 1, 1, 14, 0});                            // attach a final stem to that pair
+    words(tables["loca"], {0, static_cast<int>(glyf.size())});
+    tables["maxp"][5] = tables["hhea"][35] = 4;
+    tables["hmtx"][7] = 37; // stem origin shift 37 - 40
+    words(tables["hmtx"], {1000, 20});
+
+    const Font font(variable_data::sfnt(tables));
+    const auto sourced = font.sourced_outline(3);
+    const auto &graph = sourced.components;
+    const auto &paths = sourced.outline.contours;
+    expect(paths.size() == 4 && paths == font.outline(3).contours, "nested attachment paths");
+    expect(graph.root_placement.dx == -3 && graph.instances.size() == 5, "nested metrics and graph");
+    const auto &first = graph.instances[0], &pair = graph.instances[1], &inner = graph.instances[3];
+    expect(!first.attachment && first.encoded_offset == Point{5, -1} && first.placed.dx == 2,
+           "xy source arguments");
+    expect(pair.attachment == PointAttachment{4, 7} && pair.local.dx == 180 && pair.local.dy == -596 &&
+           pair.contour_begin == 1 && pair.contour_end == 3, "transformed child anchor");
+    expect(inner.path == std::vector<unsigned>{1, 1} && inner.attachment == PointAttachment{2, 1} &&
+           inner.local.dx == 120 && inner.local.dy == 250 && inner.placed == compose(pair.placed, inner.local),
+           "off-curve attachment in a nested frame");
+    expect(paths[1].at(1).at(1) == paths[2].at(0).at(1) &&
+           paths[0].back().front() == paths[2].at(1).at(1) &&
+           paths[2].back().front() == paths[3].front().front() &&
+           paths[3].front().front() == Point{Rational(709, 2), -226}, "exact anchor coincidence");
+
+    const auto reject = [&](std::size_t pos, std::uint8_t value) {
+        auto bad = tables;
+        bad["glyf"].at(pos) = value;
+        const Font invalid(variable_data::sfnt(bad));
+        try {
+            (void)invalid.sourced_outline(3);
+        } catch (const Unsupported &) {
+            return;
+        }
+        throw std::runtime_error("accepted attachment outside stored points");
+    };
+    reject(group + 11, 0x21);    // first child has no preceding parent points
+    reject(attachment + 4, 5);   // previous points in an outer glyph are inaccessible
+    reject(attachment + 5, 5);   // implied points are never addressable
+    reject(attachment + 3, 0);   // empty child
+    reject(group + 23, 5);       // parent index beyond the first stem
+    reject(group + 25, 10);      // child index beyond both nested stems
+}
+
+void check_unsigned_attachment() {
+    using namespace glyphometry;
+    using namespace glyphometry::fixtures;
+    using namespace glyphometry::fixtures::variable_data;
+    auto tables = variable_tables(VariableCase::attached);
+    for (auto tag : {"fvar", "gvar", "avar", "STAT"})
+        tables.erase(tag);
+    auto &glyf = tables["glyf"];
+    glyf.clear();
+    // One isolated point at x=0 and a second contour with 128 coincident
+    // points at x=1, then a final point at x=2. All 130 indices survive.
+    words(glyf, {2, 0, 0, 2, 0, 0, 129, 0});
+    glyf.insert(glyf.end(), {0x31, 0x33, 0x39, 126, 0x33, 1, 1, 0});
+    const int split = static_cast<int>(glyf.size());
+    words(glyf, {-1, -2, 0, 4, 0, 0x23, 1, 0, 0, 0x20, 1, 0x8100, 0, 1, 0x0081});
+    tables["loca"].clear();
+    words(tables["loca"], {0, 0, 0, 0, 0, split, 0, static_cast<int>(glyf.size())});
+    const auto sourced = Font(variable_data::sfnt(tables)).sourced_outline(2);
+    const auto &nodes = sourced.components.instances;
+    expect(sourced.outline.contours.size() == 3 && nodes.at(1).local.dx == 2 && nodes.at(2).local.dx == -2,
+           "unsigned point indices and isolated anchors");
+}
+
 void check_lira(const char* path, unsigned expected_gid, int ymin, int ymax) {
     glyphometry::Font font(path);
     auto gid = font.mappings().at({0x20ba});
@@ -195,6 +280,8 @@ int main(int argc, char** argv) {
         check_uvs_and_bounds();
         check_last_resort();
         check_shared_glyph_array();
+        check_attachments();
+        check_unsigned_attachment();
         check_lira(argv[1], 2959, 5, 1498);
         check_lira(argv[2], 2960, 0, 1493);
     } catch (const std::exception& error) {

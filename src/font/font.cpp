@@ -10,6 +10,7 @@
 #include <array>
 #include <bit>
 #include <cstring>
+#include <iterator>
 #include <mutex>
 #include <string_view>
 #if defined(__aarch64__) && defined(__ARM_NEON)
@@ -205,7 +206,80 @@ sfnt::VariableTables variation_tables(const Find &find, const GlyphLayout &layou
     return {*fvar, *gvar, *glyf, find("avar"), find("HVAR"), layout.offsets, layout.bearings};
 }
 
-struct Budget { unsigned glyphs = 0; std::size_t points = 0; };
+constexpr std::size_t max_component_depth = 32;
+
+struct Expansion {
+    std::vector<Contour> contours;
+    std::vector<GlyphId> ancestors;
+    std::vector<Point> stored;
+    std::size_t glyphs = 1, points = 0;
+    ComponentGraph *graph;
+
+    explicit Expansion(ComponentGraph *graph) : graph(graph) {}
+
+    std::vector<sfnt::Component> components(Bytes glyph) {
+        Cursor cursor{glyph, 10};
+        std::vector<sfnt::Component> parts;
+        bool instructions = false;
+        do {
+            // Charge each child at decode time, including pending siblings.
+            if (++glyphs > 4096)
+                throw Unsupported("Expanded glyph exceeds component budget");
+            parts.push_back(sfnt::read_component(cursor));
+            instructions |= (parts.back().flags & 0x100) != 0;
+        } while (parts.back().flags & 0x20);
+        if (instructions)
+            cursor.skip(cursor.u16());
+        return parts;
+    }
+
+    std::optional<std::size_t> record(const sfnt::Component &part, std::optional<std::size_t> parent,
+                                      unsigned ordinal) const {
+        if (!graph)
+            return std::nullopt;
+        ComponentInstance instance;
+        instance.source_gid = part.id;
+        if (parent)
+            instance.path = graph->instances[*parent].path;
+        instance.path.push_back(ordinal);
+        instance.contour_begin = contours.size();
+        instance.flags = part.flags;
+        if (part.flags & 2)
+            instance.encoded_offset = part.encoded_offset;
+        else
+            instance.attachment = PointAttachment{static_cast<std::uint16_t>(part.parent_point),
+                                                  static_cast<std::uint16_t>(part.child_point)};
+        graph->instances.push_back(std::move(instance));
+        return graph->instances.size() - 1;
+    }
+
+    // A parent's translation may depend on one of its descendants. Finish
+    // the accumulated transforms in preorder once all local poses are known.
+    void place_graph(int shift) const {
+        graph->root_placement.dx = shift;
+        std::array<const Affine *, max_component_depth + 1> stack{&graph->root_placement};
+        for (auto &instance : graph->instances) {
+            const auto depth = instance.path.size();
+            instance.placed = compose(*stack[depth - 1], instance.local);
+            stack[depth] = &instance.placed;
+        }
+    }
+};
+
+Affine placement(const sfnt::Component &part, std::span<const Point> parent, std::span<const Point> child) {
+    if (part.flags & 2)
+        return part.placed();
+    if (part.parent_point >= parent.size() || part.child_point >= child.size())
+        throw Unsupported("Point attachment outside stored outline points");
+    // The child point is transformed before matching. Neither the offset
+    // scaling flags nor the child's horizontal origin enter this subtraction.
+    auto t = part.transform;
+    const auto &target = parent[part.parent_point];
+    const auto anchor = t.apply(child[part.child_point]);
+    t.dx = target.x - anchor.x;
+    t.dy = target.y - anchor.y;
+    return t;
+}
 
 }
 
@@ -303,81 +377,80 @@ struct Font::Impl {
 
     // Flatten in the stored glyf coordinate system. The return value is the
     // translation from that system into this glyph's horizontal origin frame.
-    int draw(GlyphId id, std::vector<GlyphId>& ancestors, Budget& budget,
-              std::vector<Contour>& out, ComponentGraph* graph = nullptr,
-              std::optional<std::size_t> parent = std::nullopt) const {
+    int draw(GlyphId id, Expansion &out, bool retain, std::optional<std::size_t> parent) const {
         if (id >= count) invalid("composite glyph id");
-        if (++budget.glyphs > 4096 || ancestors.size() > 32)
+        auto &ancestors = out.ancestors;
+        if (ancestors.size() > max_component_depth)
             throw Unsupported("Expanded glyph exceeds component budget");
-        if (std::find(ancestors.begin(), ancestors.end(), id) != ancestors.end()) invalid("cyclic component");
-        auto g = table("glyf").slice(offsets[id], offsets[id+1]-offsets[id]);
-        if (g.size() == 0) return bearings[id];
-        auto contours = g.i16(0);
-        g.require(0, 10);
-        int origin_shift = bearings[id] - g.i16(2);
-        if (graph && ancestors.empty()) {
-            graph->evidence = contours < 0 ? GraphEvidence::stored_components : GraphEvidence::simple_glyph;
-        }
+        if (std::find(ancestors.begin(), ancestors.end(), id) != ancestors.end())
+            invalid("cyclic component");
+        const auto glyph = table("glyf").slice(offsets[id], offsets[id + 1] - offsets[id]);
+        if (glyph.size() == 0)
+            return bearings[id];
+        glyph.require(0, 10);
+        const auto contours = glyph.i16(0);
+        int origin_shift = bearings[id] - glyph.i16(2);
         if (contours >= 0) {
-            sfnt::append_contours(sfnt::read_simple(g, contours, budget.points), out, false);
+            auto simple = sfnt::read_simple(glyph, contours, out.points);
+            sfnt::append_contours(simple, out.contours, false);
+            if (retain)
+                out.stored.insert(out.stored.end(), std::make_move_iterator(simple.points.begin()),
+                                  std::make_move_iterator(simple.points.end()));
             return origin_shift;
         }
         if (contours != -1) invalid("unknown glyph contour count");
+        if (out.graph && ancestors.empty())
+            out.graph->evidence = GraphEvidence::stored_components;
         ancestors.push_back(id);
-        Cursor cursor{g, 10};
-        unsigned flags, ordinal = 0;
-        bool instructions = false;
-        do {
-            const auto component = sfnt::read_component(cursor);
-            flags = component.flags;
-            const auto child = component.id;
-            if (!(flags & 2)) throw Unsupported("TrueType point-attached component");
-            const auto t = component.placed();
-            auto start = out.size();
-            std::optional<std::size_t> node;
-            if (graph) {
-                ComponentInstance instance;
-                instance.source_gid = child;
-                if (parent) instance.path = graph->instances[*parent].path;
-                instance.path.push_back(ordinal);
+        const auto parts = out.components(glyph);
+        // Implied midpoints and discarded degenerate contours change path
+        // numbering. Keep the original points only for subtrees that need them.
+        const bool need_points = retain || std::any_of(parts.begin(), parts.end(),
+                                                        [](const auto &p) { return !(p.flags & 2); });
+        const auto first = out.stored.size();
+        unsigned ordinal = 0;
+        for (const auto &part : parts) {
+            const auto node = out.record(part, parent, ordinal++);
+            const auto start = out.contours.size();
+            const auto before = out.stored.size();
+            const auto child_shift = draw(part.id, out, need_points, node);
+            if (part.flags & 0x200)
+                origin_shift = child_shift;
+
+            auto points = std::span(out.stored);
+            const auto child = points.subspan(before);
+            const auto t = placement(part, points.subspan(first, before - first), child);
+            if (node) {
+                auto &instance = out.graph->instances[*node];
                 instance.local = t;
-                instance.placed = compose(parent ? graph->instances[*parent].placed : graph->root_placement, t);
-                instance.contour_begin = start;
-                instance.flags = flags;
-                instance.encoded_offset = component.encoded_offset;
-                node = graph->instances.size();
-                graph->instances.push_back(std::move(instance));
+                instance.contour_end = out.contours.size();
             }
-            ++ordinal;
-            int child_shift = draw(child, ancestors, budget, out, graph, node);
-            if (flags & 0x200) origin_shift = child_shift;
-            if (node) graph->instances[*node].contour_end = out.size();
-            for (std::size_t i = start; i < out.size(); ++i) {
-                for (auto& segment : out[i])
-                    for (auto& p : segment) p = t.apply(p);
-            }
-            instructions = instructions || (flags & 0x100);
-        } while (flags & 0x20);
-        if (instructions) cursor.skip(cursor.u16());
+            for (auto &p : child)
+                p = t.apply(p);
+            for (auto &contour : std::span(out.contours).subspan(start))
+                for (auto &segment : contour)
+                    for (auto &p : segment)
+                        p = t.apply(p);
+        }
+        if (!retain)
+            out.stored.resize(first);
         ancestors.pop_back();
         return origin_shift;
     }
 
-    Outline glyf_outline(GlyphId id, ComponentGraph* graph = nullptr) const {
+    Outline glyf_outline(GlyphId id, ComponentGraph *graph = nullptr) const {
+        Expansion out(graph);
+        const int shift = draw(id, out, false, std::nullopt);
+        if (shift)
+            for (auto &contour : out.contours)
+                for (auto &segment : contour)
+                    for (auto &point : segment)
+                        point.x += shift;
+        if (graph)
+            out.place_graph(shift);
         Outline result;
         result.units_per_em = upem;
-        Budget budget;
-        std::vector<GlyphId> ancestors;
-        int shift = draw(id, ancestors, budget, result.contours, graph);
-        if (shift) {
-            for (auto& contour : result.contours)
-                for (auto& segment : contour)
-                    for (auto& point : segment) point.x += shift;
-            if (graph) {
-                graph->root_placement.dx = shift;
-                for (auto& instance : graph->instances) instance.placed.dx += shift;
-            }
-        }
+        result.contours = std::move(out.contours);
         return result;
     }
 };

@@ -1,4 +1,77 @@
-# glyphometry 0.27.0 validation
+# glyphometry 0.28.0 development checks
+
+## rounding outlines
+
+How many points can be omitted while keeping every rounded piece within
+one design unit of its source? The [conversion example](examples/outline-conversion)
+uses a quarter unit before rounding and one unit afterwards. The error
+is Euclidean distance at corresponding parameters. Each font is treated
+as a separate, single master. Counts include empty glyphs.
+
+```text
+font                glyphs   pieces   explicit   exact   planned
+Source Code Pro       1568    35975      57800   53366     43026
+Source Sans 3         2478    63631     103328   95726     77591
+Source Serif 4        1464    45941      72779   68819     56492
+CFF total             5510   145547     233907  217911    177109
+
+DejaVu Sans 2.36      6253   149683     225122  215810    192968
+```
+
+All three point counts use the same partition and rounded handles.
+`explicit` stores every node. `exact` omits a node only if its rounded
+position coincides with the midpoint of adjacent rounded handles.
+`planned` allows a node to move to that midpoint if both incident
+curves remain within the bound. This removed 40,802 additional points
+(18.72%) in the three CFF fonts. These counts describe flattened
+outlines. Component reuse, instructions, variation data and binary
+compression affect file size separately.
+
+The [replay](experiments/conversion/check.cpp) reads the emitted point
+lists, including wraparound joins. It evaluates the difference from the
+original at thirds and inverts the cubic Bernstein evaluation matrix.
+Four values determine the entire residual polynomial of degree at most
+three. Acceptance requires a bound on the full interval. The replay
+uses convex hulls, Bernstein coefficients of squared distance and exact
+bisection. Exhausting the subdivision depth fails the run. All 295,230
+pieces passed. The replay shares the font reader and rational evaluation
+with the planner and uses a different error test.
+
+## shared masters
+
+The [partition test](tests/unit/quadratic_plan_test.cpp) compares 875
+budget queries with exhaustive allocations. The [point test](tests/unit/truetype_oracle_test.cpp)
+enumerates 70,784 masks in 1,694 queries on 242 sets of two to four
+masters. An independent integer calculation checks each contour in
+eighths of a design unit. Of 841 feasible queries, all matched an
+optimal mask. Of the 853 infeasible ones, 13 admit a solution in each
+master separately but no common solution. A [cubic test](tests/unit/truetype_plan_test.cpp)
+checks tolerance 20/9 and perturbations of 2⁻¹²⁰ at an interior extremum.
+
+## reproduce the conversion
+
+The optional build needs FreeType. The script retrieves the three CFF
+files from the [pinned revisions](experiments/variation/nominal-fonts.txt)
+and checks SHA-256 before use. It also accepts an existing directory
+containing those files. DejaVu Sans ships in the repository.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DGLYPHOMETRY_BUILD_EXPERIMENTS=ON
+cmake --build build --parallel 3
+ctest --test-dir build -V -R 'quadratic_plan|truetype_|conversion_replay|reader_point_attachments'
+cmake -DBIN="$PWD/build" -DWORK="$PWD/build/fonts" -P experiments/conversion/reproduce.cmake
+cmake --install build --prefix "$PWD/build/install"
+cmake -S examples/outline-conversion -B build/example -DCMAKE_PREFIX_PATH="$PWD/build/install"
+cmake --build build/example
+build/example/outline_conversion build/fonts/*-Regular.otf
+```
+
+For [component attachments](docs/experiments.md#font-reader-and-fill-comparison)
+the FreeType 2.15.0 comparison passed 1,350 generated composites and
+21 fixture glyphs. A separate inventory matched 13,687 glyphs from six
+files. These checks compare unhinted geometry in design coordinates.
+
+## glyphometry 0.27.0 validation
 
 ## one weight
 

@@ -34,13 +34,18 @@ struct GlyphSource {
     std::optional<std::string> stored_name;
     SelectionContext selection;
 };
+struct PointAttachment {
+    std::uint16_t parent{}, child{}; // Stored point numbers before contour decomposition.
+    friend bool operator==(const PointAttachment &, const PointAttachment &) = default;
+};
 struct ComponentInstance {
     GlyphId source_gid{};
     std::vector<unsigned> path;                 // Zero-based child ordinals from root.
     Affine local, placed;                       // Child to parent, child to final glyph frame.
     std::size_t contour_begin{}, contour_end{}; // Half-open range in flattened outline.
     std::uint16_t flags{};
-    Point encoded_offset; // Before the optional scaled-offset interpretation.
+    Point encoded_offset; // Raw xy arguments. Unused when attachment is present.
+    std::optional<PointAttachment> attachment{};
 };
 struct ComponentGraph {
     GraphEvidence evidence = GraphEvidence::unavailable;

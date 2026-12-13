@@ -1,4 +1,5 @@
 #include "glyf.hpp"
+#include "../geometry/quadratic_contour.hpp"
 #include <algorithm>
 #include <array>
 #include <cstring>
@@ -9,43 +10,6 @@
 
 namespace glyphometry::sfnt {
 namespace {
-
-Point middle(const Point &a, const Point &b) { return {(a.x + b.x) / 2, (a.y + b.y) / 2}; }
-
-// Insert implied on-curve points after the stored points have been varied.
-// Preserve zero-length lines between distinct indices for a variable glyph.
-// Removing those lines at just one location would change segment numbering.
-Contour quadratic_contour(std::span<const Point> points, std::span<const std::uint8_t> flags,
-                          bool keep_zero_lines) {
-    const bool first_on = (flags.front() & 1) != 0, last_on = (flags.back() & 1) != 0;
-    const Point initial = first_on ? points.front() : last_on ? points.back() : middle(points.back(), points.front());
-    Point current = initial;
-    const Point *pending = nullptr;
-    Contour segments;
-    for (std::size_t i = first_on ? 1 : 0; i < points.size(); ++i) {
-        const auto &p = points[i];
-        if (flags[i] & 1) {
-            if (pending)
-                segments.push_back({current, *pending, p});
-            else if (keep_zero_lines || current != p)
-                segments.push_back({current, p});
-            current = p;
-            pending = nullptr;
-        } else {
-            if (pending) {
-                auto implied = middle(*pending, p);
-                segments.push_back({current, *pending, implied});
-                current = std::move(implied);
-            }
-            pending = &p;
-        }
-    }
-    if (pending)
-        segments.push_back({current, *pending, initial});
-    else if (current != initial || (keep_zero_lines && first_on && points.size() > 1))
-        segments.push_back({current, initial});
-    return segments;
-}
 
 // A flag selects a big-endian word, a signed magnitude byte or no bytes.
 // The coefficients retain the used octets and zero any preceding bytes.
@@ -243,8 +207,9 @@ void append_contours(const SimpleGlyph &glyph, std::vector<Contour> &out, bool k
     std::size_t first = 0;
     for (const auto last : glyph.ends) {
         const auto n = last + 1 - first;
-        auto path = quadratic_contour(std::span(glyph.points).subspan(first, n),
-                                      std::span(glyph.flags).subspan(first, n), keep_zero_lines);
+        auto path = detail::quadratic_contour(n,
+            [&](std::size_t i) -> const Point & { return glyph.points[first + i]; },
+            [&](std::size_t i) { return (glyph.flags[first + i] & 1) != 0; }, keep_zero_lines);
         if (!path.empty())
             out.push_back(std::move(path));
         first = last + 1;

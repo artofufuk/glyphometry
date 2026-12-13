@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <fstream>
 #include <iostream>
+#include <utility>
 
 namespace {
 using namespace glyphometry;
@@ -76,13 +77,17 @@ j::object source(const SourcedOutline &s) {
     const auto &g = s.components;
     j::array nodes;
     for (const auto &n : g.instances) {
-        nodes.emplace_back(j::object{{"gid", n.source_gid},
-                                     {"path", j::value_from(n.path)},
-                                     {"contours", j::array{n.contour_begin, n.contour_end}},
-                                     {"local", affine(n.local)},
-                                     {"placed", affine(n.placed)},
-                                     {"flags", n.flags},
-                                     {"encoded_xy", pair(n.encoded_offset)}});
+        j::object node{{"gid", n.source_gid},
+                       {"path", j::value_from(n.path)},
+                       {"contours", j::array{n.contour_begin, n.contour_end}},
+                       {"local", affine(n.local)},
+                       {"placed", affine(n.placed)},
+                       {"flags", n.flags}};
+        if (n.attachment)
+            node["encoded_points"] = j::array{n.attachment->parent, n.attachment->child};
+        else
+            node["encoded_xy"] = pair(n.encoded_offset);
+        nodes.emplace_back(std::move(node));
     }
     const auto &ctx = s.source.selection;
     return {{"sha256", s.source.sha256},

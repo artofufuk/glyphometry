@@ -46,6 +46,8 @@ add_library(glyphometry STATIC
     src/geometry/grid_bounds.cpp
     src/geometry/atlas.cpp
     src/geometry/placement.cpp
+    src/geometry/quadratic_plan.cpp
+    src/geometry/truetype_plan.cpp
     src/geometry/glyph_tools.cpp
     src/geometry/master_hazards.cpp
     src/geometry/self_intersection.cpp
