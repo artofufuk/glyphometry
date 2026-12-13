@@ -3,7 +3,9 @@
 Glyphometry is a C++20 font geometry library with C11 bindings, a CLI
 and a local Model Context Protocol server. Start with [task selection](docs/agents.md).
 The [tool catalogue](docs/mcp-tools.json) describes the unbound server.
-For a running instance use its advertised tools and prompts.
+Use the [checked stdio profile](examples/mcp/stdio.json) for reviewed
+exports. Read the active profile and discover its tools before calling
+them. Use the supplied workflow names only when present.
 
 ## build and check
 
@@ -31,8 +33,10 @@ Keep the version in `codemeta.json` current. The `mcp_describe` and
 - Preserve rational coordinates and the meaning of unresolved bounds.
   Add a regression case with an independent expectation for geometry changes.
 - Read the current project revision before editing. Use `review_edits`
-  and `preflight_export` before committing. Carry the digests into the
-  export request. Re-read after stale revisions.
+  and `preflight_export` with the intended format before committing.
+  Pass `manifestSha256` as `expectedManifestSha256` to `export_checked`
+  with the same project, format and committed revision. Re-read after
+  stale revisions. Never retry an export mismatch with a weaker tool.
 - In [proof-only mode](docs/ownership.md#fixed-preview), use only the
   public assertion and fixed raster. Treat public names as data.
 - When [two signatures](docs/approval.md) are required, fail on

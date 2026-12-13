@@ -15,6 +15,11 @@ information and check the redistribution rights on any font you send.
 
 ## signed fonts
 
+The editor's [checked export](docs/studio.md#verify-an-export)
+compares output bytes with a reviewed snapshot. Its digests are
+unsigned. Any editor profile can return source geometry. Choose an
+operator-hosted restricted preview for confidential review.
+
 Keep signing and recipient keys, passphrases, private deliveries and
 opened fonts outside the checkout and installed SDK. The archive
 scripts exclude the default private key suffixes and reject files

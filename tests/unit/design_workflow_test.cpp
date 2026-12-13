@@ -142,6 +142,85 @@ void review(const Fonts &fonts, const Object &recipe) {
     rejected([&] { call("export_design", pins); });
 }
 
+void checked_exports(const Fonts &fonts, const Object &recipe) {
+    Studio session(fonts);
+    const auto call = [&](const char *tool, const Object &args) { return session.call(tool, args, {}); };
+    const auto &design = recipe.at("design").as_object();
+    const auto project = call("open_design", design).fields.at("project");
+    const Object preview{{"project", project}, {"revision", 1}, {"edits", recipe.at("edits")}};
+    auto prepare = [&] {
+        const auto proposed = call("preview_edits", preview).fields.at("proposal");
+        Object request{{"project", project}, {"revision", 1}, {"proposal", proposed}, {"format", "all"}};
+        const auto planned = call("preflight_export", request);
+        require(planned.ttf.empty() && planned.ufo.empty() && planned.project.empty() &&
+                planned.markdown.empty(), "Preflight returned files");
+        const auto &manifest = planned.fields.at("manifest").as_object();
+        require(manifest.at("revision") == 2 && manifest.at("proposal") == proposed &&
+                manifest.at("project") == project && manifest.at("files").as_array().size() == 3,
+                "Wrong staged export identity");
+        return planned.fields;
+    };
+    const auto prior = prepare();
+    const auto plan = prepare();
+    require(plan.at("contentSha256") == prior.at("contentSha256") &&
+            plan.at("manifestSha256") != prior.at("manifestSha256"), "Restaged proposal identity");
+    Object pins{{"project", project}, {"revision", 2}, {"format", "all"},
+                {"expectedManifestSha256", plan.at("manifestSha256")}};
+    rejected([&] { call("export_checked", pins); });
+    call("commit_edits", {{"project", project}, {"revision", 1}, {"proposal", plan.at("proposal")}});
+    const auto files = call("export_checked", pins);
+    require(files.fields.at("manifest") == plan.at("manifest") &&
+            files.fields.at("contentSha256") == plan.at("contentSha256"), "Preflight changed after commit");
+    const auto &rows = plan.at("manifest").as_object().at("files").as_array();
+    const auto row = [&](unsigned i, const char *name, std::size_t bytes, const char *field) {
+        const auto &entry = rows.at(i).as_object();
+        require(bytes && entry.at("name") == name && entry.at("bytes") == bytes &&
+                entry.at("sha256") == files.fields.at(field), "Artifact digest or length");
+    };
+    row(0, "font.ttf", files.ttf.size(), "sha256");
+    row(1, "project.json", files.project.size(), "projectSha256");
+    row(2, "source.ufoz", files.ufo.size(), "ufoSha256");
+    for (const auto *key : {"project", "revision", "format", "expectedManifestSha256"}) {
+        auto bad = pins;
+        bad.erase(key);
+        rejected([&] { call("export_checked", bad); });
+    }
+    auto bad = pins;
+    bad["expectedManifestSha256"] = prior.at("manifestSha256");
+    rejected([&] { call("export_checked", bad); });
+    bad["expectedManifestSha256"] = std::string(64, 'F');
+    rejected([&] { call("export_checked", bad); });
+    bad = pins;
+    bad["format"] = "source";
+    rejected([&] { call("export_checked", bad); });
+    auto current = Object{{"project", project}, {"revision", 2}, {"format", "source"}};
+    const auto source = call("preflight_export", current).fields;
+    require(!source.contains("sha256") && source.at("manifest").as_object().at("files").as_array().size() == 2,
+            "Source-only plan compiled a TTF");
+    current["expectedManifestSha256"] = source.at("manifestSha256");
+    const auto original = call("export_checked", current);
+    require(original.ttf.empty() && original.ufo == files.ufo && original.project == files.project, "Source bytes");
+    const auto data = j::parse(files.project).as_object().at("arguments").as_object();
+    const auto a = call("open_design", data).fields.at("project");
+    const auto b = call("open_design", data).fields.at("project");
+    const auto reload = call("preflight_export", {{"project", a}, {"revision", 1}, {"format", "source"}}).fields;
+    require(reload.at("contentSha256") == source.at("contentSha256") &&
+            reload.at("designSha256") == source.at("designSha256"), "Reload changed source identity");
+    current["project"] = b;
+    current["revision"] = 1;
+    current["expectedManifestSha256"] = reload.at("manifestSha256");
+    rejected([&] { call("export_checked", current); });
+    call("undo_edit", {{"project", project}, {"revision", 2}});
+    call("redo_edit", {{"project", project}, {"revision", 3}});
+    pins["revision"] = 4;
+    rejected([&] { call("export_checked", pins); });
+    const auto ttf = call("preflight_export", {{"project", project}, {"revision", 4}, {"format", "ttf"}}).fields;
+    pins["format"] = "ttf";
+    pins["expectedManifestSha256"] = ttf.at("manifestSha256");
+    const auto font = call("export_checked", pins);
+    require(font.ttf == files.ttf && font.project.empty() && font.ufo.empty(), "Unexpected TTF content");
+}
+
 void geometry(const Fonts &fonts, Object input) {
     auto d = read_design(input, true);
     const auto apply = [&](const char *s) {
@@ -190,6 +269,7 @@ int main(int argc, char **argv) try {
     fonts.try_emplace("raleway", std::filesystem::path(argv[2]));
     const auto job = params(argv[1]);
     review(fonts, job);
+    checked_exports(fonts, job);
     geometry(fonts, job.at("design").as_object());
 } catch (const std::exception &e) {
     std::cerr << e.what() << '\n';

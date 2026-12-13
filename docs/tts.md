@@ -32,7 +32,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
 cmake --build build --target glyphometry_tyq_cli glyphometry_tts_cli --parallel 2
 ~~~
 
-For an installed SDK, request `find_package(glyphometry 0.36 CONFIG
+For an installed SDK, request `find_package(glyphometry 0.37 CONFIG
 REQUIRED COMPONENTS tts)` and link `glyphometry::tts`. For an optional
 feature use `COMPONENTS core OPTIONAL_COMPONENTS tts` and check
 `glyphometry_tts_FOUND`. The [C++20 API](../include/glyphometry/tts.hpp)

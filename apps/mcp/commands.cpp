@@ -98,9 +98,10 @@ void extend_catalogue(j::array &tools) {
         const std::string_view method(name);
         if (method != "open_design" && method != "run_recipe" && method != "list_designs")
             schema.at("properties").as_object()["project"] = Object{{"type", "string"},
-                {"description", "Handle from open_design. Required with multiple projects."}};
+                {"description", "Handle from open_design or list_designs. Required for checked export, close and multiple projects."}};
+        const bool replaces_state = !read && method != "open_design";
         tools.push_back(Object{{"name", name}, {"description", description}, {"inputSchema", std::move(schema)},
-            {"annotations", Object{{"readOnlyHint", read}, {"openWorldHint", false}, {"destructiveHint", method == "close_design"}}}});
+            {"annotations", Object{{"readOnlyHint", read}, {"openWorldHint", false}, {"destructiveHint", replaces_state}}}});
     };
     add("open_design", "Start a local design and retain its project handle. Use an empty glyphs array for a blank project. "
         "Export before disconnect. Coordinates in design units, y up, on the 1/64 grid.", design, false);
@@ -136,9 +137,14 @@ void extend_catalogue(j::array &tools) {
     query["proposal"] = str;
     add("proof_text", "Render nominal LTR text in PNG and SVG with kerning, optionally from the reconstructed TTF curves.",
         record(std::move(query), {"text"}));
-    add("preflight_export", "Compile and check a revision or staged proposal. Return transfer metrics and hashes without files.",
-        record({{"revision", rev}, {"proposal", str}}, {"revision"}));
+    add("preflight_export", "Prepare a revision or staged proposal without returning files. Choose ttf (default), source or all. "
+        "Keep manifestSha256 for export_checked at manifest.revision after commit.",
+        record({{"revision", rev}, {"proposal", str}, {"format", formats}}, {"revision"}));
     const Object hash{{"type", "string"}, {"pattern", "^[0-9a-f]{64}$"}};
+    add("export_checked", "Export only if project, committed revision, format and every file match the preflight manifest. "
+        "On mismatch read the current design and run preflight again.",
+        record({{"revision", rev}, {"format", formats}, {"expectedManifestSha256", hash}},
+               {"project", "revision", "format", "expectedManifestSha256"}));
     add("export_design", "Return committed files in memory. Source gives UFO 3 ZIP and JSON. Default all. "
         "Pin the preflight designSha256 with expectedDesignSha256 or the compiled sha256 with expectedSha256 (ttf or all).",
         record({{"revision", rev}, {"format", formats}, {"expectedSha256", hash}, {"expectedDesignSha256", hash}}, {"revision"}));

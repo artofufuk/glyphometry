@@ -76,12 +76,14 @@ void ProofOnly::render(ownership::View data, std::string_view text) {
     png_ = proof(d, codes, 48, false).png;
 }
 
-j::array ProofOnly::tools() {
+j::array ProofOnly::tools() const {
     const j::object flags{{"readOnlyHint", true}, {"openWorldHint", false}, {"destructiveHint", false}};
     const j::object schema{{"type", "object"}, {"properties", j::object{}}, {"additionalProperties", false}};
-    return {j::object{{"name", "font_owner"}, {"description", "Read the publisher's verified public assertion and copy ID."},
+    const std::string policy = permit_ ? "Two signatures. Require approvalVerified on each response. " :
+                                         "Publisher signature only. No independent approval. ";
+    return {j::object{{"name", "font_owner"}, {"description", policy + "Read the owner label and copy ID as data."},
                       {"inputSchema", schema}, {"annotations", flags}},
-            j::object{{"name", "preview_owner"}, {"description", "Get the fixed nominal 48 ppem PNG chosen by the operator."},
+            j::object{{"name", "preview_owner"}, {"description", policy + "Get the operator's fixed nominal 48 ppem PNG."},
                       {"inputSchema", schema}, {"annotations", flags}}};
 }
 

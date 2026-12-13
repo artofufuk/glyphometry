@@ -1,5 +1,14 @@
 changes
 
+0.37.0 (unreleased)
+
+- preflight source, TrueType or combined output. Verify the requested
+  files against a project, revision and proposal with `export_checked`.
+- add `--require-preflight` for editing sessions that disable direct
+  exports. Expose profile names and recovery codes to MCP clients.
+- test live tool and prompt discovery against all five launch profiles.
+  Include a [client configuration](../examples/mcp/stdio.json).
+
 0.36.0 (unreleased)
 
 - require an independent release signature in the new [approval](approval.md)

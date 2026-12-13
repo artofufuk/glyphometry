@@ -18,7 +18,7 @@ public:
     ProofOnly(const std::filesystem::path &path, std::string_view trust, std::string_view text);
     ProofOnly(const std::filesystem::path &path, std::string_view checkpoint, std::string_view ticket,
               const std::filesystem::path &proof, std::string_view text);
-    static j::array tools();
+    j::array tools() const;
     Report call(std::string_view name, const j::object &args) const;
 private:
     void render(ownership::View data, std::string_view text);

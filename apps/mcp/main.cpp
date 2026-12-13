@@ -11,6 +11,10 @@ namespace fs = std::filesystem;
 namespace j = boost::json;
 using namespace glyphometry::mcp;
 
+bool direct_export(std::string_view name) {
+    return name == "export_design" || name == "build_font" || name == "run_recipe";
+}
+
 void bind_font(Fonts &fonts, const std::string &binding) {
     const auto split = binding.find('=');
     const auto alias = binding.substr(0, split);
@@ -73,7 +77,8 @@ void export_report(const Report &report, const fs::path &out) {
 
 int main(int argc, char **argv) try {
     Fonts fonts;
-    bool include_prompts = true;
+    Profile profile = Profile::studio;
+    bool checked = false;
 #ifdef GLYPHOMETRY_TYQ
     Publications publications;
     std::optional<ProofOnly> restricted;
@@ -84,6 +89,7 @@ int main(int argc, char **argv) try {
         const std::string_view option(argv[i]);
         if (option == "--help") {
             std::cout << "glyphometry-mcp --describe  Print the active tool and prompt catalogue as JSON.\n";
+            std::cout << "glyphometry-mcp --require-preflight  Only export_checked can return design files.\n";
             std::cout << "glyphometry-mcp [--font alias=path]... [--project project.json] [--request tool.json --out new-directory]\n";
 #ifdef GLYPHOMETRY_TYQ
             std::cout << "Optional signed fonts: --tyq alias=path tyq1Address[@sha256]\n";
@@ -91,6 +97,10 @@ int main(int argc, char **argv) try {
             std::cout << "Dual approval: --approved-preview FONT CHECKPOINT TICKET PROOF.gmp TEXT\n";
 #endif
             return 0;
+        }
+        if (option == "--require-preflight" && !checked) {
+            checked = true;
+            continue;
         }
         if (option == "--describe" && !describe) {
             describe = true;
@@ -103,16 +113,17 @@ int main(int argc, char **argv) try {
 #ifdef GLYPHOMETRY_TYQ
         else if (option == "--approved-preview" && !restricted && i + 4 < argc) {
             restricted.emplace(argv[i], argv[i+1], argv[i+2], argv[i+3], argv[i+4]);
-            include_prompts = false;
+            profile = Profile::approved_preview;
             i += 4;
         } else if (option == "--proof-only" && !restricted && i + 2 < argc) {
             restricted.emplace(argv[i], argv[i+1], argv[i+2]);
-            include_prompts = false;
+            profile = Profile::proof_only;
             i += 2;
         } else if (option == "--tyq") {
             if (i + 1 >= argc)
                 throw std::invalid_argument("Supply a trusted key after the TYQ binding");
             publications.bind(argv[i], argv[i + 1]);
+            profile = Profile::publications;
             ++i;
         }
 #endif
@@ -129,23 +140,38 @@ int main(int argc, char **argv) try {
     if (restricted && (!project.empty() || !fonts.empty() || !publications.empty()))
         throw std::invalid_argument("Use a restricted preview without project, font or TYQ bindings");
 #endif
+    if (checked) {
+        if (profile != Profile::studio)
+            throw std::invalid_argument("Use --require-preflight only with an editable studio");
+        profile = Profile::checked;
+    }
     const auto active_tools = [&] {
         auto tools = catalogue();
 #ifdef GLYPHOMETRY_TYQ
         if (restricted)
-            return ProofOnly::tools();
+            return restricted->tools();
         publications.advertise(tools);
 #endif
+        if (checked) {
+            for (auto it = tools.begin(); it != tools.end();) {
+                if (direct_export(string(it->as_object().at("name"))))
+                    it = tools.erase(it);
+                else
+                    ++it;
+            }
+        }
         return tools;
     };
     if (describe) {
         if (!request.empty() || !out.empty() || !project.empty())
             throw std::invalid_argument("Use --describe without a project, request or output path");
-        std::cout << j::serialize(describe_server(active_tools(), include_prompts)) << '\n';
+        std::cout << j::serialize(describe_server(active_tools(), profile)) << '\n';
         return 0;
     }
     Studio studio(fonts);
     const auto dispatch = [&](std::string_view name, const j::object &args, std::stop_token stop) {
+        if (checked && direct_export(name))
+            throw std::invalid_argument("Use preflight_export and export_checked in this studio");
 #ifdef GLYPHOMETRY_TYQ
         if (restricted)
             return restricted->call(name, args);
@@ -165,7 +191,7 @@ int main(int argc, char **argv) try {
     std::cin.tie(nullptr);
     return serve(std::cin, std::cout, active_tools(), [&](std::string_view name, const j::object &args, std::stop_token stop) {
         return result(dispatch(name, args, stop));
-    }, include_prompts);
+    }, profile);
 } catch (const std::exception &e) {
     std::cerr << "glyphometry-mcp: " << e.what() << '\n';
     return 1;

@@ -73,13 +73,15 @@ review. Tools work independently of prompt support.
    Both require the same revision and proposal.
    Use `undo_edit` or `redo_edit` with the latest revision. Each
    successful change advances the revision, even an undo.
-6. Call `export_design` with the current revision. The `format` can
+6. Call `export_checked` with the manifest digest, explicit project,
+   committed revision and preflight format. The `format` can
    be `source`, `ttf` or `all`. Source export works independently of
    TrueType fitting. Keep the returned project before `close_design`,
    which requires the explicit handle and revision and discards history.
 
 Up to four projects live in each running server or embedded instance.
-With a single open project the handle may be omitted except for close.
+With a single open project the handle may be omitted except for close
+and checked export.
 Handles expire at shutdown. Never depend on a client keeping the same
 server process alive. For a stateless host use `run_recipe` with
 `design`, optional `edits`, `format` and optional `proof` as in the
@@ -103,21 +105,46 @@ rows. A changed pair appears once on each side even when counts agree.
 Discarding an edit keeps the current revision and undo history.
 Restaging the same change creates a fresh proposal identifier.
 
-`preflight_export` compiles a candidate or the current revision in
-memory. It returns transfer metrics without any files. Its `designSha256`
-covers the serialized design including names and editor anchors.
-The `sha256` field covers the compiled TTF. Pass those values as
-`expectedDesignSha256` and `expectedSha256` on the committed export
-to reject mismatches. Source-only export accepts only the design pin.
-Use the server's digest directly. Whitespace or key ordering in a
-client's JSON serialization can change a locally computed digest.
+`preflight_export` prepares the requested files without releasing them.
+`ttf` is the default. Use `source` to check the UFO ZIP and reloadable
+project JSON independently of TrueType compilation, or `all` for all
+three. Check transfer metrics when a font is included. Keep the JSON
+for the original editor state. The UFO describes the editable outlines,
+anchors and spacing, and the TTF contains the compiled result.
+
+For a staged proposal, `revision` is the current revision and
+`manifest.revision` is the one expected after commitment. For an
+existing revision they agree. `export_checked` regenerates the same files
+from the committed snapshot. It returns them only if the manifest digest
+matches. Compare each decoded file with its name, byte count and SHA-256
+in `manifest.files`. Hash the UTF-8 project text including its final
+newline. Reports and proof images are outside this set.
+
+The manifest uses compact UTF-8 JSON. Field order for the content digest
+is `schema` (glyphometry-export/1), `format`, `designSha256`, `files`.
+Each row has `name`, `bytes`, `sha256` in that order. Files appear in
+order of font.ttf, project.json and source.ufoz, skipping absent files.
+`contentSha256` identifies this reproducible subset. `manifestSha256`
+also includes the appended `project`, `revision` and `proposal` fields.
+The last is empty for an initial snapshot or after undo or redo.
+Copy the exact digest from the preflight result. A reloaded project gets
+a new handle and needs a fresh preflight even if all bytes match.
+
+Start with `--require-preflight` for a checked session. Direct
+`build_font`, `run_recipe` and `export_design` calls are unavailable.
+This prevents accidental unchecked file export. The editor still exposes
+drawings, proofs and project data. Use a [restricted preview](approval.md#limited-review)
+to withhold outlines. An export digest carries no publishing authority.
+For compatibility the default studio retains `export_design`, which
+accepts optional `expectedDesignSha256` and TTF `expectedSha256` pins.
 
 ## compare a pair before accepting it
 
 Start the server with the sample `--project trial/project.json`. The
 following objects are the parameters of successive `tools/call`
 requests. Use the actual handle from `list_designs` in place of
-`P`, and the proposal from `preview_edits` in place of `Q`.
+`P`, the proposal from `preview_edits` in place of `Q`, and the exact
+`manifestSha256` from `preflight_export` in place of `H`.
 
 ~~~json
 {"name":"list_designs","arguments":{}}
@@ -132,7 +159,7 @@ Skip preview when the edit list is empty.
 ~~~json
 {"name":"preview_edits","arguments":{"project":"P","revision":1,"edits":[{"op":"kern","left":65,"right":86,"adjustment":-160}]}}
 {"name":"review_edits","arguments":{"project":"P","revision":1,"proposal":"Q"}}
-{"name":"preflight_export","arguments":{"project":"P","revision":1,"proposal":"Q"}}
+{"name":"preflight_export","arguments":{"project":"P","revision":1,"proposal":"Q","format":"all"}}
 {"name":"proof_text","arguments":{"project":"P","text":"AV","ppem":24,"grid":true,"guides":false}}
 {"name":"proof_text","arguments":{"project":"P","proposal":"Q","text":"AV","ppem":24,"grid":true,"guides":false}}
 ~~~
@@ -144,7 +171,7 @@ the current design intact. To keep an approved change, send
 
 ~~~json
 {"name":"commit_edits","arguments":{"project":"P","revision":1,"proposal":"Q"}}
-{"name":"export_design","arguments":{"project":"P","revision":2}}
+{"name":"export_checked","arguments":{"project":"P","revision":2,"format":"all","expectedManifestSha256":"H"}}
 ~~~
 
 ## edit vocabulary

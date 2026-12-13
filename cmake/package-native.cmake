@@ -38,13 +38,13 @@ file(COPY "${root}/evidence/motion-release/three-dot-motion.pdf" DESTINATION "${
 file(ARCHIVE_EXTRACT INPUT "${root}/evidence/natural-corpus/difference-replay.zip"
     DESTINATION "${data}/examples"
     PATTERNS "bangers/494-505.inputs.json" "bangers/494-505.proof.json")
-file(COPY "${root}/examples/typeface" DESTINATION "${stage}/${name}/examples"
+file(COPY "${root}/examples/typeface" "${root}/examples/mcp" DESTINATION "${stage}/${name}/examples"
     FILES_MATCHING PATTERN "*.json")
 if(EXISTS "${PREFIX}/include/glyphometry/studio.h")
     file(COPY "${root}/examples/studio-client/CMakeLists.txt" "${root}/examples/studio-client/main.c"
         DESTINATION "${stage}/${name}/examples/studio-client")
 endif()
-file(COPY "${root}/LICENSE" "${root}/VALIDATION.md" "${root}/SECURITY.md" "${root}/llms.txt"
+file(COPY "${root}/LICENSE" "${root}/VALIDATION.md" "${root}/SECURITY.md" "${root}/llms.txt" "${root}/codemeta.json"
     DESTINATION "${stage}/${name}")
 file(COPY "${root}/docs/ink.md" "${root}/docs/shapes.md" "${root}/docs/sweep.md"
     "${root}/docs/contact.md" "${root}/docs/area.md" "${root}/docs/joins.md"
@@ -59,6 +59,7 @@ run from the package directory
 
 bin/glyphometry --version
 bin/glyphometry-mcp --describe
+bin/glyphometry-mcp --require-preflight --describe
 bin/glyphometry-mcp --request share/glyphometry/examples/typeface/studio.json --out studio
 bin/glyphometry-mcp --request share/glyphometry/examples/typeface/design.json --out kesit
 bin/glyphometry-mcp --font kesit=kesit/font.ttf --request share/glyphometry/examples/typeface/measure.json --out measures

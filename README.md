@@ -1,16 +1,21 @@
 # glyphometry
 
-Glyphometry is a C++20 font geometry library with a C11 interface,
-command line tools and a local Model Context Protocol (MCP) server.
-Measure Bézier outlines in rational design coordinates, compare glyphs
-across font versions and check spacing across a variable font axis.
-A separate verifier replays geometric certificates.
+Glyphometry is a C++20 font geometry library and a local Model Context
+Protocol (MCP) server for type design. Measure Bézier outlines, compare
+glyphs across releases, check kerning in variable fonts and export
+editable UFO 3 sources or static TrueType fonts. The C11 interface and
+command line tools use the same geometry engine. A separate verifier
+replays geometric certificates.
+
+For agent integrations start with the [task guide](docs/agents.md),
+[stdio configuration](examples/mcp/stdio.json) and
+[machine-readable tool catalogue](docs/mcp-tools.json).
 
 - [Read fonts](docs/font-access.md) and select faces in TTC and OTC collections.
   The reader supports static and variable TrueType and a subset of static CFF1.
 - [Build a font](#build-a-font) from drawings or [edit a design and export UFO](docs/studio.md)
   through the local studio.
-- [Connect an agent](docs/agents.md) and inspect the [MCP tool schemas](docs/mcp-tools.json).
+- [Check an export](docs/studio.md#verify-an-export) against the reviewed revision and file digests.
 - [Sign an ownership claim](docs/ownership.md) or share a fixed PNG preview.
 - [Require two independent keys](docs/approval.md) and withdraw a particular copy.
 - [Sign optical sizes](docs/tyq.md) and [encrypt a font for one recipient](docs/tts.md).
@@ -30,7 +35,7 @@ cmake --install build --prefix "$PWD/install"
 ## use with cmake
 
 ```cmake
-find_package(glyphometry 0.36 CONFIG REQUIRED COMPONENTS core)
+find_package(glyphometry 0.37 CONFIG REQUIRED COMPONENTS core)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry)
 ```
 
@@ -40,21 +45,24 @@ shared C11 library.
 
 ## edit with a local agent
 
-The [studio](docs/studio.md) exposes 22 MCP tools and three review prompts.
+The [studio](docs/studio.md) exposes 23 MCP tools and three review prompts.
 An agent can inspect stems and counters, stage node edits, attach marks,
 fit pair spacing, remap characters and compare proofs before committing.
-Review the source changes and preflight the compiled font. Use the
-returned digests to check the final export. Keep the drawings as UFO 3
-or compile a TrueType font with horizontal GPOS kerning.
+Review the source changes and preflight the intended output format.
+`export_checked` verifies the project, revision and file digests before
+returning the font or source. Use `--require-preflight` to disable
+direct exports. This leaves 20 tools for editing and checked delivery.
 
 ~~~sh
 build/glyphometry-mcp --describe
 build/glyphometry-mcp --request examples/typeface/studio.json --out trial
-build/glyphometry-mcp --project trial/project.json
+build/glyphometry-mcp --require-preflight --project trial/project.json
 ~~~
 
-The first command prints the active schemas, protocol versions and
-limits as JSON. The last command starts the stdio server. For in-process calls, enable
+The first command prints the default workflows and schemas as JSON.
+The last starts the checked studio. Discover its active tools with
+`tools/list` or run `--require-preflight --describe` separately.
+For in-process calls, enable
 both the CLI and shared C API and link the [C11 client](examples/studio-client)
 with `glyphometry::studio`.
 

@@ -1,3 +1,39 @@
+# glyphometry 0.37.0 development checks
+
+All 132 Release tests passed on macOS arm64 with Apple Clang 17,
+Boost 1.92 and OpenSSL 4.1.0, including the shared C API and experiments.
+Six installed SDK configurations passed seven consumer checks.
+A second build with Clang 22.1.8 and OpenSSL 3.6.3 passed 18 focused
+checks under AddressSanitizer and UndefinedBehaviorSanitizer with leak
+detection disabled.
+
+The [workflow tests](tests/unit/design_workflow_test.cpp) check the
+three export formats, a staged preflight, missing fields, superseded
+proposals, cross-project mixups, reloading, undo and redo. The
+[discovery checks](tests/cli/profile.cmake) compare live tools and
+prompts with the local catalogue, both MCP negotiation paths and the
+profile counts in the task guide. They cover studio, studio-checked,
+studio-tyq, proof-only and approved-preview.
+
+A separate local stdio client started two fresh checked servers using
+the [example configuration](examples/mcp/stdio.json). It opened the
+design from the [studio example](examples/typeface/studio.json),
+staged its edits, reviewed and preflighted all three files and committed
+the proposal. The client decoded each resource and independently
+recomputed SHA-256 over the bytes and both manifest representations.
+Both runs had identical content and distinct session manifests.
+
+~~~text
+font.ttf       1612 bytes
+project.json   2416 bytes
+source.ufoz   11035 bytes
+contentSha256 305078d00001784529ec710ae488bc8f04c8730590391bcf7e118ba2631da04b
+~~~
+
+The same client saw STALE_REVISION before commit, STALE_PROPOSAL for
+an unknown proposal and MANIFEST_MISMATCH for a changed or previous
+session digest. Each error response contained no files.
+
 # glyphometry 0.36.0 development checks
 
 All 132 Release tests passed locally on macOS arm64 with Apple Clang 17,

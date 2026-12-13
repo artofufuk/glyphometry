@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "glyphometry": {
+      "command": "glyphometry-mcp",
+      "args": ["--require-preflight"]
+    }
+  }
+}

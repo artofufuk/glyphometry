@@ -8,6 +8,11 @@ Boost.JSON implementation as the other command line tools.
 
 For incremental editing, project handles, named anchors, kerning,
 proof images and UFO output, see the [studio workflow](studio.md).
+Use the [checked configuration](../examples/mcp/stdio.json) for
+revision-bound file export. `--require-preflight` accepts reference
+fonts and projects. It cannot be combined with TYQ or limited review.
+Check the [active profile](agents.md#select-a-profile) before choosing
+a workflow.
 
 With a [verified TYQ publication](tyq.md#mcp) at startup, two more
 tools expose program bounds and render signed-source TTF instances.
