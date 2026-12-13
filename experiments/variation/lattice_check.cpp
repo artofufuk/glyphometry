@@ -103,14 +103,14 @@ bool run(const Path &path) {
     for (const auto scale : {1u, 16u}) {
         checked(FT_Set_Pixel_Sizes(ref.face, 0, scale * ref.face->units_per_EM), "set ppem");
         for (std::size_t i = 0; i < count; ++i) {
-            const FixedGlyph glyph(font.glyph(static_cast<GlyphId>(i)), scale);
+            const auto glyph = font.fixed_glyph(static_cast<GlyphId>(i), scale);
             for (const auto &position : positions)
                 check(glyph, ref.face, position, inventory);
         }
         const int first = weight->minimum < weight->default_value ? -16384 : 0;
         const int last = weight->maximum > weight->default_value ? 16384 : 0;
         for (const auto gid : selection) {
-            const FixedGlyph selected(font.glyph(gid), scale);
+            const auto selected = font.fixed_glyph(gid, scale);
             auto position = positions.at(4);
             for (int k = first; k <= last; ++k) {
                 position[index] = static_cast<std::int16_t>(k);

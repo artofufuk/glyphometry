@@ -1,6 +1,7 @@
 #include "../fixtures/variable_font.hpp"
 #include <glyphometry/deviation.hpp>
 
+#include <algorithm>
 #include <array>
 #include <iostream>
 #include <random>
@@ -101,13 +102,20 @@ void agreement() {
         for (unsigned i = 0; i < 16; ++i) {
             const auto glyph = font.glyph(i % 3 == 0 ? 1 : 2);
             const unsigned scale = i % 2 ? 16 : 1;
-            const FixedGlyph fast(glyph, scale);
+            const auto fast = font.fixed_glyph(glyph.glyph_id(), scale);
+            const FixedGlyph converted(glyph, scale);
             const auto tick = [&] { return static_cast<std::int16_t>(static_cast<int>(generator() % 32769) - 16384); };
             LatticeOptions q;
             q.axis = (i / 2) % 2;
             q.first = i < 4 ? 8179 : std::min<std::int16_t>(tick(), 16352);
             q.last = static_cast<std::int16_t>(q.first + 4 + generator() % 29);
             q.fixed = {tick(), tick()};
+            std::vector<FixedPoint> direct(fast.point_count()), original(converted.point_count());
+            fast.evaluate(q.fixed, direct);
+            converted.evaluate(q.fixed, original);
+            require(direct == original && fast.evaluation_work() == converted.evaluation_work() &&
+                    std::ranges::equal(fast.ends(), converted.ends()) &&
+                    std::ranges::equal(fast.flags(), converted.flags()), "direct and converted programs differ");
             q.threshold = Rational(i % 5, 256);
             q.bits = 32;
             DeviationOptions model;
@@ -135,7 +143,11 @@ void agreement() {
 }
 
 void invalid() {
-    const auto glyph = VariableFont(variable_font()).glyph(1);
+    const VariableFont font(variable_font());
+    const auto glyph = font.glyph(1);
+    rejects<std::out_of_range>([&] { (void)font.fixed_glyph(3); });
+    rejects([&] { (void)font.fixed_glyph(1, 0); });
+    rejects([&] { (void)font.fixed_glyph(1, 66); });
     const FixedGlyph fast(glyph);
     rejects([&] { (void)FixedGlyph(glyph, 0); });
     rejects([&] { (void)FixedGlyph(glyph, 66); });

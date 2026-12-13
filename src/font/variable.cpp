@@ -26,6 +26,7 @@ constexpr std::size_t tuple_budget = 524288;
 struct Compiler {
     const sfnt::VariableTables &tables;
     const sfnt::Gvar &gvar;
+    sfnt::DeltaMode mode;
     std::vector<GlyphId> ancestors{};
     std::size_t visits{}, points{}, remaining = tuple_budget;
 
@@ -48,7 +49,7 @@ struct Compiler {
         if (count >= 0) {
             auto &simple = program.simple;
             simple = sfnt::read_simple(glyph, static_cast<unsigned>(count), points);
-            program.tuples = gvar.decode(id, simple.points, simple.ends, false, remaining);
+            program.tuples = gvar.decode(id, simple.points, simple.ends, false, remaining, mode);
             return program;
         }
         if (count != -1)
@@ -68,7 +69,7 @@ struct Compiler {
         if (instructions)
             cursor.skip(cursor.u16());
         ancestors.pop_back();
-        program.tuples = gvar.decode(id, offsets, {}, true, remaining);
+        program.tuples = gvar.decode(id, offsets, {}, true, remaining, mode);
         return program;
     }
 };
@@ -290,6 +291,15 @@ struct VariableFont::Impl {
         for (const auto &a : space.axes())
             domains.push_back({a.minimum < a.default_value ? -1 : 0, a.default_value < a.maximum ? 1 : 0});
     }
+
+    VariableGlyph::Impl compile(GlyphId id, sfnt::DeltaMode mode) const {
+        if (id >= source.glyph_count())
+            throw std::out_of_range("Glyph ID is outside the font inventory");
+        Compiler compiler{tables, gvar, mode};
+        auto root = compiler.compile(id);
+        const auto work = compiler.visits + compiler.points + (tuple_budget - compiler.remaining);
+        return {id, source.units_per_em(), domains, std::move(root), compiler.points, work};
+    }
 };
 
 VariableFont::VariableFont(const std::filesystem::path &path) : VariableFont(Font(path)) {}
@@ -299,17 +309,11 @@ const Font &VariableFont::font() const noexcept { return impl_->source; }
 const AxisSpace &VariableFont::space() const noexcept { return impl_->space; }
 
 VariableGlyph VariableFont::glyph(GlyphId id) const {
-    if (id >= font().glyph_count())
-        throw std::out_of_range("Glyph ID is outside the font inventory");
-    Compiler compiler{impl_->tables, impl_->gvar};
-    auto result = std::make_shared<VariableGlyph::Impl>();
-    result->id = id;
-    result->upem = font().units_per_em();
-    result->domains = impl_->domains;
-    result->root = compiler.compile(id);
-    result->point_count = compiler.points;
-    result->work = compiler.visits + compiler.points + (tuple_budget - compiler.remaining);
-    return VariableGlyph(std::move(result));
+    return VariableGlyph(std::make_shared<VariableGlyph::Impl>(impl_->compile(id, sfnt::DeltaMode::interpolate)));
+}
+
+FixedGlyph VariableFont::fixed_glyph(GlyphId id, unsigned ppem_scale) const {
+    return FixedGlyph(impl_->compile(id, sfnt::DeltaMode::references_only), ppem_scale);
 }
 
 Outline VariableFont::outline(GlyphId id, const std::map<std::string, Rational> &coordinates) const {

@@ -71,6 +71,8 @@ if(ACCESS)
     if(TIMING)
         execute_process(COMMAND "${BIN}/glyphometry-access-benchmark" ${paths}
             OUTPUT_FILE "${WORK}/access-timing.txt" COMMAND_ERROR_IS_FATAL ANY)
+        execute_process(COMMAND "${BIN}/glyphometry-sweep-benchmark" ${paths}
+            OUTPUT_FILE "${WORK}/sweep-timing.txt" COMMAND_ERROR_IS_FATAL ANY)
     endif()
 endif()
 if(TIMING)

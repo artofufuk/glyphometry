@@ -22,6 +22,10 @@ struct VariationTuple {
     bool private_points{};
 };
 
+// Fixed evaluation interpolates displaced points after scalar rounding.
+// Its compiler only consumes the original references in sparse tuples.
+enum class DeltaMode { interpolate, references_only };
+
 [[nodiscard]] Rational tuple_scalar(std::span<const TupleAxis> support, std::span<const Rational> normalized);
 
 [[nodiscard]] Rational sampled_scalar(std::span<const TupleAxis> support, std::span<const Rational> normalized,
@@ -40,7 +44,8 @@ public:
     // Each dense delta vector appends the four phantom points.
     [[nodiscard]] std::vector<VariationTuple> decode(unsigned gid, std::span<const Point> base,
                                                       std::span<const unsigned> ends, bool composite,
-                                                      std::size_t &remaining) const;
+                                                      std::size_t &remaining,
+                                                      DeltaMode mode = DeltaMode::interpolate) const;
 
 private:
     unsigned axes_;

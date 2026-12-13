@@ -542,7 +542,7 @@ int clip(const VariableFont &font, const std::string &selector, const Options &o
     ClipOptions scan{range.axis, range.first, range.last, range.fixed, std::nullopt};
     std::size_t affected = 0, outside = 0;
     for (auto i = first; i < end; ++i) {
-        const FixedGlyph glyph(font.glyph(static_cast<GlyphId>(i)), options.sampling.ppem_scale);
+        const auto glyph = font.fixed_glyph(static_cast<GlyphId>(i), options.sampling.ppem_scale);
         if (options.box && !scan.box)
             scan.box = clip_box(*options.box, glyph.scale());
         const auto result = clip_profile(glyph, scan);
@@ -588,10 +588,10 @@ int deviations(const VariableFont &font, const std::string &selector, const Opti
     std::size_t above = 0;
     for (auto i = first; i < end; ++i) {
         const auto id = static_cast<GlyphId>(i);
-        const auto glyph = font.glyph(id);
         const auto result = [&] {
             if (options.lattice)
-                return lattice_deviation(FixedGlyph(glyph, options.sampling.ppem_scale), lattice);
+                return lattice_deviation(font.fixed_glyph(id, options.sampling.ppem_scale), lattice);
+            const auto glyph = font.glyph(id);
             if (sampled)
                 return sampled_deviation(glyph, model, options.sampling, additional);
             return interpolation_deviation(glyph, model);

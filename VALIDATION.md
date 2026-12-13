@@ -10,12 +10,12 @@ arm64. The release compiler was Apple Clang 17 with optimization enabled.
 
 ```text
 operation                           0.23.0 us    0.22.0 us    paired speedup
-file, variable font                    33.30      1608.65             45.79
-file, variable font and lookup         33.63      1616.06             46.48
-file, all metadata                    275.24      1609.43              5.43
-memory, variable font                  18.30      1530.02             78.62
-memory, variable font and lookup       18.10      1559.47             80.10
-memory, all metadata                  254.90      1540.69              5.88
+file, variable font                     33.53      1611.18           46.374
+file, variable font and lookup          33.99      1605.85           45.343
+file, all metadata                     273.27      1612.98            5.484
+memory, variable font                   18.39      1557.68           77.215
+memory, variable font and lookup        18.19      1538.53           78.906
+memory, all metadata                   254.80      1558.85            5.725
 ```
 
 Each row starts by constructing a fresh VariableFont. The lookup selects
@@ -29,12 +29,12 @@ compilation, rendering and destruction of the resulting object.
 
 ```text
 operation                        glyphometry us   freetype us    paired speedup
-file, character coverage                  14.74         18.95              1.32
-memory, character coverage                 2.23          4.54              2.13
-file, full open                           33.30         19.59              0.59
-memory, full open                         18.30          4.84              0.25
-file, full open, lookup and axes          33.63         19.53              0.58
-memory, full open, lookup and axes        18.10          5.17              0.27
+file, character coverage                14.93        19.22            1.297
+memory, character coverage               2.25         4.56            2.086
+file, full open                         33.53        20.04            0.589
+memory, full open                       18.39         4.86            0.254
+file, full open, lookup and axes        33.99        19.98            0.581
+memory, full open, lookup and axes      18.19         5.19            0.273
 ```
 
 The coverage task starts from a path or byte span and ends with the
@@ -52,10 +52,10 @@ matter when choosing an API.
 
 ```text
 operation                        glyphometry ns   freetype ns    paired speedup
-stored points, static                     18.20         32.18              1.78
-stored points, changing weight           165.87        968.51              5.50
-continuous trace, static                  75.04        124.96              1.65
-continuous trace, changing weight        233.84       1040.55              4.33
+stored points, static                   18.42        32.70            1.795
+stored points, changing weight         171.43       977.52            5.423
+continuous trace, static                76.49       125.86            1.653
+continuous trace, changing weight      232.53      1060.12            4.312
 ```
 
 For the first two rows, control_bounds and FT_Outline_Get_CBox both
@@ -76,11 +76,40 @@ Glyphometry on all 30 fonts. Each program checks point identity and
 the control rectangle before timing. Output checksums consume each
 coordinate and the two control methods must match in every round.
 
+## changing weight with setup included
+
+The [sweep benchmark](experiments/variation/sweep_benchmark.cpp)
+opens a fresh font for each timed sweep, evaluates all selected glyphs
+at each weight and closes the font. It includes compilation through
+`VariableFont::fixed_glyph`, evaluation buffers and control boxes.
+FreeType sets the blend once per weight for all glyphs. It uses a
+shared library instance, unhinted outlines and one pixel per font unit.
+Both sides receive the same glyph IDs and normalized locations, with
+output arrays allocated before timing. One location uses the high
+endpoint. Longer sweeps include both reachable endpoints. A location
+is one complete pass over the selected glyphs of a font.
+
+```text
+locations    glyphometry us    freetype us    paired speedup    faster fonts
+        1            171.92          40.02             0.264            0/30
+       17            195.12         165.67             0.943           13/30
+       65            278.18         547.98             2.101           30/30
+      257            610.77        2082.78             3.416           30/30
+     1025           1891.79        8282.76             4.438           30/30
+```
+
+Times are per sweep per font. The eight rounds alternate execution
+order. Across three runs, 8255520 paired control boxes including
+repeats matched coordinate by coordinate. Short sweeps can favour
+FreeType because the fixed program has a setup cost. The counts above
+are measured samples. They do not establish a universal crossover.
+
 ## protocol and checks
 
 Three serial benchmark runs used the same 30 files. For each input,
 we rotated the position of each method in the timing order. Access
-had 14 rounds per run and box computation had eight. The 0.22.0
+had 14 rounds per run. The box and sweep benchmarks had eight each.
+The 0.22.0
 access binary used the same source with GLYPHOMETRY_BASELINE defined,
 linked to the published 0.22.0 headers and static libraries. It skips
 the new coverage API. The runs alternated the order of the two binaries.
@@ -100,6 +129,13 @@ and control-box branches. The same inventory matched. For message
 lengths 0 through 4096, the Arm and portable digest implementations
 also matched an independent SHA-256 calculation.
 
+The direct grid compiler skips interpolation of rational deltas that
+would be discarded by the fixed evaluator. The [lattice tests](tests/unit/lattice_test.cpp)
+compare both compilation paths and replay sampled rational results.
+The three complete axis scans described below were repeated with this
+compiler. Their JSON and independent replay reports matched 0.22.0
+byte for byte across all 69587095 glyph locations.
+
 ## reproduce
 
 ```sh
@@ -118,7 +154,8 @@ and [the additional list](experiments/variation/box-fonts.txt).
 It downloads any missing files. Omit INVENTORY_ONLY for the three full
 axis scans. For the published timings run the access binary on all 30
 paths in alphabetical order as one process, then the box binary once
-per path. Repeat three times with other work idle. Use the access
+per path. Run `glyphometry-sweep-benchmark` with all paths in the same
+order. Repeat three times with other work idle. Use the access
 binary's --inventory option for the untimed Unicode check. The
 [validation package](https://github.com/artofufuk/glyphometry/releases/tag/v0.23.0)
 includes the raw timings, inventories, tests and replay results.

@@ -14,10 +14,11 @@ constexpr Integer one = 65536;
 constexpr int axis_scale = 16384;
 
 std::int32_t integral(const Rational &x) {
-    if (denominator(x) != 1 || x < std::numeric_limits<std::int32_t>::min() ||
-        x > std::numeric_limits<std::int32_t>::max())
+    const auto n = numerator(x);
+    if (denominator(x) != 1 || n < std::numeric_limits<std::int32_t>::min() ||
+        n > std::numeric_limits<std::int32_t>::max())
         throw Unsupported("Stored coordinate or delta exceeds the fixed evaluator range");
-    return x.convert_to<std::int32_t>();
+    return n.convert_to<std::int32_t>();
 }
 
 int tick(const Rational &x) { return integral(x * axis_scale); }
@@ -128,6 +129,10 @@ struct Layout {
         for (auto end : simple.ends)
             ends.push_back(static_cast<unsigned>(start) + end);
         flags.insert(flags.end(), simple.flags.begin(), simple.flags.end());
+        node.base.reserve(simple.points.size());
+        node.components.reserve(source.components.size());
+        node.children.reserve(source.children.size());
+        node.tuples.reserve(source.tuples.size());
         for (const auto &p : simple.points)
             node.base.push_back(stored(p));
         for (const auto &part : source.components) {
@@ -268,8 +273,9 @@ struct FixedGlyph::Impl {
     Node root;
 };
 
-FixedGlyph::FixedGlyph(const VariableGlyph &glyph, unsigned ppem_scale) {
-    const auto &source = *glyph.impl_;
+FixedGlyph::FixedGlyph(const VariableGlyph &glyph, unsigned ppem_scale) : FixedGlyph(*glyph.impl_, ppem_scale) {}
+
+FixedGlyph::FixedGlyph(const VariableGlyph::Impl &source, unsigned ppem_scale) {
     if (!ppem_scale || ppem_scale > 65535u / source.upem)
         throw std::invalid_argument("Invalid ppem scale for units per em");
     auto result = std::make_shared<Impl>();

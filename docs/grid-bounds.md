@@ -49,7 +49,7 @@ int main(int argc, char **argv) {
     if (argc != 2)
         return 2;
     const glyphometry::VariableFont font(argv[1]);
-    const glyphometry::FixedGlyph glyph(font.glyph(1043));
+    const auto glyph = font.fixed_glyph(1043);
     glyphometry::ClipOptions options;
     options.axis = 0;    // Raleway wght
     options.first = 0;

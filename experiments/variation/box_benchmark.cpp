@@ -4,6 +4,7 @@
 #include <chrono>
 #include <iostream>
 #include <string>
+#include <utility>
 
 namespace {
 using namespace glyphometry;
@@ -13,7 +14,7 @@ using Clock = std::chrono::steady_clock;
 struct Input {
     FixedGlyph glyph;
     std::vector<FixedPoint> points;
-    explicit Input(const VariableGlyph &g) : glyph(g), points(glyph.point_count()) {}
+    explicit Input(FixedGlyph g) : glyph(std::move(g)), points(glyph.point_count()) {}
 };
 
 std::int64_t nanos(Clock::time_point start) {
@@ -52,7 +53,7 @@ void run(const Path &path) {
     start = Clock::now();
     std::vector<Input> inputs;
     for (auto id : ids)
-        inputs.emplace_back(font.glyph(id));
+        inputs.emplace_back(font.fixed_glyph(id));
     const auto compile = nanos(start);
     std::size_t points{};
     for (auto &[g, out] : inputs) {

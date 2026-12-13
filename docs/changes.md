@@ -2,6 +2,8 @@ changes
 
 0.23.0
 
+- compile directly for the 26.6 grid with `VariableFont::fixed_glyph`.
+  use this path for clip profiles and lattice deviation scans.
 - add [`FontCoverage` and `Font::glyph_id`](font-access.md) for direct
   character lookup. use the same compact index in C11 and CLI selection.
 - validate character ranges and post names on open. share the full

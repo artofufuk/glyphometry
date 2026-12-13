@@ -153,7 +153,7 @@ void sweep(const Path &path) {
     std::size_t outside{}, affected{}, instances{}, stored{}, empty{}, runs{};
     for (std::size_t i = 0; i < font.font().glyph_count(); ++i) {
         const auto id = static_cast<GlyphId>(i);
-        const FixedGlyph glyph(font.glyph(id));
+        const auto glyph = font.fixed_glyph(id);
         const auto check = clip_profile(glyph, q);
         const auto &profile = check.profile.value();
         std::vector<glyphometry::FixedPoint> points(glyph.point_count());
@@ -248,7 +248,7 @@ bool run(const Path &path) {
     std::size_t stored{}, empty{}, anchors{};
     for (std::size_t i = 0; i < font.font().glyph_count(); ++i) {
         const auto id = static_cast<GlyphId>(i);
-        const FixedGlyph glyph(font.glyph(id));
+        const auto glyph = font.fixed_glyph(id);
         std::vector<glyphometry::FixedPoint> points(glyph.point_count());
         for (std::size_t k = 0; k < positions.size(); ++k)
             try {

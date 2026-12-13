@@ -78,6 +78,8 @@ public:
     void evaluate(std::span<const std::int16_t> ticks, std::span<FixedPoint> output) const;
 
 private:
+    FixedGlyph(const VariableGlyph::Impl &source, unsigned ppem_scale);
+    friend class VariableFont;
     struct Impl;
     std::shared_ptr<const Impl> impl_;
 };
@@ -114,6 +116,8 @@ public:
     [[nodiscard]] const Font &font() const noexcept;
     [[nodiscard]] const AxisSpace &space() const noexcept;
     [[nodiscard]] VariableGlyph glyph(GlyphId id) const;
+    // Compile directly for the grid when no rational outline is needed.
+    [[nodiscard]] FixedGlyph fixed_glyph(GlyphId id, unsigned ppem_scale = 1) const;
 
     // User coordinates by axis tag. Missing axes take their defaults.
     [[nodiscard]] Outline outline(GlyphId id, const std::map<std::string, Rational> &coordinates = {}) const;

@@ -308,7 +308,7 @@ int main(int argc, char **argv) {
     using namespace glyphometry;
     if (argc != 2) return 2;
     const VariableFont font(argv[1]);
-    const FixedGlyph glyph(font.glyph(662));
+    const auto glyph = font.fixed_glyph(662);
     LatticeOptions q;
     q.axis = 0;
     q.first = 0;
@@ -326,6 +326,12 @@ int main(int argc, char **argv) {
 ```
 
 `FixedGlyph` owns a compiled 26.6 program. Keep it across queries.
+Use `font.fixed_glyph(id, scale)` when only grid positions are needed.
+This skips exact interpolation of sparse tuple deltas. The grid evaluator
+interpolates after scaling, when the displaced slopes are known. If you
+already have a `VariableGlyph`, construct `FixedGlyph(glyph, scale)` to
+reuse its decoded data. Both paths default to a scale multiplier of one.
+
 Supply one signed post-avar tick per axis in `fvar` order. Each unit
 has 16384 ticks. An axis whose default is its minimum has no negative
 side. A default at the maximum leaves no positive side. In a lattice

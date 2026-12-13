@@ -255,7 +255,7 @@ Gvar::Gvar(Bytes table, unsigned axes, unsigned glyph_count) : axes_(axes) {
 }
 
 std::vector<VariationTuple> Gvar::decode(unsigned gid, std::span<const Point> base, std::span<const unsigned> ends,
-                                          bool composite, std::size_t &remaining) const {
+                                          bool composite, std::size_t &remaining, DeltaMode mode) const {
     if (gid >= offsets_.size() - 1)
         throw std::out_of_range("Glyph ID outside gvar inventory");
     check_layout(base.size(), ends, composite);
@@ -301,7 +301,7 @@ std::vector<VariationTuple> Gvar::decode(unsigned gid, std::span<const Point> ba
         read_deltas(tuple, points, deltas, &Point::y);
         if (tuple.pos != length)
             invalid("unexpected trailing gvar tuple data");
-        if (!composite && !points.empty())
+        if (mode == DeltaMode::interpolate && !composite && !points.empty())
             interpolate_deltas(base, ends, points, deltas, OutlinePrecision::exact);
         result.push_back({std::move(support), std::move(deltas), points, (flags & private_points) != 0});
     }
