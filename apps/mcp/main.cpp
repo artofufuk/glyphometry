@@ -1,4 +1,7 @@
 #include "design.hpp"
+#ifdef GLYPHOMETRY_TYQ
+#include "bridge.hpp"
+#endif
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -28,7 +31,8 @@ void write(const fs::path &path, const char *data, std::size_t n) {
 
 // File access belongs to the local operator. A protocol request can
 // neither name a file nor enter this code path.
-Report request_file(Studio &studio, const fs::path &path, bool startup) {
+template<class Dispatch>
+Report request_file(const Dispatch &dispatch, const fs::path &path, bool startup) {
     std::ifstream input(path, std::ios::binary);
     std::string data(1024 * 1024 + 1, '\0');
     input.read(data.data(), static_cast<std::streamsize>(data.size()));
@@ -44,7 +48,7 @@ Report request_file(Studio &studio, const fs::path &path, bool startup) {
     const auto &name = o.at("name").as_string();
     if (startup && name != "open_design")
         throw std::invalid_argument("Expected a saved open_design project");
-    return studio.call({name.data(), name.size()}, o.at("arguments").as_object(), {});
+    return dispatch({name.data(), name.size()}, o.at("arguments").as_object(), {});
 }
 
 void export_report(const Report &report, const fs::path &out) {
@@ -69,17 +73,31 @@ void export_report(const Report &report, const fs::path &out) {
 
 int main(int argc, char **argv) try {
     Fonts fonts;
+#ifdef GLYPHOMETRY_TYQ
+    Publications publications;
+#endif
     fs::path request, out, project;
     for (int i = 1; i < argc; ++i) {
         const std::string_view option(argv[i]);
         if (option == "--help") {
             std::cout << "glyphometry-mcp [--font alias=path]... [--project project.json] [--request tool.json --out new-directory]\n";
+#ifdef GLYPHOMETRY_TYQ
+            std::cout << "Optional signed fonts: --tyq alias=path tyq1Address[@sha256]\n";
+#endif
             return 0;
         }
         if (++i == argc)
             throw std::invalid_argument("Missing option value");
         if (option == "--font")
             bind_font(fonts, argv[i]);
+#ifdef GLYPHOMETRY_TYQ
+        else if (option == "--tyq") {
+            if (i + 1 >= argc)
+                throw std::invalid_argument("Supply a trusted key after the TYQ binding");
+            publications.bind(argv[i], argv[i + 1]);
+            ++i;
+        }
+#endif
         else if (option == "--project" && project.empty() && *argv[i])
             project = argv[i];
         else if (option == "--request" && request.empty() && *argv[i])
@@ -90,18 +108,28 @@ int main(int argc, char **argv) try {
             throw std::invalid_argument("Invalid or duplicate option");
     }
     Studio studio(fonts);
+    const auto dispatch = [&](std::string_view name, const j::object &args, std::stop_token stop) {
+#ifdef GLYPHOMETRY_TYQ
+        if (auto report = publications.call(name, args))
+            return std::move(*report);
+#endif
+        return studio.call(name, args, stop);
+    };
     if (!project.empty())
-        request_file(studio, project, true);
+        request_file(dispatch, project, true);
     if (!request.empty() || !out.empty()) {
         if (request.empty() || out.empty())
             throw std::invalid_argument("Use --request and --out together");
-        export_report(request_file(studio, request, false), out);
+        export_report(request_file(dispatch, request, false), out);
         return 0;
     }
     std::cin.tie(nullptr);
-    return serve(std::cin, std::cout, catalogue(), [&](std::string_view name, const j::object &args,
-                                                       std::stop_token stop) {
-        return result(studio.call(name, args, stop));
+    auto tools = catalogue();
+#ifdef GLYPHOMETRY_TYQ
+    publications.advertise(tools);
+#endif
+    return serve(std::cin, std::cout, tools, [&](std::string_view name, const j::object &args, std::stop_token stop) {
+        return result(dispatch(name, args, stop));
     });
 } catch (const std::exception &e) {
     std::cerr << "glyphometry-mcp: " << e.what() << '\n';

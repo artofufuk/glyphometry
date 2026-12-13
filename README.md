@@ -20,7 +20,7 @@ cmake --install build --prefix "$PWD/install"
 ## use with cmake
 
 ```cmake
-find_package(glyphometry 0.32 CONFIG REQUIRED COMPONENTS core)
+find_package(glyphometry 0.33 CONFIG REQUIRED COMPONENTS core)
 target_link_libraries(my_program PRIVATE glyphometry::glyphometry)
 ```
 
@@ -43,6 +43,18 @@ build/glyphometry-mcp --project trial/project.json
 The second command starts the stdio server. For in-process calls, enable
 both the CLI and shared C API and link the [C11 client](examples/studio-client)
 with `glyphometry::studio`.
+
+## publish a signed font
+
+[TYQ](docs/tyq.md) stores a compiled font and a bounded optical spacing
+program in one signed `.tyq` file. Verify the publisher address and
+release history offline. Render a static TrueType instance at any
+supported size or check one against its signed source. The runtime
+checks the minimum horizontal clearance across the full size interval.
+
+Enable `GLYPHOMETRY_BUILD_TYQ` with OpenSSL 3 or later. A server started
+with a verified publication also exposes `list_tyq` and `render_tyq`.
+Signing stays in the local publishing tool or a native host callback.
 
 ## build a font
 

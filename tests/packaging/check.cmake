@@ -104,6 +104,6 @@ run(module-configure "${CMAKE_COMMAND}" -S "${SOURCE}/examples/native-plugins" -
     ${configure_options} "-DCMAKE_PREFIX_PATH=${WORK}/relocated core" -DBUILD_PLUGIN_HOST=OFF
     -DCMAKE_DISABLE_FIND_PACKAGE_Boost=ON)
 run(module-build "${CMAKE_COMMAND}" --build "${WORK}/modules" --config Release --parallel "${JOBS}")
-foreach(component verifier motion_weights c_api studio unknown_component)
+foreach(component verifier motion_weights c_api studio tyq unknown_component)
     consumer("core-${component}" "${WORK}/relocated core" "missing-${component}")
 endforeach()

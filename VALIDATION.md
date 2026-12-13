@@ -1,3 +1,50 @@
+# glyphometry 0.33.0 development checks
+
+## signed optical programs
+
+On macOS arm64 the Release and combined AddressSanitizer and
+UndefinedBehaviorSanitizer builds each passed all 122 tests. Leak
+detection was disabled. A separate consumer linked the installed
+`glyphometry::tyq` target and reproduced the four instances. A build
+with TYQ disabled reproduced the original studio font without libcrypto.
+
+The [TYQ tests](tests/unit/tyq_test.cpp) compare the first and middle
+instances with independent compilations, visit all 5377 representable
+sizes in a 12 to 96 ppem domain, and reject a one-bit change at every
+byte position and truncation at every length of their test file.
+A separately signed invalid program fails the geometric check even
+with a valid signature. The checks also cover wrong publisher, altered
+address, stale release pin, missing link and reversed history.
+
+The [key tests](tests/unit/tyq_crypto_test.cpp) check the empty-message
+Ed25519 vector from RFC 8032 and compare the publisher address with
+a separate Bech32m encoder. They exercise damaged headers, salt, nonce,
+ciphertext and tag, and wrong passwords. The [curve suite](tests/unit/tyq_curve_test.cpp)
+covers exact half ties, irrational stationary ordinates, degree drops
+and intervals whose extrema lie between sampled sizes.
+
+For the [studio design](examples/typeface/studio.json) and its
+[optical program](examples/typeface/optical.json), two linked files
+were signed with one temporary identity. Each file had 1824 bytes.
+The latest signature verified separately with OpenSSL pkeyutl. A stdio
+client using MCP SDK 1.32.2 listed 21 tools with the publication bound.
+It reproduced each CLI font byte for byte. HarfBuzz returned the
+following first-glyph advances for the text AVA TO with kerning enabled.
+
+~~~text
+ppem             AV     VA     TO
+  12            630    635    574
+  24            613    621    566
+  54            564    572    543
+  96            540    550    532
+~~~
+
+The 12 ppem instance matched the starting font exactly. The all-size
+horizontal lower bounds were 112 for AV, 120 for VA and 7533283/115888
+for TO. These are geometric bounds for the three programmed pairs.
+They do not predict the coverage of hinted pixels or identify the
+person controlling a key. See [the verification model](docs/tyq.md).
+
 # glyphometry 0.32.0 development checks
 
 ## font editing and proofing

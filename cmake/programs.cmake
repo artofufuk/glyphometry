@@ -20,7 +20,8 @@ if(NOT TARGET glyphometry_verifier)
     target_link_libraries(glyphometry_profile PRIVATE glyphometry_json)
 endif()
 install(DIRECTORY profiles/ DESTINATION "${CMAKE_INSTALL_DATADIR}/glyphometry/profiles")
-install(DIRECTORY examples/typeface DESTINATION "${CMAKE_INSTALL_DATADIR}/glyphometry/examples")
+install(DIRECTORY examples/typeface DESTINATION "${CMAKE_INSTALL_DATADIR}/glyphometry/examples"
+    FILES_MATCHING PATTERN "*.json")
 
 if(TARGET glyphometry_verifier)
     target_sources(glyphometry_cli PRIVATE apps/scan/shapes.cpp)
@@ -102,7 +103,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(glyphometry_design_tools PRIVATE -fno-fast-math)
 endif()
 glyphometry_program(glyphometry_mcp glyphometry-mcp apps/mcp/main.cpp)
-target_link_libraries(glyphometry_mcp PRIVATE glyphometry_design_tools glyphometry_mcp_transport)
+target_link_libraries(glyphometry_mcp PRIVATE glyphometry_mcp_transport)
 
 if(GLYPHOMETRY_BUILD_SHARED_C_API)
     add_library(glyphometry_studio SHARED apps/mcp/native.cpp)

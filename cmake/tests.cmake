@@ -369,3 +369,21 @@ if(TARGET glyphometry_studio)
     set_target_properties(studio_test PROPERTIES C_STANDARD 11 C_EXTENSIONS OFF)
     add_test(NAME studio_c_api COMMAND studio_test)
 endif()
+
+if(TARGET glyphometry_tyq)
+    foreach(part patch curve crypto)
+        glyphometry_cpp_test(tyq_${part} tyq_${part}_test tests/unit/tyq_${part}_test.cpp
+            glyphometry_tyq OpenSSL::Crypto)
+        target_include_directories(tyq_${part}_test PRIVATE src/tyq)
+    endforeach()
+    glyphometry_cpp_test(tyq tyq_test tests/unit/tyq_test.cpp glyphometry_tyq OpenSSL::Crypto)
+    if(TARGET glyphometry_tyq_cli)
+        add_test(NAME tyq_cli COMMAND "${CMAKE_COMMAND}"
+            "-DCLI=$<TARGET_FILE:glyphometry_tyq_cli>" "-DMCP=$<TARGET_FILE:glyphometry_mcp>"
+            "-DRECIPE=${CMAKE_CURRENT_SOURCE_DIR}/examples/typeface/studio.json"
+            "-DPROGRAM=${CMAKE_CURRENT_SOURCE_DIR}/examples/typeface/optical.json"
+            "-DHB=${glyphometry_hb_shape}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/tyq.cmake")
+        set_tests_properties(tyq_cli PROPERTIES RUN_SERIAL TRUE)
+    endif()
+    set_tests_properties(tyq_crypto PROPERTIES RUN_SERIAL TRUE)
+endif()

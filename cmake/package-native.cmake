@@ -28,10 +28,10 @@ if(EXISTS "${stage}")
     message(FATAL_ERROR "Staging path already exists")
 endif()
 file(MAKE_DIRECTORY "${stage}/${name}")
-file(COPY "${PREFIX}/" DESTINATION "${stage}/${name}")
+file(COPY "${PREFIX}/" DESTINATION "${stage}/${name}" PATTERN "*.tyqkey" EXCLUDE)
 set(data "${stage}/${name}/share/glyphometry")
 foreach(group components measure atkinson historical bangers raleway)
-    file(COPY "${root}/fixtures/${group}" DESTINATION "${data}/fixtures")
+    file(COPY "${root}/fixtures/${group}" DESTINATION "${data}/fixtures" PATTERN "*.tyqkey" EXCLUDE)
 endforeach()
 file(COPY "${root}/evidence/deep/representation" DESTINATION "${data}/examples")
 file(COPY "${root}/evidence/motion-release/three-dot-motion.pdf" DESTINATION "${data}/examples")
@@ -48,7 +48,7 @@ file(COPY "${root}/LICENSE" "${root}/VALIDATION.md" DESTINATION "${stage}/${name
 file(COPY "${root}/docs/ink.md" "${root}/docs/shapes.md" "${root}/docs/sweep.md"
     "${root}/docs/contact.md" "${root}/docs/area.md" "${root}/docs/joins.md"
     "${root}/docs/variable.md" "${root}/docs/font-access.md"
-    "${root}/docs/grid-bounds.md" "${root}/docs/support.md" "${root}/docs/mcp.md" "${root}/docs/studio.md"
+    "${root}/docs/grid-bounds.md" "${root}/docs/support.md" "${root}/docs/mcp.md" "${root}/docs/studio.md" "${root}/docs/tyq.md"
     "${root}/docs/anchors.md" "${root}/docs/variation-join.md" "${root}/docs/unsubdivide.md"
     "${root}/docs/quadratic-plan.md" "${root}/docs/truetype-plan.md" DESTINATION "${stage}/${name}/docs")
 file(WRITE "${stage}/${name}/START.txt" "glyphometry ${GLYPHOMETRY_VERSION} for macos arm64\n" [=[

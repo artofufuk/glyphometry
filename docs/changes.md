@@ -1,5 +1,14 @@
 changes
 
+0.33.0 (unreleased)
+
+- add [TYQ](tyq.md) publication, verification and size-specific TrueType
+  rendering, with an optional link to the previous signed release.
+- bound rounded cubic pair adjustments over the full optical interval.
+  check them against the horizontal separation of decoded outlines.
+- expose verified publications through two read-only MCP tools.
+  keep the local signing key encrypted outside the publication.
+
 0.32.0 (unreleased)
 
 - add [project editing](studio.md) with reviewable proposals, revision

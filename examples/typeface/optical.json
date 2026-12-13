@@ -1,0 +1,9 @@
+{
+  "firstPpem": 12,
+  "lastPpem": 96,
+  "pairs": [
+    {"left": 65, "right": 86, "minimumGap": 90, "controls": [-70, -105, -182, -160]},
+    {"left": 86, "right": 65, "minimumGap": 90, "controls": [-65, -90, -180, -150]},
+    {"left": 84, "right": 79, "minimumGap": 40, "controls": [-30, -45, -84, -72]}
+  ]
+}

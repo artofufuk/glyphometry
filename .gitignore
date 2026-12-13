@@ -4,3 +4,6 @@
 /CMakeUserPresets.json
 /compile_commands.json
 .DS_Store
+
+# Local signing keys
+*.tyqkey
