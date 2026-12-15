@@ -79,10 +79,10 @@ void test(View font) {
     const auto third_record = ownership::issue(font, "İz Test", p, sign);
     set.add(font, third_record);
     const auto next = set.publish(k, approve, first.checkpoint);
-    expect(advance(next.list, first.checkpoint) == next.checkpoint, "Successor checkpoint");
+    expect(approval::advance(next.list, first.checkpoint) == next.checkpoint, "Successor checkpoint");
     reject([&] { (void)start(next.list,p,k); });
-    reject([&] { (void)advance(first.list, next.checkpoint); });
-    reject([&] { (void)advance(next.list, next.checkpoint); });
+    reject([&] { (void)approval::advance(first.list, next.checkpoint); });
+    reject([&] { (void)approval::advance(next.list, next.checkpoint); });
     reject([&] { (void)Permit::open(next.checkpoint, receipt.ticket, receipt.proof); });
     const auto newer = prove(next.list, next.checkpoint, marked);
     const auto detached = prove(next.list, next.checkpoint, font, record);
@@ -113,9 +113,9 @@ void test(View font) {
     reject([&] { (void)replay(first.checkpoint, log); });
     log.pop_back();
     reject([&] { (void)replay(first.checkpoint, log); });
-    expect(advance(withdrawn.list, next.checkpoint) == withdrawn.checkpoint, "Withdraw all");
-    reject([&] { (void)advance(withdrawn.list, first.checkpoint); });
-    reject([&] { (void)advance(withdrawn.list, fork.checkpoint); });
+    expect(approval::advance(withdrawn.list, next.checkpoint) == withdrawn.checkpoint, "Withdraw all");
+    reject([&] { (void)approval::advance(withdrawn.list, first.checkpoint); });
+    reject([&] { (void)approval::advance(withdrawn.list, fork.checkpoint); });
     reject([&] { (void)prove(withdrawn.list, withdrawn.checkpoint, marked); });
     reject([&] { (void)Permit::open(withdrawn.checkpoint, newer.ticket, newer.proof); });
     reject([&] { (void)Permit::open(fork.checkpoint, newer.ticket, newer.proof); });
@@ -134,7 +134,7 @@ void test(View font) {
     auto list = next.list;
     for (auto &c : list) {
         c ^= 1;
-        reject([&] { (void)advance(list, first.checkpoint); });
+        reject([&] { (void)approval::advance(list, first.checkpoint); });
         c ^= 1;
     }
     auto cp = next.checkpoint;
