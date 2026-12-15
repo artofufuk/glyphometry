@@ -77,6 +77,10 @@ int roots(Poly p, double *out) {
 }
 
 Poly from(const std::array<double, 4> &c, unsigned degree) {
+    // Stored segments are lines, quadratics or cubics. A larger degree would
+    // read past the four power coefficients.
+    if (degree == 0 || degree > 3)
+        throw std::logic_error("Expected a fast segment of degree 1 to 3");
     Poly p;
     p.degree = static_cast<int>(degree);
     for (unsigned i = 0; i <= degree; ++i)
@@ -311,7 +315,8 @@ std::optional<FastNearest> FastOutline::nearest(double x, double y) const {
             offer(ci, si, 0, s.p[0].x, s.p[0].y);
             offer(ci, si, 1, s.p[s.degree].x, s.p[s.degree].y);
             // d/dt |B - q|^2 / 2 = (X - x) X' + (Y - y) Y'.
-            auto X = from(s.x, s.degree), Y = from(s.y, s.degree);
+            const auto X0 = from(s.x, s.degree), Y0 = from(s.y, s.degree);
+            auto X = X0, Y = Y0;
             X.c[0] -= x;
             Y.c[0] -= y;
             const auto g = add(multiply(X, derivative(X)), multiply(Y, derivative(Y)));
@@ -321,7 +326,7 @@ std::optional<FastNearest> FastOutline::nearest(double x, double y) const {
                 const double t = ts[static_cast<std::size_t>(i)];
                 // Evaluate in the original frame. Adding the query back
                 // after subtraction loses small coordinates far from it.
-                offer(ci, si, t, value(from(s.x, s.degree), t), value(from(s.y, s.degree), t));
+                offer(ci, si, t, value(X0, t), value(Y0, t));
             }
         }
     if (best && !std::isfinite(best->distance))
