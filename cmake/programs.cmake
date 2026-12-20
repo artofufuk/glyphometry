@@ -12,6 +12,8 @@ target_link_libraries(glyphometry_explain PRIVATE glyphometry_app_common)
 
 glyphometry_program(glyphometry_glyph_info glyphometry-glyph-info examples/glyph-info/main.cpp)
 target_link_libraries(glyphometry_glyph_info PRIVATE glyphometry)
+glyphometry_program(glyphometry_layout_info glyphometry-layout-info examples/layout-info/main.cpp)
+target_link_libraries(glyphometry_layout_info PRIVATE glyphometry)
 
 glyphometry_program(glyphometry_profile glyphometry-profile apps/profile/main.cpp)
 target_include_directories(glyphometry_profile PRIVATE src/support)

@@ -496,6 +496,40 @@ install/bin/glyphometry-glyph-info fixtures/historical/DejaVuSans-2.35.ttf 152
 for `Ö` it reports truetype directions, the exact box 115 .. 1497 by
 -29 .. 1870 and the area 10417531/12.
 
+layout tables
+
+`LayoutTable(bytes, kind)` in `<glyphometry/layout.hpp>` reads a GSUB or GPOS
+table, for example `face.table("GPOS")`, without shaping text. it lists the
+language systems with their features, the features with their lookups and
+the lookups with their type, flag and subtables; extension lookups (GSUB 7,
+GPOS 9) report the type of the subtables behind them. queries follow the
+order in which a shaper tries subtables, so the first subtable that matches
+wins and a PairPos format 1 subtable without the pair passes it on:
+
+- `single_substitute(lookup, glyph)` and `single_substitutions(lookup)` for
+  lookup type 1;
+- `ligature(lookup, glyphs)` and `ligatures(lookup)` for lookup type 4;
+- `pair_value(lookup, first, second)` for lookup type 2, with the placement
+  and advance changes of the first glyph.
+
+every count, offset and record is checked against the table, coverage
+lists must be in glyph order, and reading or listing stops at a fixed
+amount of work, so a damaged or hostile table throws instead of reading
+outside the table or running for hours. other lookup types are listed but
+not queried.
+
+`glyphometry-layout-info font [GSUB | GPOS first second ... | GPOS -]` prints
+the same data one item per line (`language`, `feature`, `lookup`, `single`,
+`ligature`, `pair`), for tests and tools that compare a font's layout with
+what they expect.
+
+```sh
+install/bin/glyphometry-layout-info fixtures/raleway/source/Raleway.ttf GPOS 1 205
+```
+
+prints Raleway's language systems, features and lookups, then
+`pair 0 1 205 0 0 -61 0`: the kerning of `A` before `V`.
+
 c api and font engine bindings
 
 `glyphometry/c_api.h` exposes a C11 ABI with opaque handles (`gm_font_t`,

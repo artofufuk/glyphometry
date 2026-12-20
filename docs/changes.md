@@ -2,6 +2,11 @@ changes
 
 0.37.0 (unreleased)
 
+- read GSUB and GPOS with `LayoutTable`: language systems, features,
+  lookups (Extension lookups resolved), single and ligature substitutions
+  and pair adjustments, as a shaper applies one lookup. Every offset is
+  checked and listing stops at a fixed amount of work. The
+  `glyphometry-layout-info` example prints them line by line.
 - preflight source, TrueType or combined output. Verify the requested
   files against a project, revision and proposal with `export_checked`.
 - add `--require-preflight` for editing sessions that disable direct
