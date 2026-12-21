@@ -65,7 +65,8 @@ class FontFace;
 class Font {
 public:
     explicit Font(const std::filesystem::path& path);
-    // Copies a single uncompressed sfnt after checking its 128 MiB limit.
+    // Copies a single sfnt after checking its 128 MiB limit. A WOFF2 file
+    // is decoded first; the decoded font has the same limit.
     explicit Font(std::span<const std::uint8_t> bytes);
     // Share a standalone face with its original lifetime contract.
     // Borrowed bytes must outlive this reader and all of its copies.

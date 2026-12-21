@@ -54,6 +54,25 @@ On a 5.8 MB mix of source code and TrueType fonts, decoding took 27 to
 31 ms at quality 5 and at quality 11, about 190 MB/s. The reference C
 decoder took 19 and 24 ms on the same machine.
 
+## WOFF2 reading
+
+The [WOFF2 reader](src/font/woff2.cpp) was compared with fontTools
+4.69.1 on 54 files that fontTools made from the TrueType and CFF
+fixtures: with the default transforms, with the hmtx transform, with no
+transforms, and with the overlap flag on a third of Raleway's glyphs.
+For 50 of them every table other than glyf, loca and the head checksum
+was identical to what fontTools decoded, and every glyph had the same
+contours, points, flags, instructions, components and bounding box.
+fontTools could not parse the maxp of the other four sources; stored
+without transforms, they decoded to exactly the tables in the file. fontTools cannot
+write WOFF2 collections, so two collections were built from its files,
+sharing tables; each face matched the same font decoded alone.
+
+4,200 files with damaged glyf, hmtx or other tables, compressed again,
+ran under AddressSanitizer and UndefinedBehaviorSanitizer without a
+fault. Decoding DejaVu Sans (257 KB WOFF2, 757 KB TrueType) took 17 ms
+including process start, against 470 ms for fontTools in Python.
+
 # glyphometry 0.36.0 development checks
 
 All 132 Release tests passed locally on macOS arm64 with Apple Clang 17,

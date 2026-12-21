@@ -5,6 +5,16 @@ for a full snapshot. Use `VariableFont` for variation axes, instances
 or reusable glyph programs. A font already in memory can be supplied
 as a `std::span<const std::uint8_t>` to any of the three constructors.
 
+Every way of opening a font also reads WOFF 2.0. glyphometry decodes
+the file with its own Brotli decoder and rebuilds the transformed glyf,
+loca and hmtx tables, without FreeType or another library. A WOFF2
+collection becomes an sfnt collection. The decoded font is checked like
+any other and owned by the reader, also when it was borrowed or mapped.
+`FontFace::standalone()` returns its TrueType or CFF data, and `sha256()`
+is the digest of that data, not of the web file. Damaged files, and
+files that would decode to more than 128 MiB, are rejected before
+anything is read out of bounds.
+
 ## choose who owns the bytes
 
 The ordinary path and span constructors take independent snapshots.
@@ -173,8 +183,9 @@ and allocator overhead. The page index is optional. The compact
 
 ## import a web font through freetype
 
-The optional `<glyphometry/freetype.hpp>` adapter takes a live
-`FT_Face`. Link that consumer to FreeType. The core library has no
+WOFF2 needs no adapter: open the file or its bytes as usual. The
+optional `<glyphometry/freetype.hpp>` adapter takes a live `FT_Face`,
+for example a WOFF file or a font FreeType has already opened. Link that consumer to FreeType. The core library has no
 FreeType dependency. WOFF and WOFF2 require a FreeType build with
 the corresponding decoder enabled.
 

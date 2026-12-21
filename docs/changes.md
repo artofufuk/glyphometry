@@ -2,6 +2,10 @@ changes
 
 0.37.0 (unreleased)
 
+- read WOFF 2.0 fonts and collections wherever a font is opened: `Font`,
+  `FontFace`, `FontCoverage` and `VariableFont`, from a path, bytes, an
+  adopted, borrowed or mapped buffer. Transformed glyf, loca and hmtx
+  tables are rebuilt; FreeType is no longer needed for WOFF2.
 - decode Brotli (RFC 7932) with a decoder of glyphometry's own, the
   first step to reading WOFF2 without other libraries. Every length, code
   and distance is checked; damaged, truncated or oversized streams are

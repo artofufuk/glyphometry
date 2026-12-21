@@ -9,3 +9,8 @@ measurements are excluded from solver tuning and threshold selection. the
 profile follows the preferred static cmap and records any missing letters.
 
 https://github.com/google/fonts/blob/06bfe0d62a98375cb09c942fa18e68bd32cff057/ofl/atkinsonhyperlegible/AtkinsonHyperlegible-Regular.ttf
+
+AtkinsonHyperlegible-Regular.woff2 is the same font as WOFF 2.0 with the
+glyf, loca and hmtx transforms, made with fontTools 4.69.1
+(fontTools.ttLib.woff2.compress with transform_tables glyf, loca, hmtx).
+woff2_test reads it and compares it with the TrueType file.

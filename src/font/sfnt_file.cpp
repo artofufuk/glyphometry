@@ -1,5 +1,6 @@
 #include "sfnt_file.hpp"
 #include "sfnt_cmap.hpp"
+#include "woff2.hpp"
 
 #include <algorithm>
 #include <array>
@@ -169,8 +170,19 @@ const TableRecord &Directory::require(std::string_view name) const {
     invalid("missing " + std::string(name));
 }
 
+namespace {
+Snapshot snapshot(const std::vector<std::uint8_t> &font) {
+    check_size(font.size());
+    auto data = std::make_unique_for_overwrite<std::uint8_t[]>(font.size());
+    std::copy(font.begin(), font.end(), data.get());
+    return {std::move(data), font.size()};
+}
+} // namespace
+
 Snapshot copy_font(std::span<const std::uint8_t> bytes) {
     check_size(bytes.size());
+    if (is_woff2(bytes))
+        return snapshot(decode_woff2(bytes));
     auto data = std::make_unique_for_overwrite<std::uint8_t[]>(bytes.size());
     std::copy(bytes.begin(), bytes.end(), data.get());
     return {std::move(data), bytes.size()};
@@ -180,10 +192,16 @@ Snapshot load_font(const std::filesystem::path &path) {
     File file(path);
     auto data = std::make_unique_for_overwrite<std::uint8_t[]>(file.size());
     file.read(0, {data.get(), file.size()});
+    if (is_woff2({data.get(), file.size()}))
+        return snapshot(decode_woff2({data.get(), file.size()}));
     return {std::move(data), file.size()};
 }
 
 CmapIndex coverage(Bytes font) {
+    if (is_woff2(font.data)) {
+        const auto decoded = decode_woff2(font.data);
+        return coverage(Bytes{decoded});
+    }
     const Directory tables(font, font.size());
     const auto &maxp = tables.require("maxp");
     const auto count = glyph_count(font.slice(maxp.offset, maxp.length));
@@ -196,6 +214,10 @@ CmapIndex coverage(const std::filesystem::path &path) {
     File file(path);
     std::array<std::uint8_t, 12> header;
     file.read(0, header);
+    if (is_woff2(header)) {
+        const auto font = load_font(path);
+        return coverage(font.bytes());
+    }
     const auto length = 12u + 16u * Bytes{header}.u16(4);
     if (length > file.size())
         invalid("truncated directory");
