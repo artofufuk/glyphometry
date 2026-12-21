@@ -2,6 +2,10 @@ changes
 
 0.37.0 (unreleased)
 
+- decode Brotli (RFC 7932) with a decoder of glyphometry's own, the
+  first step to reading WOFF2 without other libraries. Every length, code
+  and distance is checked; damaged, truncated or oversized streams are
+  rejected before anything is read or written out of bounds.
 - read GSUB and GPOS with `LayoutTable`: language systems, features,
   lookups (Extension lookups resolved), single and ligature substitutions
   and pair adjustments, as a shaper applies one lookup. Every offset is

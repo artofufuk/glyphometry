@@ -34,6 +34,26 @@ The same client saw STALE_REVISION before commit, STALE_PROPOSAL for
 an unknown proposal and MANIFEST_MISMATCH for a changed or previous
 session digest. Each error response contained no files.
 
+## Brotli decoding
+
+The [Brotli decoder](src/font/brotli.cpp) was checked on Linux x86-64
+with GCC 13 against the reference decoder (Python brotli 1.2.1):
+
+- 3,840 streams from the reference encoder agreed byte for byte: empty,
+  random, repetitive, UTF-8 text and font data up to 5.8 MB, at nine
+  qualities from 0 to 11, windows from 1 KiB to 16 MiB and the generic,
+  text and font modes.
+- All 10,016 tested pairs of dictionary word and transform decoded the
+  same: four words of each length from 4 to 24 with all 121 transforms.
+- 24,000 streams with flipped, replaced, inserted or deleted bytes, or
+  cut short, ran under AddressSanitizer and UndefinedBehaviorSanitizer.
+  The decoder accepted exactly the streams the reference accepted, with
+  the same output, and rejected the rest.
+
+On a 5.8 MB mix of source code and TrueType fonts, decoding took 27 to
+31 ms at quality 5 and at quality 11, about 190 MB/s. The reference C
+decoder took 19 and 24 ms on the same machine.
+
 # glyphometry 0.36.0 development checks
 
 All 132 Release tests passed locally on macOS arm64 with Apple Clang 17,

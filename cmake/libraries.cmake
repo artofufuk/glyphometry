@@ -42,6 +42,7 @@ add_library(glyphometry STATIC
     src/font/advance_fit.cpp
     src/font/sfnt_cmap.cpp
     src/font/layout.cpp
+    src/font/brotli.cpp
     src/geometry/gaps.cpp
     src/geometry/paired_clearance.cpp
     src/geometry/geometry.cpp
