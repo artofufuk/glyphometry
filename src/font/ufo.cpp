@@ -1,11 +1,15 @@
 #include <glyphometry/design.hpp>
 
+#include "unicode.hpp"
+#include "zip_writer.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <map>
+#include <span>
 #include <stdexcept>
 #include <stop_token>
 #include <string>
@@ -28,14 +32,6 @@ constexpr std::size_t kMaxAnchors = 4096;
 constexpr int kGridScale = 64;
 constexpr int kMaxCoordUnits = 32768;
 constexpr int kMaxScaledCoord = kMaxCoordUnits * kGridScale;
-
-constexpr std::uint16_t kZipVersionNeeded = 20;
-constexpr std::uint16_t kZipVersionMadeBy = (3u << 8) | 20u; // UNIX, 2.0
-constexpr std::uint16_t kZipFlagUtf8 = 0x0800u;
-constexpr std::uint16_t kZipMethodStore = 0;
-constexpr std::uint16_t kZipFixedDosTime = 0x0000u; // 00:00:00
-constexpr std::uint16_t kZipFixedDosDate = 0x0021u; // 1980-01-01
-constexpr std::uint32_t kZipExternalAttrFile = 0100644u << 16;
 
 constexpr std::string_view kExpectedFrame = "glyph-origin-x-right-y-up";
 constexpr std::string_view kPlistHeader =
@@ -64,28 +60,10 @@ struct ValidatedGlyph {
     std::map<std::string, ScaledPoint> anchors;
 };
 
-struct ZipEntry {
-    std::string path;
-    std::string data;
-};
-
 void check_stop(const std::stop_token &stop) {
     if (stop.stop_requested()) {
         throw std::runtime_error("UFO export cancelled");
     }
-}
-
-bool is_valid_scalar(std::uint32_t scalar) {
-    if (scalar < 0x20u || scalar > 0x10FFFFu) {
-        return false;
-    }
-    if (scalar >= 0xD800u && scalar <= 0xDFFFu) {
-        return false;
-    }
-    if (scalar == 0xFFFFu) {
-        return false;
-    }
-    return true;
 }
 
 bool is_ascii_alnum(unsigned char c) {
@@ -97,70 +75,15 @@ void validate_family(std::string_view family) {
         throw std::invalid_argument("invalid family name length");
     }
     bool has_non_space = false;
-    std::size_t i = 0;
-    while (i < family.size()) {
-        const auto b0 = static_cast<unsigned char>(family[i]);
-        std::uint32_t cp = 0;
-        std::size_t len = 0;
-        if (b0 < 0x80u) {
-            cp = b0;
-            len = 1;
-        } else if ((b0 & 0xE0u) == 0xC0u) {
-            if (b0 < 0xC2u || i + 1 >= family.size()) {
-                throw std::invalid_argument("invalid UTF-8 in family name");
-            }
-            const auto b1 = static_cast<unsigned char>(family[i + 1]);
-            if ((b1 & 0xC0u) != 0x80u) {
-                throw std::invalid_argument("invalid UTF-8 in family name");
-            }
-            cp = (static_cast<std::uint32_t>(b0 & 0x1Fu) << 6) | static_cast<std::uint32_t>(b1 & 0x3Fu);
-            len = 2;
-        } else if ((b0 & 0xF0u) == 0xE0u) {
-            if (i + 2 >= family.size()) {
-                throw std::invalid_argument("invalid UTF-8 in family name");
-            }
-            const auto b1 = static_cast<unsigned char>(family[i + 1]);
-            const auto b2 = static_cast<unsigned char>(family[i + 2]);
-            if ((b1 & 0xC0u) != 0x80u || (b2 & 0xC0u) != 0x80u) {
-                throw std::invalid_argument("invalid UTF-8 in family name");
-            }
-            if ((b0 == 0xE0u && b1 < 0xA0u) || (b0 == 0xEDu && b1 >= 0xA0u)) {
-                throw std::invalid_argument("invalid UTF-8 in family name");
-            }
-            cp = (static_cast<std::uint32_t>(b0 & 0x0Fu) << 12) |
-                 (static_cast<std::uint32_t>(b1 & 0x3Fu) << 6) |
-                 static_cast<std::uint32_t>(b2 & 0x3Fu);
-            len = 3;
-        } else if ((b0 & 0xF8u) == 0xF0u) {
-            if (b0 > 0xF4u || i + 3 >= family.size()) {
-                throw std::invalid_argument("invalid UTF-8 in family name");
-            }
-            const auto b1 = static_cast<unsigned char>(family[i + 1]);
-            const auto b2 = static_cast<unsigned char>(family[i + 2]);
-            const auto b3 = static_cast<unsigned char>(family[i + 3]);
-            if ((b1 & 0xC0u) != 0x80u || (b2 & 0xC0u) != 0x80u || (b3 & 0xC0u) != 0x80u) {
-                throw std::invalid_argument("invalid UTF-8 in family name");
-            }
-            if ((b0 == 0xF0u && b1 < 0x90u) || (b0 == 0xF4u && b1 >= 0x90u)) {
-                throw std::invalid_argument("invalid UTF-8 in family name");
-            }
-            cp = (static_cast<std::uint32_t>(b0 & 0x07u) << 18) |
-                 (static_cast<std::uint32_t>(b1 & 0x3Fu) << 12) |
-                 (static_cast<std::uint32_t>(b2 & 0x3Fu) << 6) |
-                 static_cast<std::uint32_t>(b3 & 0x3Fu);
-            len = 4;
-        } else {
+    for (std::size_t at = 0; at < family.size();) {
+        const auto [c, error] = detail::decode_utf8(family, at);
+        if (error) {
             throw std::invalid_argument("invalid UTF-8 in family name");
         }
-
-        if (cp < 0x20u || cp == 0x7Fu || (cp >= 0x80u && cp <= 0x9Fu) ||
-            cp == 0xFFFEu || cp == 0xFFFFu) {
+        if (c < 0x20 || (c >= 0x7F && c <= 0x9F) || c == 0xFFFE || c == 0xFFFF) {
             throw std::invalid_argument("invalid control or noncharacter codepoint in family name");
         }
-        if (cp != 0x20u) {
-            has_non_space = true;
-        }
-        i += len;
+        has_non_space = has_non_space || c != 0x20;
     }
     if (!has_non_space) {
         throw std::invalid_argument("family name must contain non-space characters");
@@ -443,303 +366,153 @@ std::string build_glif(const ValidatedGlyph &glyph) {
     return out;
 }
 
-constexpr std::array<std::uint32_t, 256> make_crc32_table() {
-    std::array<std::uint32_t, 256> table{};
-    for (std::uint32_t i = 0; i < 256u; ++i) {
-        std::uint32_t c = i;
-        for (int bit = 0; bit < 8; ++bit) {
-            if ((c & 1u) != 0u) {
-                c = 0xEDB88320u ^ (c >> 1);
-            } else {
-                c >>= 1;
-            }
-        }
-        table[i] = c;
-    }
-    return table;
-}
-
-std::uint32_t compute_crc32(std::string_view data) {
-    static constexpr std::array<std::uint32_t, 256> kTable = make_crc32_table();
-    std::uint32_t crc = 0xFFFFFFFFu;
-    for (char ch : data) {
-        const auto byte = static_cast<unsigned char>(ch);
-        crc = kTable[(crc ^ byte) & 0xFFu] ^ (crc >> 8);
-    }
-    return crc ^ 0xFFFFFFFFu;
-}
-
-void append_le16(std::vector<std::uint8_t> &buf, std::uint16_t v) {
-    buf.push_back(static_cast<std::uint8_t>(v & 0xFFu));
-    buf.push_back(static_cast<std::uint8_t>((v >> 8) & 0xFFu));
-}
-
-void append_le32(std::vector<std::uint8_t> &buf, std::uint32_t v) {
-    buf.push_back(static_cast<std::uint8_t>(v & 0xFFu));
-    buf.push_back(static_cast<std::uint8_t>((v >> 8) & 0xFFu));
-    buf.push_back(static_cast<std::uint8_t>((v >> 16) & 0xFFu));
-    buf.push_back(static_cast<std::uint8_t>((v >> 24) & 0xFFu));
-}
-
-void append_bytes(std::vector<std::uint8_t> &buf, std::string_view s) {
-    for (char ch : s) {
-        buf.push_back(static_cast<std::uint8_t>(static_cast<unsigned char>(ch)));
-    }
-}
-
-std::vector<std::uint8_t> build_stored_zip(const std::vector<ZipEntry> &entries, const std::stop_token &stop) {
-    if (entries.size() > std::numeric_limits<std::uint16_t>::max()) {
-        throw std::runtime_error("ZIP32 entry count limit exceeded");
-    }
-
-    struct CentralRecord {
-        std::uint32_t crc{};
-        std::uint32_t size{};
-        std::uint32_t offset{};
-        std::uint16_t name_len{};
-    };
-
-    std::vector<CentralRecord> records;
-    records.reserve(entries.size());
-    std::vector<std::uint8_t> out;
-
-    for (const auto &entry : entries) {
-        check_stop(stop);
-        if (entry.path.size() > std::numeric_limits<std::uint16_t>::max() ||
-            entry.data.size() > std::numeric_limits<std::uint32_t>::max() ||
-            out.size() > std::numeric_limits<std::uint32_t>::max()) {
-            throw std::runtime_error("ZIP32 size limit exceeded");
-        }
-
-        const auto offset = static_cast<std::uint32_t>(out.size());
-        const auto name_len = static_cast<std::uint16_t>(entry.path.size());
-        const auto data_size = static_cast<std::uint32_t>(entry.data.size());
-        const std::uint32_t crc = compute_crc32(entry.data);
-
-        // Local file header
-        append_le32(out, 0x04034B50u);
-        append_le16(out, kZipVersionNeeded);
-        append_le16(out, kZipFlagUtf8);
-        append_le16(out, kZipMethodStore);
-        append_le16(out, kZipFixedDosTime);
-        append_le16(out, kZipFixedDosDate);
-        append_le32(out, crc);
-        append_le32(out, data_size);
-        append_le32(out, data_size);
-        append_le16(out, name_len);
-        append_le16(out, 0u); // extra field length
-        append_bytes(out, entry.path);
-        append_bytes(out, entry.data);
-
-        records.push_back(CentralRecord{crc, data_size, offset, name_len});
-    }
-
-    if (out.size() > std::numeric_limits<std::uint32_t>::max()) {
-        throw std::runtime_error("ZIP32 central directory offset overflow");
-    }
-    const auto cd_offset = static_cast<std::uint32_t>(out.size());
-
-    for (std::size_t i = 0; i < entries.size(); ++i) {
-        check_stop(stop);
-        const auto &rec = records[i];
-        // Central directory file header
-        append_le32(out, 0x02014B50u);
-        append_le16(out, kZipVersionMadeBy);
-        append_le16(out, kZipVersionNeeded);
-        append_le16(out, kZipFlagUtf8);
-        append_le16(out, kZipMethodStore);
-        append_le16(out, kZipFixedDosTime);
-        append_le16(out, kZipFixedDosDate);
-        append_le32(out, rec.crc);
-        append_le32(out, rec.size);
-        append_le32(out, rec.size);
-        append_le16(out, rec.name_len);
-        append_le16(out, 0u); // extra field length
-        append_le16(out, 0u); // file comment length
-        append_le16(out, 0u); // disk number start
-        append_le16(out, 0u); // internal file attributes
-        append_le32(out, kZipExternalAttrFile);
-        append_le32(out, rec.offset);
-        append_bytes(out, entries[i].path);
-    }
-
-    const std::size_t cd_size_wide = out.size() - cd_offset;
-    if (cd_size_wide > std::numeric_limits<std::uint32_t>::max()) {
-        throw std::runtime_error("ZIP32 central directory size overflow");
-    }
-    const auto cd_size = static_cast<std::uint32_t>(cd_size_wide);
-    const auto count = static_cast<std::uint16_t>(entries.size());
-
-    // End of central directory record
-    append_le32(out, 0x06054B50u);
-    append_le16(out, 0u); // disk number
-    append_le16(out, 0u); // central directory start disk
-    append_le16(out, count);
-    append_le16(out, count);
-    append_le32(out, cd_size);
-    append_le32(out, cd_offset);
-    append_le16(out, 0u); // comment length
-
-    return out;
-}
-
 struct Source {
     std::map<std::uint32_t, ValidatedGlyph> glyphs;
     std::map<std::string, std::map<std::string, int>> kerning;
 };
 
-Source prepare_source(const FontDesign &design, std::stop_token stop) {
-    check_stop(stop);
-
-    // 1. Validate font options
-    validate_family(design.options.family);
-    validate_postscript_name(design.options.postscript_name);
-    if (design.options.units_per_em < kMinUpem || design.options.units_per_em > kMaxUpem) {
+void validate_options(const TypefaceOptions &options) {
+    validate_family(options.family);
+    validate_postscript_name(options.postscript_name);
+    if (options.units_per_em < kMinUpem || options.units_per_em > kMaxUpem) {
         throw std::invalid_argument("units_per_em out of range 16..16384");
     }
-    if (design.options.ascent <= 0 ||
-        design.options.ascent > std::numeric_limits<std::int16_t>::max()) {
+    if (options.ascent <= 0 || options.ascent > std::numeric_limits<std::int16_t>::max()) {
         throw std::invalid_argument("ascent must be a positive int16");
     }
-    if (design.options.descent > 0 ||
-        design.options.descent < std::numeric_limits<std::int16_t>::min()) {
+    if (options.descent > 0 || options.descent < std::numeric_limits<std::int16_t>::min()) {
         throw std::invalid_argument("descent must be a nonpositive int16");
     }
+}
 
-    // 2. Validate letters & outlines
-    if (design.letters.size() > kMaxGlyphs) {
-        throw std::invalid_argument("glyph count must be in 1..4096");
+ScaledPoint validate_and_scale_point(const Point &p) {
+    return {validate_and_scale_coord(p.x), validate_and_scale_coord(p.y)};
+}
+
+std::vector<ValidatedSegment> prepare_contour(const Contour &contour) {
+    std::vector<ValidatedSegment> out;
+    out.reserve(contour.size());
+    for (const auto &seg : contour) {
+        if (seg.size() < 2 || seg.size() > 4) {
+            throw std::invalid_argument("segment must have 2, 3, or 4 points");
+        }
+        auto &copy = out.emplace_back();
+        copy.count = static_cast<std::uint8_t>(seg.size());
+        std::transform(seg.begin(), seg.end(), copy.pts.begin(), validate_and_scale_point);
     }
 
-    std::map<std::uint32_t, ValidatedGlyph> glyphs;
-    std::size_t total_segments = 0;
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        const auto &next = out[(i + 1) % out.size()];
+        if (out[i].pts[out[i].count - 1] != next.pts[0]) {
+            throw std::invalid_argument("contour is not closed");
+        }
+    }
 
-    for (const auto &letter : design.letters) {
+    if (out.size() == 1) {
+        const auto &seg = out.front();
+        if (seg.count == 2) {
+            throw std::invalid_argument("degenerate single-line contour");
+        }
+        if (std::all_of(seg.pts.begin(), seg.pts.begin() + seg.count,
+                        [&](const ScaledPoint &p) { return p == seg.pts[0]; })) {
+            throw std::invalid_argument("degenerate single-point contour");
+        }
+    }
+    return out;
+}
+
+ValidatedGlyph prepare_glyph(const Letter &letter, unsigned units_per_em, std::size_t &total_segments,
+                             const std::stop_token &stop) {
+    if (!detail::is_mappable(letter.scalar)) {
+        throw std::invalid_argument("invalid Unicode scalar");
+    }
+    if (letter.advance > std::numeric_limits<std::uint16_t>::max()) {
+        throw std::invalid_argument("glyph advance exceeds uint16");
+    }
+    if (letter.outline.frame != kExpectedFrame) {
+        throw std::invalid_argument("unsupported outline coordinate frame");
+    }
+    if (!letter.outline.contours.empty() && letter.outline.units_per_em != units_per_em) {
+        throw std::invalid_argument("outline units_per_em mismatch");
+    }
+
+    ValidatedGlyph glyph;
+    glyph.scalar = letter.scalar;
+    glyph.advance = letter.advance;
+    glyph.name = glyph_name_for_scalar(letter.scalar);
+    glyph.filename = glyph_filename_for_scalar(letter.scalar);
+    glyph.contours.reserve(letter.outline.contours.size());
+    for (const auto &contour : letter.outline.contours) {
         check_stop(stop);
-        if (!is_valid_scalar(letter.scalar)) {
-            throw std::invalid_argument("invalid Unicode scalar");
+        if (contour.empty()) {
+            throw std::invalid_argument("empty contour");
         }
-        if (letter.advance > std::numeric_limits<std::uint16_t>::max()) {
-            throw std::invalid_argument("glyph advance exceeds uint16");
+        if (contour.size() > kMaxTotalSegments - total_segments) {
+            throw std::invalid_argument("total segment count exceeds 32768");
         }
-        if (letter.outline.frame != kExpectedFrame) {
-            throw std::invalid_argument("unsupported outline coordinate frame");
-        }
-        if (!letter.outline.contours.empty() &&
-            letter.outline.units_per_em != design.options.units_per_em) {
-            throw std::invalid_argument("outline units_per_em mismatch");
-        }
-
-        ValidatedGlyph vglyph;
-        vglyph.scalar = letter.scalar;
-        vglyph.advance = letter.advance;
-        vglyph.name = glyph_name_for_scalar(letter.scalar);
-        vglyph.filename = glyph_filename_for_scalar(letter.scalar);
-        vglyph.contours.reserve(letter.outline.contours.size());
-
-        for (const auto &contour : letter.outline.contours) {
-            check_stop(stop);
-            if (contour.empty()) {
-                throw std::invalid_argument("empty contour");
-            }
-            if (contour.size() > kMaxTotalSegments - total_segments) {
-                throw std::invalid_argument("total segment count exceeds 32768");
-            }
-            total_segments += contour.size();
-
-            std::vector<ValidatedSegment> vcontour;
-            vcontour.reserve(contour.size());
-            for (const auto &seg : contour) {
-                if (seg.size() < 2 || seg.size() > 4) {
-                    throw std::invalid_argument("segment must have 2, 3, or 4 points");
-                }
-                ValidatedSegment vseg{};
-                vseg.count = static_cast<std::uint8_t>(seg.size());
-                for (std::size_t k = 0; k < seg.size(); ++k) {
-                    vseg.pts[k] = ScaledPoint{
-                        validate_and_scale_coord(seg[k].x),
-                        validate_and_scale_coord(seg[k].y),
-                    };
-                }
-                vcontour.push_back(vseg);
-            }
-
-            for (std::size_t i = 0; i < vcontour.size(); ++i) {
-                const auto &cur = vcontour[i];
-                const auto &next = vcontour[(i + 1) % vcontour.size()];
-                if (cur.pts[cur.count - 1] != next.pts[0]) {
-                    throw std::invalid_argument("contour is not closed");
-                }
-            }
-
-            if (vcontour.size() == 1) {
-                const auto &seg = vcontour[0];
-                if (seg.count == 2) {
-                    throw std::invalid_argument("degenerate single-line contour");
-                }
-                bool all_equal = true;
-                for (std::size_t k = 1; k < seg.count; ++k) {
-                    if (seg.pts[k] != seg.pts[0]) {
-                        all_equal = false;
-                        break;
-                    }
-                }
-                if (all_equal) {
-                    throw std::invalid_argument("degenerate single-point contour");
-                }
-            }
-
-            vglyph.contours.push_back(std::move(vcontour));
-        }
-
-        if (!glyphs.emplace(letter.scalar, std::move(vglyph)).second) {
-            throw std::invalid_argument("duplicate glyph scalar");
-        }
+        total_segments += contour.size();
+        glyph.contours.push_back(prepare_contour(contour));
     }
+    return glyph;
+}
 
-    // 3. Validate anchors
-    if (design.anchors.size() > kMaxAnchors) {
+void add_anchors(Source &source, std::span<const DesignAnchor> anchors, const std::stop_token &stop) {
+    if (anchors.size() > kMaxAnchors) {
         throw std::invalid_argument("anchor count exceeds 4096");
     }
-    for (const auto &anchor : design.anchors) {
+    for (const auto &anchor : anchors) {
         check_stop(stop);
-        auto it = glyphs.find(anchor.scalar);
-        if (it == glyphs.end()) {
+        const auto it = source.glyphs.find(anchor.scalar);
+        if (it == source.glyphs.end()) {
             throw std::invalid_argument("anchor references unknown glyph");
         }
         validate_anchor_name(anchor.name);
-        const ScaledPoint pos{
-            validate_and_scale_coord(anchor.position.x),
-            validate_and_scale_coord(anchor.position.y),
-        };
-        if (!it->second.anchors.emplace(anchor.name, pos).second) {
+        if (!it->second.anchors.emplace(anchor.name, validate_and_scale_point(anchor.position)).second) {
             throw std::invalid_argument("duplicate anchor name on glyph");
         }
     }
+}
 
-    // 4. Validate kerning pairs
-    if (design.kerning.size() > kMaxKerningPairs) {
+void add_kerning(Source &source, std::span<const KerningPair> pairs, const std::stop_token &stop) {
+    if (pairs.size() > kMaxKerningPairs) {
         throw std::invalid_argument("kerning pair count exceeds 4096");
     }
-    std::map<std::string, std::map<std::string, int>> kerning_map;
-    for (const auto &pair : design.kerning) {
+    for (const auto &pair : pairs) {
         check_stop(stop);
-        const auto lit = glyphs.find(pair.left);
-        const auto rit = glyphs.find(pair.right);
-        if (lit == glyphs.end() || rit == glyphs.end()) {
+        const auto left = source.glyphs.find(pair.left), right = source.glyphs.find(pair.right);
+        if (left == source.glyphs.end() || right == source.glyphs.end()) {
             throw std::invalid_argument("kerning pair references unknown glyph");
         }
         if (pair.adjustment < std::numeric_limits<std::int16_t>::min() ||
             pair.adjustment > std::numeric_limits<std::int16_t>::max()) {
             throw std::invalid_argument("kerning adjustment out of int16 range");
         }
-        if (!kerning_map[lit->second.name].emplace(rit->second.name, pair.adjustment).second) {
+        if (!source.kerning[left->second.name].emplace(right->second.name, pair.adjustment).second) {
             throw std::invalid_argument("duplicate kerning pair");
         }
     }
-
-    return {std::move(glyphs), std::move(kerning_map)};
 }
+
+Source prepare_source(const FontDesign &design, const std::stop_token &stop) {
+    check_stop(stop);
+    validate_options(design.options);
+    if (design.letters.size() > kMaxGlyphs) {
+        throw std::invalid_argument("glyph count must be in 1..4096");
+    }
+    Source source;
+    std::size_t total_segments = 0;
+    for (const auto &letter : design.letters) {
+        check_stop(stop);
+        auto glyph = prepare_glyph(letter, design.options.units_per_em, total_segments, stop);
+        if (!source.glyphs.emplace(letter.scalar, std::move(glyph)).second) {
+            throw std::invalid_argument("duplicate glyph scalar");
+        }
+    }
+    add_anchors(source, design.anchors, stop);
+    add_kerning(source, design.kerning, stop);
+    return source;
+}
+
 } // namespace
 
 void validate_source(const FontDesign &design, std::stop_token stop) {
@@ -747,34 +520,33 @@ void validate_source(const FontDesign &design, std::stop_token stop) {
 }
 
 std::vector<std::uint8_t> write_ufo(const FontDesign &design, std::stop_token stop) {
-    auto [glyphs, kerning_map] = prepare_source(design, stop);
+    const auto [glyphs, kerning] = prepare_source(design, stop);
     if (glyphs.empty())
         throw std::invalid_argument("Cannot export a UFO without glyphs");
-    std::vector<ZipEntry> entries;
-    entries.reserve(glyphs.size() + (kerning_map.empty() ? 5u : 6u));
 
-    entries.push_back(ZipEntry{"source.ufo/metainfo.plist", build_metainfo_plist()});
-    entries.push_back(ZipEntry{"source.ufo/layercontents.plist", build_layercontents_plist()});
-    entries.push_back(ZipEntry{"source.ufo/fontinfo.plist", build_fontinfo_plist(design.options)});
-    entries.push_back(ZipEntry{"source.ufo/lib.plist", build_lib_plist(glyphs)});
-
-    if (!kerning_map.empty()) {
-        entries.push_back(ZipEntry{"source.ufo/kerning.plist", build_kerning_plist(kerning_map)});
-    }
-
-    std::map<std::string, std::string> name_to_file;
-    for (const auto &kv : glyphs) {
+    // The archive lists its files in path order.
+    std::map<std::string, std::string> files{
+        {"metainfo.plist", build_metainfo_plist()},
+        {"layercontents.plist", build_layercontents_plist()},
+        {"fontinfo.plist", build_fontinfo_plist(design.options)},
+        {"lib.plist", build_lib_plist(glyphs)},
+    };
+    if (!kerning.empty())
+        files.emplace("kerning.plist", build_kerning_plist(kerning));
+    std::map<std::string, std::string> contents;
+    for (const auto &[scalar, glyph] : glyphs) {
         check_stop(stop);
-        const auto &glyph = kv.second;
-        name_to_file.emplace(glyph.name, glyph.filename);
-        entries.push_back(ZipEntry{"source.ufo/glyphs/" + glyph.filename, build_glif(glyph)});
+        contents.emplace(glyph.name, glyph.filename);
+        files.emplace("glyphs/" + glyph.filename, build_glif(glyph));
     }
-    entries.push_back(ZipEntry{"source.ufo/glyphs/contents.plist", build_contents_plist(name_to_file)});
+    files.emplace("glyphs/contents.plist", build_contents_plist(contents));
 
-    std::sort(entries.begin(), entries.end(),
-              [](const ZipEntry &a, const ZipEntry &b) { return a.path < b.path; });
-
-    return build_stored_zip(entries, stop);
+    detail::ZipWriter archive;
+    for (const auto &[path, data] : files) {
+        check_stop(stop);
+        archive.add("source.ufo/" + path, data);
+    }
+    return archive.finish();
 }
 
 } // namespace glyphometry

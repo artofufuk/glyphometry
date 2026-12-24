@@ -28,6 +28,7 @@ add_library(glyphometry STATIC
     src/font/sfnt_writer.cpp
     src/font/glyf_writer.cpp
     src/font/unicode_ranges.cpp
+    src/font/zip_writer.cpp
     src/font/pair_positioning.cpp
     src/font/ufo.cpp
     src/font/typeface.cpp
