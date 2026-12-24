@@ -89,7 +89,8 @@ add_library(glyphometry STATIC
     src/geometry/curve_distance.cpp
     src/geometry/horizontal_distance.cpp
     src/geometry/hausdorff.cpp
-    src/geometry/offset.cpp
+    src/geometry/offset_curve.cpp
+    src/geometry/offset_outline.cpp
     src/geometry/polynomial.cpp
     src/geometry/intersections.cpp
     src/geometry/boolean.cpp
