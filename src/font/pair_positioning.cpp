@@ -1,10 +1,16 @@
 #include "pair_positioning.hpp"
 
+#include "big_endian.hpp"
+#include "unicode.hpp"
+
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace glyphometry::detail {
@@ -35,10 +41,6 @@ struct PairGroup {
     std::size_t end{};
 };
 
-constexpr bool is_unicode_scalar(std::uint32_t scalar) noexcept {
-    return scalar <= 0x10FFFFu && (scalar < 0xD800u || scalar > 0xDFFFu);
-}
-
 std::uint16_t checked_u16(std::size_t value, const char *what) {
     if (value > kMaxU16) {
         throw std::overflow_error(what);
@@ -46,35 +48,11 @@ std::uint16_t checked_u16(std::size_t value, const char *what) {
     return static_cast<std::uint16_t>(value);
 }
 
-void append_u16(std::vector<std::uint8_t> &out, std::uint16_t v) {
-    out.push_back(static_cast<std::uint8_t>(v >> 8));
-    out.push_back(static_cast<std::uint8_t>(v & 0xFFu));
-}
-
-void append_i16(std::vector<std::uint8_t> &out, std::int16_t v) {
-    append_u16(out, static_cast<std::uint16_t>(v));
-}
-
-void append_tag(std::vector<std::uint8_t> &out, const char (&tag)[5]) {
-    for (std::size_t i = 0; i < 4; ++i) {
-        out.push_back(static_cast<std::uint8_t>(tag[i]));
-    }
-}
-
-void patch_u16(std::vector<std::uint8_t> &out, std::size_t pos, std::uint16_t v) {
-    if (pos > out.size() || out.size() - pos < 2) {
-        throw std::out_of_range("GPOS patch position out of range");
-    }
-    out[pos] = static_cast<std::uint8_t>(v >> 8);
-    out[pos + 1] = static_cast<std::uint8_t>(v & 0xFFu);
-}
-
 std::uint16_t read_u16(std::span<const std::uint8_t> data, std::size_t pos) {
     if (pos > data.size() || data.size() - pos < 2) {
         throw std::runtime_error("GPOS verification out of bounds");
     }
-    return static_cast<std::uint16_t>((static_cast<unsigned>(data[pos]) << 8) |
-                                      static_cast<unsigned>(data[pos + 1]));
+    return load_u16(data, pos);
 }
 
 bool has_tag(std::span<const std::uint8_t> data, std::size_t pos, const char (&tag)[5]) {
@@ -101,7 +79,7 @@ void validate_letters(std::span<const GridLetter> letters) {
     }
     for (std::size_t i = 0; i < letters.size(); ++i) {
         const std::uint32_t scalar = letters[i].scalar;
-        if (!is_unicode_scalar(scalar)) {
+        if (!is_scalar(scalar)) {
             throw std::invalid_argument("Invalid Unicode scalar in letters");
         }
         if (i > 0 && scalar <= letters[i - 1].scalar) {
@@ -111,7 +89,7 @@ void validate_letters(std::span<const GridLetter> letters) {
 }
 
 std::uint16_t map_scalar_to_gid(std::span<const GridLetter> letters, std::uint32_t scalar) {
-    if (!is_unicode_scalar(scalar)) {
+    if (!is_scalar(scalar)) {
         throw std::invalid_argument("Invalid Unicode scalar in kerning pair");
     }
     const auto it = std::lower_bound(
@@ -233,6 +211,125 @@ void verify_gpos(std::span<const std::uint8_t> data, std::size_t expected_groups
     require(total_pairs == expected_pairs, "Pair count mismatch in encoded GPOS");
 }
 
+// The bytes of the table under construction. An offset field is left empty
+// when it is written and filled in once the target is reached.
+class GposBuilder {
+  public:
+    explicit GposBuilder(std::size_t size) { out_.reserve(size); }
+
+    std::size_t position() const { return out_.size(); }
+    std::vector<std::uint8_t> take() { return std::move(out_); }
+
+    void u16(std::uint16_t v) { append_u16(out_, v); }
+    void tag(std::string_view name) { out_.insert(out_.end(), name.begin(), name.end()); }
+    std::size_t offset_field() {
+        u16(0);
+        return out_.size() - 2;
+    }
+    // Makes an offset from the start of a table point to the current position.
+    void point_here(std::size_t field, std::size_t table, const char *overflow) {
+        store_u16(out_, field, checked_u16(out_.size() - table, overflow));
+    }
+
+  private:
+    std::vector<std::uint8_t> out_;
+};
+
+// DFLT and latn, each with a default language system that uses feature 0.
+void write_script_list(GposBuilder &out) {
+    const auto list = out.position();
+    out.u16(2); // scriptCount
+    std::array<std::size_t, 2> scripts;
+    out.tag("DFLT");
+    scripts[0] = out.offset_field();
+    out.tag("latn");
+    scripts[1] = out.offset_field();
+    for (const auto script : scripts) {
+        out.point_here(script, list, "scriptOffset overflow");
+        out.u16(4); // defaultLangSysOffset, right behind this table
+        out.u16(0); // langSysCount
+        out.u16(0); // lookupOrderOffset, reserved
+        out.u16(kNoRequiredFeature);
+        out.u16(1); // featureIndexCount
+        out.u16(0); // featureIndices[0]
+    }
+}
+
+// One kern feature that uses lookup 0.
+void write_feature_list(GposBuilder &out) {
+    const auto list = out.position();
+    out.u16(1); // featureCount
+    out.tag("kern");
+    const auto feature = out.offset_field();
+    out.point_here(feature, list, "featureOffset overflow");
+    out.u16(0); // featureParamsOffset
+    out.u16(1); // lookupIndexCount
+    out.u16(0); // lookupListIndices[0]
+}
+
+// The pairs in the order of their glyphs, one PairSet per left glyph.
+// Records where each adjustment went when offsets are wanted.
+void write_pairs(GposBuilder &out, std::span<const PairGroup> groups, std::span<const MappedPair> mapped,
+                 std::span<std::size_t> adjustment_offsets) {
+    const auto subtable = out.position();
+    out.u16(kPairPosFormat1);
+    const auto coverage = out.offset_field();
+    out.u16(kValueFormatXAdvance);
+    out.u16(kValueFormatNone);
+    out.u16(checked_u16(groups.size(), "pairSetCount overflow"));
+    std::vector<std::size_t> sets;
+    for (std::size_t i = 0; i < groups.size(); ++i) {
+        sets.push_back(out.offset_field());
+    }
+
+    out.point_here(coverage, subtable, "coverageOffset overflow");
+    out.u16(kCoverageFormat1);
+    out.u16(checked_u16(groups.size(), "coverage glyphCount overflow"));
+    for (const auto &group : groups) {
+        out.u16(group.first_gid);
+    }
+
+    for (std::size_t i = 0; i < groups.size(); ++i) {
+        out.point_here(sets[i], subtable, "pairSetOffset overflow");
+        const auto set = mapped.subspan(groups[i].begin, groups[i].end - groups[i].begin);
+        out.u16(checked_u16(set.size(), "pairValueCount overflow"));
+        for (const auto &pair : set) {
+            out.u16(pair.right);
+            if (!adjustment_offsets.empty()) {
+                adjustment_offsets[pair.source] = out.position();
+            }
+            out.u16(static_cast<std::uint16_t>(pair.adjustment));
+        }
+    }
+}
+
+// One pair adjustment lookup with one subtable.
+void write_lookup_list(GposBuilder &out, std::span<const PairGroup> groups, std::span<const MappedPair> mapped,
+                       std::span<std::size_t> adjustment_offsets) {
+    const auto list = out.position();
+    out.u16(1); // lookupCount
+    const auto lookup_field = out.offset_field();
+    const auto lookup = out.position();
+    out.point_here(lookup_field, list, "lookupOffset overflow");
+    out.u16(kLookupTypePairPos);
+    out.u16(0); // lookupFlag
+    out.u16(1); // subTableCount
+    const auto subtable = out.offset_field();
+    out.point_here(subtable, lookup, "subtableOffset overflow");
+    write_pairs(out, groups, mapped, adjustment_offsets);
+}
+
+std::vector<PairGroup> group_by_left(std::span<const MappedPair> mapped) {
+    std::vector<PairGroup> groups;
+    for (std::size_t i = 0; i < mapped.size(); ++i) {
+        if (groups.empty() || groups.back().first_gid != mapped[i].left) {
+            groups.push_back({mapped[i].left, i, i});
+        }
+        groups.back().end = i + 1;
+    }
+    return groups;
+}
+
 } // namespace
 
 std::vector<std::uint8_t> pair_positioning(std::span<const GridLetter> letters,
@@ -245,126 +342,26 @@ std::vector<std::uint8_t> pair_positioning(std::span<const GridLetter> letters,
         return {};
     }
 
-    const std::vector<MappedPair> mapped = prepare_pairs(letters, pairs);
-    std::vector<PairGroup> groups;
-    groups.reserve(mapped.size());
-    for (std::size_t i = 0; i < mapped.size();) {
-        std::size_t j = i + 1;
-        while (j < mapped.size() && mapped[j].left == mapped[i].left) {
-            ++j;
-        }
-        groups.push_back(PairGroup{mapped[i].left, i, j});
-        i = j;
-    }
-
+    const auto mapped = prepare_pairs(letters, pairs);
+    const auto groups = group_by_left(mapped);
     const std::size_t expected_size = 88 + 6 * groups.size() + 4 * mapped.size();
-    std::vector<std::uint8_t> out;
-    out.reserve(expected_size);
+    GposBuilder out(expected_size);
+    out.u16(kGposMajor);
+    out.u16(kGposMinor);
+    const auto scripts = out.offset_field();
+    const auto features = out.offset_field();
+    const auto lookups = out.offset_field();
+    out.point_here(scripts, 0, "scriptListOffset overflow");
+    write_script_list(out);
+    out.point_here(features, 0, "featureListOffset overflow");
+    write_feature_list(out);
+    out.point_here(lookups, 0, "lookupListOffset overflow");
+    write_lookup_list(out, groups, mapped, adjustment_offsets);
 
-    // GPOS v1.0 header
-    append_u16(out, kGposMajor);
-    append_u16(out, kGposMinor);
-    const std::size_t script_list_off_pos = out.size();
-    append_u16(out, 0);
-    const std::size_t feature_list_off_pos = out.size();
-    append_u16(out, 0);
-    const std::size_t lookup_list_off_pos = out.size();
-    append_u16(out, 0);
-
-    // ScriptList: DFLT and latn (sorted), each with a default LangSys referencing feature 0
-    const std::size_t script_list_start = out.size();
-    patch_u16(out, script_list_off_pos, checked_u16(script_list_start, "scriptListOffset overflow"));
-    append_u16(out, 2u);
-    append_tag(out, "DFLT");
-    const std::size_t dflt_off_pos = out.size();
-    append_u16(out, 0);
-    append_tag(out, "latn");
-    const std::size_t latn_off_pos = out.size();
-    append_u16(out, 0);
-
-    const auto emit_script_with_default_langsys = [&](std::size_t record_off_pos) {
-        const std::size_t script_start = out.size();
-        patch_u16(out, record_off_pos,
-                  checked_u16(script_start - script_list_start, "scriptOffset overflow"));
-        append_u16(out, 4u); // defaultLangSysOffset from start of Script table
-        append_u16(out, 0u); // langSysCount
-        append_u16(out, 0u); // lookupOrderOffset (reserved NULL)
-        append_u16(out, kNoRequiredFeature);
-        append_u16(out, 1u); // featureIndexCount
-        append_u16(out, 0u); // featureIndices[0] = 'kern'
-    };
-    emit_script_with_default_langsys(dflt_off_pos);
-    emit_script_with_default_langsys(latn_off_pos);
-
-    // FeatureList: single 'kern' feature referencing lookup 0
-    const std::size_t feature_list_start = out.size();
-    patch_u16(out, feature_list_off_pos, checked_u16(feature_list_start, "featureListOffset overflow"));
-    append_u16(out, 1u);
-    append_tag(out, "kern");
-    const std::size_t feat_off_pos = out.size();
-    append_u16(out, 0);
-    const std::size_t feat_start = out.size();
-    patch_u16(out, feat_off_pos, checked_u16(feat_start - feature_list_start, "featureOffset overflow"));
-    append_u16(out, 0u); // featureParamsOffset (NULL)
-    append_u16(out, 1u); // lookupIndexCount
-    append_u16(out, 0u); // lookupListIndices[0]
-
-    // LookupList: single PairPos lookup (type 2) with one Format 1 subtable
-    const std::size_t lookup_list_start = out.size();
-    patch_u16(out, lookup_list_off_pos, checked_u16(lookup_list_start, "lookupListOffset overflow"));
-    append_u16(out, 1u);
-    const std::size_t lookup_off_pos = out.size();
-    append_u16(out, 0);
-    const std::size_t lookup_start = out.size();
-    patch_u16(out, lookup_off_pos, checked_u16(lookup_start - lookup_list_start, "lookupOffset overflow"));
-    append_u16(out, kLookupTypePairPos);
-    append_u16(out, 0u); // lookupFlag
-    append_u16(out, 1u); // subTableCount
-    const std::size_t subtable_off_pos = out.size();
-    append_u16(out, 0);
-
-    // PairPosFormat1 subtable
-    const std::size_t subtable_start = out.size();
-    patch_u16(out, subtable_off_pos,
-              checked_u16(subtable_start - lookup_start, "subtableOffset overflow"));
-    append_u16(out, kPairPosFormat1);
-    const std::size_t cov_off_pos = out.size();
-    append_u16(out, 0);
-    append_u16(out, kValueFormatXAdvance);
-    append_u16(out, kValueFormatNone);
-    append_u16(out, checked_u16(groups.size(), "pairSetCount overflow"));
-    const std::size_t pair_set_offsets_pos = out.size();
-    for (std::size_t i = 0; i < groups.size(); ++i) {
-        append_u16(out, 0);
-    }
-
-    // CoverageFormat1 table (strictly sorted first glyph IDs)
-    const std::size_t cov_start = out.size();
-    patch_u16(out, cov_off_pos, checked_u16(cov_start - subtable_start, "coverageOffset overflow"));
-    append_u16(out, kCoverageFormat1);
-    append_u16(out, checked_u16(groups.size(), "coverage glyphCount overflow"));
-    for (const PairGroup &group : groups) {
-        append_u16(out, group.first_gid);
-    }
-
-    // PairSet tables (each with strictly sorted secondGlyph IDs)
-    for (std::size_t i = 0; i < groups.size(); ++i) {
-        const std::size_t ps_start = out.size();
-        patch_u16(out, pair_set_offsets_pos + 2 * i,
-                  checked_u16(ps_start - subtable_start, "pairSetOffset overflow"));
-        const std::size_t count = groups[i].end - groups[i].begin;
-        append_u16(out, checked_u16(count, "pairValueCount overflow"));
-        for (std::size_t k = groups[i].begin; k < groups[i].end; ++k) {
-            append_u16(out, mapped[k].right);
-            if (!adjustment_offsets.empty())
-                adjustment_offsets[mapped[k].source] = out.size();
-            append_i16(out, mapped[k].adjustment);
-        }
-    }
-
-    require(out.size() == expected_size, "Unexpected GPOS table byte length");
-    verify_gpos(out, groups.size(), mapped.size(), letters.size());
-    return out;
+    auto table = out.take();
+    require(table.size() == expected_size, "Unexpected GPOS table byte length");
+    verify_gpos(table, groups.size(), mapped.size(), letters.size());
+    return table;
 }
 
 } // namespace glyphometry::detail
