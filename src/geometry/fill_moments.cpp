@@ -19,6 +19,7 @@ namespace {
 struct Piece {
     Segment controls;
     bool at_start = true, at_end = true;
+    Box box = control_box(controls);
 };
 
 std::pair<Piece, Piece> halve(const Piece &p) {
@@ -147,7 +148,7 @@ public:
     bool apart_pieces(const Piece &a, const Piece &b, bool forward, bool backward, unsigned depth) const {
         forward = forward && a.at_end && b.at_start;
         backward = backward && b.at_end && a.at_start;
-        if (!forward && !backward && !boxes_meet(control_box(a.controls), control_box(b.controls)))
+        if (!forward && !backward && !boxes_meet(a.box, b.box))
             return true;
         if (forward != backward) {
             const Point &p = forward ? a.controls.back() : a.controls.front();
@@ -170,12 +171,12 @@ public:
 
 bool refine(const Segment &s, unsigned depth, unsigned max_depth, std::vector<Piece> &out) {
     if (monotone(s)) {
-        out.push_back({s});
+        out.push_back({.controls = s});
         return true;
     }
     if (depth >= max_depth)
         return false;
-    const auto [l, r] = halve({s});
+    const auto [l, r] = halve({.controls = s});
     return refine(l.controls, depth + 1, max_depth, out) && refine(r.controls, depth + 1, max_depth, out);
 }
 
@@ -192,38 +193,23 @@ void add(WindingMoments &a, const WindingMoments &b) {
     a.moment_yy += b.moment_yy;
 }
 
-} // namespace
+Outline only_contour(const Outline &outline, const Contour &contour) {
+    Outline out;
+    out.units_per_em = outline.units_per_em;
+    out.frame = outline.frame;
+    out.contours = {contour};
+    return out;
+}
 
-FillMoments fill_moments(const Outline &outline, unsigned max_depth) {
-    FillMoments result;
-    std::vector<Outline> single;
-    std::vector<WindingMoments> own;
-    std::vector<int> orientation;
-    try {
-        for (const auto &c : outline.contours) {
-            if (c.empty())
-                continue;
-            Outline o;
-            o.units_per_em = outline.units_per_em;
-            o.frame = outline.frame;
-            o.contours = {c};
-            own.push_back(winding_moments(o));
-            single.push_back(std::move(o));
-        }
-    } catch (const std::invalid_argument &) {
-        result.stop = FillStop::invalid_outline;
-        return result;
-    }
-
-    // Refine every contour into injective pieces and prove the pieces meet
-    // only at the joints between neighbours.
-    std::vector<std::vector<Piece>> pieces(single.size());
-    for (std::size_t c = 0; c < single.size(); ++c)
-        for (const auto &s : single[c].contours[0])
-            if (!refine(s, 0, max_depth, pieces[c])) {
-                result.stop = FillStop::not_simple;
-                return result;
-            }
+// Whether the contours are simple and apart from each other. Refines every
+// contour into injective pieces and proves that the pieces meet only at the
+// joints between neighbours.
+FillStop find_contact(const std::vector<Outline> &contours, unsigned max_depth) {
+    std::vector<std::vector<Piece>> pieces(contours.size());
+    for (std::size_t c = 0; c < contours.size(); ++c)
+        for (const auto &s : contours[c].contours[0])
+            if (!refine(s, 0, max_depth, pieces[c]))
+                return FillStop::not_simple;
     const Separation separation(max_depth);
     for (std::size_t c = 0; c < pieces.size(); ++c) {
         const auto &p = pieces[c];
@@ -231,64 +217,83 @@ FillMoments fill_moments(const Outline &outline, unsigned max_depth) {
         for (std::size_t i = 0; i < n; ++i)
             for (std::size_t j = i + 1; j < n; ++j) {
                 const bool forward = j == i + 1, backward = i == 0 && j == n - 1;
-                if (!separation.apart_pieces(p[i], p[j], forward, backward, 0)) {
-                    result.stop = FillStop::not_simple;
-                    return result;
-                }
+                if (!separation.apart_pieces(p[i], p[j], forward, backward, 0))
+                    return FillStop::not_simple;
             }
         for (std::size_t d = c + 1; d < pieces.size(); ++d)
             for (const auto &a : p)
                 for (const auto &b : pieces[d])
-                    if (!separation.apart_pieces(a, b, false, false, 0)) {
-                        result.stop = FillStop::contours_meet;
-                        return result;
-                    }
+                    if (!separation.apart_pieces(a, b, false, false, 0))
+                        return FillStop::contours_meet;
     }
+    return FillStop::complete;
+}
 
-    // A simple closed contour has signed area +1 or -1 times its enclosed area.
-    for (const auto &m : own)
-        orientation.push_back(m.area > 0 ? 1 : -1);
-    const std::size_t n = single.size();
-    std::vector<std::vector<bool>> inside(n, std::vector<bool>(n, false));
-    for (std::size_t c = 0; c < n; ++c)
-        for (std::size_t d = 0; d < n; ++d) {
+// For each contour, the contours around it. No value when a winding number
+// cannot be decided.
+using Containers = std::vector<std::vector<std::size_t>>;
+std::optional<Containers> find_containers(const std::vector<Outline> &contours) {
+    Containers out(contours.size());
+    for (std::size_t c = 0; c < contours.size(); ++c)
+        for (std::size_t d = 0; d < contours.size(); ++d) {
             if (c == d)
                 continue;
-            const auto w = winding_at(single[d], single[c].contours[0][0][0]);
-            if (!w) {
-                result.stop = FillStop::winding_undecided;
-                return result;
+            const auto winding = winding_at(contours[d], contours[c].contours[0][0][0]);
+            if (!winding)
+                return std::nullopt;
+            if (*winding != 0)
+                out[c].push_back(d);
+        }
+    return out;
+}
+
+} // namespace
+
+FillMoments fill_moments(const Outline &outline, unsigned max_depth) {
+    FillMoments result;
+    const auto stopped = [&](FillStop stop) {
+        result.stop = stop;
+        return result;
+    };
+    std::vector<Outline> contours;
+    std::vector<WindingMoments> moments;
+    try {
+        for (const auto &c : outline.contours)
+            if (!c.empty()) {
+                contours.push_back(only_contour(outline, c));
+                moments.push_back(winding_moments(contours.back()));
             }
-            inside[c][d] = *w != 0;
+    } catch (const std::invalid_argument &) {
+        return stopped(FillStop::invalid_outline);
+    }
+    if (const auto contact = find_contact(contours, max_depth); contact != FillStop::complete)
+        return stopped(contact);
+    const auto containers = find_containers(contours);
+    if (!containers)
+        return stopped(FillStop::winding_undecided);
+
+    // A simple closed contour has signed area +1 or -1 times its enclosed area.
+    const std::size_t n = contours.size();
+    std::vector<int> orientation;
+    for (const auto &m : moments)
+        orientation.push_back(m.area > 0 ? 1 : -1);
+    result.parent.assign(n, -1);
+    result.face_winding = orientation;
+    for (std::size_t c = 0; c < n; ++c)
+        for (const auto d : (*containers)[c]) {
+            result.face_winding[c] += orientation[d];
+            // The parent is the innermost container, the one that all the
+            // other containers are around.
+            if ((*containers)[d].size() + 1 == (*containers)[c].size())
+                result.parent[c] = static_cast<int>(d);
         }
 
-    // The parent is the innermost container: the container with the most
-    // containers of its own.
-    result.parent.assign(n, -1);
-    result.face_winding.assign(n, 0);
-    std::vector<std::size_t> depth(n, 0);
-    for (std::size_t c = 0; c < n; ++c)
-        for (std::size_t d = 0; d < n; ++d)
-            depth[c] += inside[c][d];
+    // The face of a contour is its disk minus the disks of its children.
     for (std::size_t c = 0; c < n; ++c) {
-        int w = orientation[c];
-        for (std::size_t d = 0; d < n; ++d)
-            if (inside[c][d]) {
-                w += orientation[d];
-                if (depth[d] + 1 == depth[c])
-                    result.parent[c] = static_cast<int>(d);
-            }
-        result.face_winding[c] = w;
-    }
-
-    // The face of contour c is its disk minus the disks of its children.
-    for (std::size_t c = 0; c < n; ++c) {
-        if (result.face_winding[c] == 0)
-            continue;
-        add(result.moments, scaled(own[c], orientation[c]));
-        for (std::size_t k = 0; k < n; ++k)
-            if (result.parent[k] == static_cast<int>(c))
-                add(result.moments, scaled(own[k], -orientation[k]));
+        if (result.face_winding[c] != 0)
+            add(result.moments, scaled(moments[c], orientation[c]));
+        if (const int parent = result.parent[c]; parent >= 0 && result.face_winding[static_cast<std::size_t>(parent)] != 0)
+            add(result.moments, scaled(moments[c], -orientation[c]));
     }
     return result;
 }
