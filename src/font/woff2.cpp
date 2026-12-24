@@ -1,13 +1,14 @@
 #include "woff2.hpp"
 
 #include "brotli.hpp"
+#include "glyf_writer.hpp"
 #include "sfnt_file.hpp"
+#include "sfnt_layout.hpp"
 
 #include <glyphometry/font.hpp>
 
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <map>
 #include <optional>
 #include <string>
@@ -18,6 +19,8 @@
 
 namespace glyphometry::sfnt {
 namespace {
+
+using namespace detail;
 
 constexpr std::uint32_t kSignature = 0x774f4632; // wOF2
 constexpr std::uint32_t kCollection = 0x74746366; // ttcf
@@ -61,15 +64,9 @@ public:
         return out;
     }
     std::uint8_t u8() { return take(1)[0]; }
-    std::uint16_t u16() {
-        const auto b = take(2);
-        return static_cast<std::uint16_t>((b[0] << 8) | b[1]);
-    }
+    std::uint16_t u16() { return load_u16(take(2), 0); }
     std::int16_t i16() { return static_cast<std::int16_t>(u16()); }
-    std::uint32_t u32() {
-        const auto b = take(4);
-        return (std::uint32_t(b[0]) << 24) | (std::uint32_t(b[1]) << 16) | (std::uint32_t(b[2]) << 8) | b[3];
-    }
+    std::uint32_t u32() { return load_u32(take(4), 0); }
     // Section 4.1: UIntBase128, at most five bytes and no leading zeros.
     std::uint32_t base128() {
         std::uint32_t value = 0;
@@ -110,37 +107,9 @@ struct Face {
     std::vector<std::size_t> tables; // entry indices
 };
 
-void put16(std::vector<std::uint8_t> &out, std::uint32_t v) {
-    out.push_back(static_cast<std::uint8_t>(v >> 8));
-    out.push_back(static_cast<std::uint8_t>(v));
-}
-void put32(std::vector<std::uint8_t> &out, std::uint32_t v) {
-    put16(out, v >> 16);
-    put16(out, v);
-}
-void set16(std::span<std::uint8_t> out, std::size_t at, std::uint32_t v) {
-    out[at] = static_cast<std::uint8_t>(v >> 8);
-    out[at + 1] = static_cast<std::uint8_t>(v);
-}
-void set32(std::span<std::uint8_t> out, std::size_t at, std::uint32_t v) {
-    set16(out, at, v >> 16);
-    set16(out, at + 2, v);
-}
 std::uint16_t get16(std::span<const std::uint8_t> b, std::size_t at) {
     if (at + 2 > b.size()) bad("table too short");
-    return static_cast<std::uint16_t>((b[at] << 8) | b[at + 1]);
-}
-std::size_t padded(std::size_t n) { return (n + 3) & ~std::size_t{3}; }
-
-std::uint32_t checksum(std::span<const std::uint8_t> bytes) {
-    std::uint32_t sum = 0;
-    std::size_t i = 0;
-    for (; i + 4 <= bytes.size(); i += 4)
-        sum += (std::uint32_t(bytes[i]) << 24) | (std::uint32_t(bytes[i + 1]) << 16) |
-               (std::uint32_t(bytes[i + 2]) << 8) | bytes[i + 3];
-    std::uint32_t last = 0;
-    for (unsigned k = 0; i < bytes.size(); ++i, ++k) last |= std::uint32_t(bytes[i]) << (24 - 8 * k);
-    return sum + last;
+    return load_u16(b, at);
 }
 
 // The glyf and loca tables rebuilt from the glyf transform, with the
@@ -158,21 +127,8 @@ constexpr std::uint16_t kHaveXYScale = 0x0040;
 constexpr std::uint16_t kHaveTwoByTwo = 0x0080;
 constexpr std::uint16_t kHaveInstructions = 0x0100;
 
-constexpr std::uint8_t kOnCurve = 0x01;
-constexpr std::uint8_t kXShort = 0x02;
-constexpr std::uint8_t kYShort = 0x04;
-constexpr std::uint8_t kRepeat = 0x08;
-constexpr std::uint8_t kXSame = 0x10; // or positive short x
-constexpr std::uint8_t kYSame = 0x20; // or positive short y
-constexpr std::uint8_t kOverlapSimple = 0x40;
-
-struct Point {
-    std::int32_t x, y;
-    bool on;
-};
-
-// Section 5.2: one point of the triplet encoding.
-Point next_point(std::uint8_t flag, Reader &glyphs, std::int32_t x, std::int32_t y) {
+// Section 5.2: the point after (x, y) in the triplet encoding.
+GlyfPoint next_point(std::uint8_t flag, Reader &glyphs, std::int32_t x, std::int32_t y) {
     const bool on = !(flag & 0x80);
     flag &= 0x7f;
     const auto sign = [](unsigned f, std::int32_t v) { return (f & 1) ? v : -v; };
@@ -207,184 +163,142 @@ Point next_point(std::uint8_t flag, Reader &glyphs, std::int32_t x, std::int32_t
     return {x + dx, y + dy, on};
 }
 
-bool fits16(std::int32_t v) { return v >= -32768 && v <= 32767; }
-
-// Writes a simple glyph in the usual glyf form: short coordinates where
-// they fit and repeated flags where they repeat.
-void write_simple(std::vector<std::uint8_t> &out, const std::vector<std::uint16_t> &ends,
-                  std::span<const Point> points, std::array<std::int16_t, 4> box,
-                  std::span<const std::uint8_t> instructions, bool overlap) {
-    put16(out, static_cast<std::uint16_t>(ends.size()));
-    for (auto v : box) put16(out, static_cast<std::uint16_t>(v));
-    for (auto e : ends) put16(out, e);
-    put16(out, static_cast<std::uint16_t>(instructions.size()));
-    out.insert(out.end(), instructions.begin(), instructions.end());
-
-    std::vector<std::uint8_t> flags, xs, ys;
-    flags.reserve(points.size());
-    std::int32_t px = 0, py = 0;
-    for (std::size_t i = 0; i < points.size(); ++i) {
-        const auto &p = points[i];
-        const std::int32_t dx = p.x - px, dy = p.y - py;
-        if (!fits16(dx) || !fits16(dy)) bad("glyf point step outside 16 bits");
-        std::uint8_t f = p.on ? kOnCurve : 0;
-        if (i == 0 && overlap) f |= kOverlapSimple;
-        if (dx == 0) {
-            f |= kXSame;
-        } else if (dx >= -255 && dx <= 255) {
-            f |= kXShort;
-            if (dx > 0) f |= kXSame;
-            xs.push_back(static_cast<std::uint8_t>(dx > 0 ? dx : -dx));
-        } else {
-            xs.push_back(static_cast<std::uint8_t>(static_cast<std::uint16_t>(dx) >> 8));
-            xs.push_back(static_cast<std::uint8_t>(dx));
-        }
-        if (dy == 0) {
-            f |= kYSame;
-        } else if (dy >= -255 && dy <= 255) {
-            f |= kYShort;
-            if (dy > 0) f |= kYSame;
-            ys.push_back(static_cast<std::uint8_t>(dy > 0 ? dy : -dy));
-        } else {
-            ys.push_back(static_cast<std::uint8_t>(static_cast<std::uint16_t>(dy) >> 8));
-            ys.push_back(static_cast<std::uint8_t>(dy));
-        }
-        flags.push_back(f);
-        px = p.x;
-        py = p.y;
-    }
-    for (std::size_t i = 0; i < flags.size();) {
-        std::size_t run = 1;
-        while (i + run < flags.size() && flags[i + run] == flags[i] && run < 256) ++run;
-        if (run > 1) {
-            out.push_back(flags[i] | kRepeat);
-            out.push_back(static_cast<std::uint8_t>(run - 1));
-        } else {
-            out.push_back(flags[i]);
-        }
-        i += run;
-    }
-    out.insert(out.end(), xs.begin(), xs.end());
-    out.insert(out.end(), ys.begin(), ys.end());
-}
-
 bool bit(std::span<const std::uint8_t> bitmap, std::size_t i) { return bitmap[i >> 3] & (0x80u >> (i & 7)); }
 
-Glyphs reconstruct_glyf(std::span<const std::uint8_t> data, std::uint32_t loca_length) {
-    Reader header(data, "glyf transform header");
-    (void)header.u16(); // reserved
-    const auto options = header.u16();
-    const unsigned count = header.u16();
-    const unsigned index_format = header.u16();
-    if (index_format > 1) bad("glyf transform index format");
-    if (options & ~1u) bad("glyf transform option flags");
-    std::array<std::uint32_t, 7> sizes{};
-    for (auto &s : sizes) s = header.u32();
-    const char *names[7] = {"contour counts", "point counts", "flags", "glyph data", "composites", "bounding boxes",
-                            "instructions"};
-    std::array<Reader, 7> streams;
-    for (int i = 0; i < 7; ++i) streams[i] = Reader(header.take(sizes[i]), names[i]);
-    std::span<const std::uint8_t> overlap;
-    if (options & 1) overlap = header.take((count + 7) / 8);
-    auto &contours = streams[0], &npoints = streams[1], &flags = streams[2], &glyphs = streams[3],
-         &composites = streams[4], &boxes = streams[5], &instructions = streams[6];
-    const auto box_bitmap = boxes.take(4 * ((std::size_t{count} + 31) / 32));
+// Section 5.1: seven streams that hold one kind of data for all glyphs.
+class GlyfTransform {
+public:
+    explicit GlyfTransform(std::span<const std::uint8_t> data) {
+        Reader header(data, "glyf transform header");
+        (void)header.u16(); // reserved
+        const auto options = header.u16();
+        count_ = header.u16();
+        index_format_ = header.u16();
+        if (index_format_ > 1) bad("glyf transform index format");
+        if (options & ~1u) bad("glyf transform option flags");
+        const std::array<std::pair<Reader *, const char *>, 7> streams{{
+            {&contours_, "contour counts"},
+            {&point_counts_, "point counts"},
+            {&flags_, "flags"},
+            {&coordinates_, "glyph data"},
+            {&composites_, "composites"},
+            {&boxes_, "bounding boxes"},
+            {&instructions_, "instructions"},
+        }};
+        std::array<std::uint32_t, streams.size()> sizes{};
+        for (auto &size : sizes) size = header.u32();
+        for (std::size_t i = 0; i < streams.size(); ++i)
+            *streams[i].first = Reader(header.take(sizes[i]), streams[i].second);
+        if (options & 1) overlap_bitmap_ = header.take((count_ + 7) / 8);
+        box_bitmap_ = boxes_.take(4 * ((std::size_t{count_} + 31) / 32));
+    }
 
-    const std::uint32_t expected_loca = (count + 1) * (index_format ? 4u : 2u);
-    if (loca_length != expected_loca) bad("loca length does not match the glyph count");
-
-    Glyphs out;
-    out.index_format = index_format;
-    out.x_min.assign(count, 0);
-    std::vector<std::uint32_t> starts;
-    starts.reserve(count + 1);
-    std::vector<std::uint16_t> ends;
-    std::vector<Point> points;
-    for (unsigned g = 0; g < count; ++g) {
+    Glyphs rebuild(std::uint32_t loca_length) {
+        if (loca_length != (count_ + 1) * (index_format_ ? 4u : 2u)) bad("loca length does not match the glyph count");
+        Glyphs out;
+        out.index_format = index_format_;
+        std::vector<std::uint32_t> starts;
+        starts.reserve(count_ + 1);
+        for (unsigned g = 0; g < count_; ++g) {
+            starts.push_back(static_cast<std::uint32_t>(out.glyf.size()));
+            out.x_min.push_back(append_glyph(out.glyf, g));
+            out.glyf.resize(sfnt_padded(out.glyf.size()));
+            if (out.glyf.size() > max_font_bytes) bad("glyf larger than the size limit");
+        }
         starts.push_back(static_cast<std::uint32_t>(out.glyf.size()));
-        const auto contour_count = contours.i16();
-        const bool has_box = bit(box_bitmap, g);
-        std::array<std::int16_t, 4> box{};
-        if (has_box)
-            for (auto &v : box) v = boxes.i16();
-        if (contour_count == 0) {
-            if (has_box) bad("bounding box for an empty glyph");
-            continue;
+        if (!index_format_ && out.glyf.size() > 0x1fffe) bad("glyf too large for short loca offsets");
+        for (auto start : starts) {
+            if (index_format_) append_u32(out.loca, start);
+            else append_u16(out.loca, start / 2);
         }
-        if (contour_count < 0) {
-            if (contour_count != -1) bad("negative contour count other than -1");
-            if (!has_box) bad("composite glyph without a bounding box");
-            const auto start = composites.position();
-            Reader all = composites;
-            bool with_instructions = false;
-            std::uint16_t component_flags;
-            do {
-                component_flags = composites.u16();
-                with_instructions |= (component_flags & kHaveInstructions) != 0;
-                std::size_t size = 2 + ((component_flags & kArgsAreWords) ? 4 : 2);
-                if (component_flags & kHaveScale) size += 2;
-                else if (component_flags & kHaveXYScale) size += 4;
-                else if (component_flags & kHaveTwoByTwo) size += 8;
-                (void)composites.take(size);
-            } while (component_flags & kMoreComponents);
-            const auto body = all.take(composites.position() - start);
-            put16(out.glyf, 0xffff);
-            for (auto v : box) put16(out.glyf, static_cast<std::uint16_t>(v));
-            out.glyf.insert(out.glyf.end(), body.begin(), body.end());
-            if (with_instructions) {
-                const auto length = glyphs.uint255();
-                const auto code = instructions.take(length);
-                put16(out.glyf, length);
-                out.glyf.insert(out.glyf.end(), code.begin(), code.end());
-            }
-            out.x_min[g] = box[0];
-        } else {
-            ends.clear();
-            std::uint32_t total = 0;
-            for (int c = 0; c < contour_count; ++c) {
-                const auto n = npoints.uint255();
-                if (n == 0) bad("contour without points");
-                total += n;
-                if (total > 0xffff) bad("too many points in a glyph");
-                ends.push_back(static_cast<std::uint16_t>(total - 1));
-            }
-            points.clear();
-            points.reserve(total);
-            std::int32_t x = 0, y = 0;
-            for (std::uint32_t i = 0; i < total; ++i) {
-                const auto p = next_point(flags.u8(), glyphs, x, y);
-                if (!fits16(p.x) || !fits16(p.y)) bad("glyf coordinate outside 16 bits");
-                points.push_back(p);
-                x = p.x;
-                y = p.y;
-            }
-            const auto length = glyphs.uint255();
-            const auto code = instructions.take(length);
-            if (!has_box) {
-                std::int32_t x0 = points[0].x, y0 = points[0].y, x1 = x0, y1 = y0;
-                for (const auto &p : points) {
-                    x0 = std::min(x0, p.x);
-                    y0 = std::min(y0, p.y);
-                    x1 = std::max(x1, p.x);
-                    y1 = std::max(y1, p.y);
-                }
-                box = {static_cast<std::int16_t>(x0), static_cast<std::int16_t>(y0), static_cast<std::int16_t>(x1),
-                       static_cast<std::int16_t>(y1)};
-            }
-            write_simple(out.glyf, ends, points, box, code, !overlap.empty() && bit(overlap, g));
-            out.x_min[g] = box[0];
+        return out;
+    }
+
+private:
+    using Box = std::array<std::int16_t, 4>;
+
+    // Appends a glyph and returns its smallest x, or 0 for an empty one.
+    std::int16_t append_glyph(std::vector<std::uint8_t> &out, unsigned g) {
+        const auto contours = contours_.i16();
+        std::optional<Box> box;
+        if (bit(box_bitmap_, g)) {
+            box.emplace();
+            for (auto &edge : *box) edge = boxes_.i16();
         }
-        while (out.glyf.size() % 4) out.glyf.push_back(0);
-        if (out.glyf.size() > max_font_bytes) bad("glyf larger than the size limit");
+        if (contours == 0) {
+            if (box) bad("bounding box for an empty glyph");
+            return 0;
+        }
+        if (contours > 0) return append_simple(out, contours, box, !overlap_bitmap_.empty() && bit(overlap_bitmap_, g));
+        if (contours != -1) bad("negative contour count other than -1");
+        if (!box) bad("composite glyph without a bounding box");
+        append_composite(out, *box);
+        return box->front();
     }
-    starts.push_back(static_cast<std::uint32_t>(out.glyf.size()));
-    if (!index_format && out.glyf.size() > 0x1fffe) bad("glyf too large for short loca offsets");
-    for (auto s : starts) {
-        if (index_format) put32(out.loca, s);
-        else put16(out.loca, s / 2);
+
+    void append_composite(std::vector<std::uint8_t> &out, const Box &box) {
+        Reader components = composites_;
+        bool with_instructions = false;
+        std::uint16_t flags;
+        do {
+            flags = composites_.u16();
+            with_instructions |= (flags & kHaveInstructions) != 0;
+            std::size_t size = 2 + ((flags & kArgsAreWords) ? 4 : 2);
+            if (flags & kHaveScale) size += 2;
+            else if (flags & kHaveXYScale) size += 4;
+            else if (flags & kHaveTwoByTwo) size += 8;
+            (void)composites_.take(size);
+        } while (flags & kMoreComponents);
+        const auto body = components.take(composites_.position() - components.position());
+        append_u16(out, 0xffff);
+        for (auto edge : box) append_u16(out, static_cast<std::uint16_t>(edge));
+        out.insert(out.end(), body.begin(), body.end());
+        if (with_instructions) {
+            const auto length = coordinates_.uint255();
+            const auto code = instructions_.take(length);
+            append_u16(out, length);
+            out.insert(out.end(), code.begin(), code.end());
+        }
     }
-    return out;
-}
+
+    std::int16_t append_simple(std::vector<std::uint8_t> &out, int contours, const std::optional<Box> &box, bool overlap) {
+        glyph_.ends.clear();
+        std::uint32_t total = 0;
+        for (int c = 0; c < contours; ++c) {
+            const auto n = point_counts_.uint255();
+            if (n == 0) bad("contour without points");
+            total += n;
+            if (total > 0xffff) bad("too many points in a glyph");
+            glyph_.ends.push_back(static_cast<std::uint16_t>(total - 1));
+        }
+        const auto fits16 = [](std::int32_t v) { return v >= -32768 && v <= 32767; };
+        glyph_.points.clear();
+        glyph_.points.reserve(total);
+        GlyfPoint p;
+        for (std::uint32_t i = 0; i < total; ++i) {
+            p = next_point(flags_.u8(), coordinates_, p.x, p.y);
+            if (!fits16(p.x) || !fits16(p.y)) bad("glyf coordinate outside 16 bits");
+            glyph_.points.push_back(p);
+        }
+        glyph_.instructions = instructions_.take(coordinates_.uint255());
+        glyph_.box = box ? *box : bounds(glyph_.points);
+        glyph_.overlap = overlap;
+        if (!append_simple_glyph(out, glyph_, 2)) bad("glyf point step outside 16 bits");
+        return glyph_.box.front();
+    }
+
+    static Box bounds(std::span<const GlyfPoint> points) {
+        const auto [left, right] = std::ranges::minmax(points, {}, &GlyfPoint::x);
+        const auto [bottom, top] = std::ranges::minmax(points, {}, &GlyfPoint::y);
+        return {static_cast<std::int16_t>(left.x), static_cast<std::int16_t>(bottom.y),
+                static_cast<std::int16_t>(right.x), static_cast<std::int16_t>(top.y)};
+    }
+
+    unsigned count_ = 0, index_format_ = 0;
+    Reader contours_, point_counts_, flags_, coordinates_, composites_, boxes_, instructions_;
+    std::span<const std::uint8_t> overlap_bitmap_, box_bitmap_;
+    detail::SimpleGlyph glyph_; // reused, so that its vectors keep their storage
+};
 
 // Section 5.4: advances are stored, side bearings may be left out where
 // they equal the glyph's smallest x.
@@ -405,8 +319,8 @@ std::vector<std::uint8_t> reconstruct_hmtx(std::span<const std::uint8_t> data, s
     std::vector<std::uint8_t> out;
     out.reserve(orig_length);
     for (std::size_t g = 0; g < count; ++g) {
-        if (g < metrics) put16(out, advances[g]);
-        put16(out, static_cast<std::uint16_t>(bearings[g]));
+        if (g < metrics) append_u16(out, advances[g]);
+        append_u16(out, static_cast<std::uint16_t>(bearings[g]));
     }
     return out;
 }
@@ -552,7 +466,7 @@ private:
             }
             auto it = glyphs_.find(*glyf);
             if (it == glyphs_.end()) {
-                auto built = reconstruct_glyf(stored(g), l.orig_length);
+                auto built = GlyfTransform(stored(g)).rebuild(l.orig_length);
                 if (const auto done = rebuilt_.find(*loca); done != rebuilt_.end() && done->second != built.loca)
                     bad("loca shared by different glyf tables");
                 rebuilt_[*glyf] = built.glyf;
@@ -591,10 +505,10 @@ private:
         for (auto i : order) {
             if (where.count(i)) continue;
             const auto data = table(i);
-            if (padded(data.size()) > max_font_bytes - out.size()) bad("rebuilt font exceeds the size limit");
+            if (sfnt_padded(data.size()) > max_font_bytes - out.size()) bad("rebuilt font exceeds the size limit");
             where[i] = static_cast<std::uint32_t>(out.size());
             out.insert(out.end(), data.begin(), data.end());
-            out.resize(padded(out.size()), 0);
+            out.resize(sfnt_padded(out.size()), 0);
         }
     }
 
@@ -602,57 +516,49 @@ private:
     // table data as it stands in `out`.
     void write_directory(std::vector<std::uint8_t> &out, std::size_t at, const Face &face,
                          const std::vector<std::size_t> &order, const std::map<std::size_t, std::uint32_t> &where) const {
-        const auto count = static_cast<unsigned>(order.size());
-        const auto search = std::bit_floor(count);
-        std::span<std::uint8_t> dir(out);
-        set32(dir, at, face.flavor);
-        set16(dir, at + 4, count);
-        set16(dir, at + 6, 16 * search);
-        set16(dir, at + 8, static_cast<unsigned>(std::bit_width(search) - 1));
-        set16(dir, at + 10, 16 * (count - search));
-        for (std::size_t r = 0; r < order.size(); ++r) {
-            const auto i = order[r];
-            const auto length = table(i).size();
-            const auto record = at + 12 + 16 * r;
-            set32(dir, record, entries_[i].tag);
-            set32(dir, record + 4, checksum(dir.subspan(where.at(i), length)));
-            set32(dir, record + 8, where.at(i));
-            set32(dir, record + 12, static_cast<std::uint32_t>(length));
+        store_sfnt_header(out, at, face.flavor, static_cast<unsigned>(order.size()));
+        auto record = at + sfnt_header_size;
+        for (auto i : order) {
+            const auto offset = where.at(i);
+            const auto length = static_cast<std::uint32_t>(table(i).size());
+            const auto sum = sfnt_checksum(std::span<const std::uint8_t>(out).subspan(offset, length));
+            store_sfnt_record(out, record, {entries_[i].tag, sum, offset, length});
+            record += sfnt_record_size;
         }
     }
 
     std::vector<std::uint8_t> write_font() const {
         const auto &face = faces_.front();
         const auto order = sorted(face);
-        const std::size_t header = 12 + 16 * order.size();
+        const std::size_t header = sfnt_header_size + sfnt_record_size * order.size();
         std::vector<std::uint8_t> out(header, 0);
         std::map<std::size_t, std::uint32_t> where;
         append_tables(out, order, where);
         // head.checkSumAdjustment makes the whole font sum to 0xB1B0AFBA.
         const auto head = find(face, kHead);
         const bool adjust = head && table(*head).size() >= 12;
-        if (adjust) set32(out, where.at(*head) + 8, 0);
+        if (adjust) store_u32(out, where.at(*head) + 8, 0);
         write_directory(out, 0, face, order, where);
-        if (adjust) set32(out, where.at(*head) + 8, 0xb1b0afbau - checksum(out));
+        if (adjust) store_u32(out, where.at(*head) + 8, sfnt_checksum_target - sfnt_checksum(out));
         return out;
     }
 
     std::vector<std::uint8_t> write_collection() const {
         std::vector<std::uint8_t> out;
-        put32(out, kCollection);
-        put32(out, 0x00010000);
-        put32(out, static_cast<std::uint32_t>(faces_.size()));
+        append_u32(out, kCollection);
+        append_u32(out, 0x00010000);
+        append_u32(out, static_cast<std::uint32_t>(faces_.size()));
         const std::size_t offsets_at = out.size();
         out.resize(out.size() + 4 * faces_.size(), 0);
         std::vector<std::size_t> directory_at;
         for (const auto &face : faces_) {
             directory_at.push_back(out.size());
-            out.resize(padded(out.size() + 12 + 16 * face.tables.size()), 0);
+            out.resize(sfnt_padded(out.size() + sfnt_header_size + sfnt_record_size * face.tables.size()), 0);
         }
         std::map<std::size_t, std::uint32_t> where;
         for (const auto &face : faces_) append_tables(out, sorted(face), where);
         for (std::size_t f = 0; f < faces_.size(); ++f) {
-            set32(out, offsets_at + 4 * f, static_cast<std::uint32_t>(directory_at[f]));
+            store_u32(out, offsets_at + 4 * f, static_cast<std::uint32_t>(directory_at[f]));
             write_directory(out, directory_at[f], faces_[f], sorted(faces_[f]), where);
         }
         return out;
