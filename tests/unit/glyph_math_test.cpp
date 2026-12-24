@@ -736,6 +736,16 @@ void distances() {
     require(ring_fd && ring_fd->lower == 1 && ring_fd->upper == 1 && !ring_fd->overlapping, "inner box inside hole");
     const auto inside_solid = fill_distance(shape({rect(0, 0, 10, 10)}), inner_box);
     require(inside_solid && inside_solid->overlapping && inside_solid->upper == 0, "inner box inside solid fill");
+    // Two outlines start 1/10000 apart and cross farther along. The near ends
+    // meet the tolerance at once, but the lower bound still covers the crossing.
+    const auto near = shape({Contour{{{0, 0}, {-50, 50}, {0, 100}}, {{0, 100}, {200, 300}, {300, 0}}, {{300, 0}, {0, 0}}}});
+    const Point start{0, Rational(-1, 10000)};
+    const auto crossing = shape({Contour{{start, {-10, -100}, {150, -100}}, {{150, -100}, {160, 100}, {150, 400}},
+                                         {{150, 400}, {600, 100}, {500, -200}}, {{500, -200}, start}}});
+    const auto xcd = curve_distance(near, crossing, Rational(1, 1024));
+    require(xcd && xcd->lower == 0 && xcd->upper <= Rational(1, 1024), "crossing beyond a near pair of ends");
+    const auto xfd = fill_distance(near, crossing, Rational(1, 1024));
+    require(xfd && xfd->overlapping && xfd->upper == 0, "crossing outlines overlap");
     // Horizontal distance: negative overlap on slanted shapes and disjoint heights.
     const auto slant_l = shape({polygon({{0, 0}, {4, 4}, {2, 4}, {-2, 0}})});
     const auto slant_r = shape({polygon({{-2, 0}, {2, 4}, {4, 4}, {0, 0}})});

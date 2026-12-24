@@ -594,11 +594,7 @@ std::optional<OutlineDistance> curve_distance(const Outline &a, const Outline &b
                 heap.push_back({lower, sa_info.contour, sa_info.segment, 0, 1, sa,
                                 sb_info.contour, sb_info.segment, 0, 1, sb});
             }
-            if (best->distance2_upper <= half_tol2)
-                break;
         }
-        if (best->distance2_upper <= half_tol2)
-            break;
     }
     std::make_heap(heap.begin(), heap.end(), later);
 
