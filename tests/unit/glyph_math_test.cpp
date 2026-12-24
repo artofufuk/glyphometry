@@ -378,6 +378,16 @@ void booleans() {
     const auto bow = remove_overlaps(shape({polygon({{0, 0}, {2, 2}, {2, 0}, {0, 2}})}), Direction::postscript);
     require(bow && bow->contours.size() == 2 && winding_moments(*bow).area == 2, "figure eight splits");
 
+    // Repeated points add nothing to a fill.
+    auto stuttering = a;
+    stuttering.contours[0].insert(stuttering.contours[0].begin() + 1, Segment{{2, 0}, {2, 0}});
+    stuttering.contours[0].push_back(Segment(3, stuttering.contours[0].back().back()));
+    require(combine(stuttering, b, BooleanOp::unite)->contours == u->contours &&
+                remove_overlaps(stuttering)->contours == remove_overlaps(a)->contours,
+            "segments on a single point");
+    stuttering.contours = {{Segment{{1, 1}, {1, 1}}}};
+    require(remove_overlaps(stuttering)->contours.empty(), "contour on a single point");
+
     // Shared edges: two squares side by side merge into one rectangle.
     const auto pair = combine(a, shape({rect(2, 0, 4, 2)}), BooleanOp::unite);
     require(pair && pair->contours.size() == 1 && fill_area(*pair) == 8, "shared edge");

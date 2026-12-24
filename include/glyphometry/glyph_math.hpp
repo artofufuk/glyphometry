@@ -260,9 +260,9 @@ IntersectionSet intersections(const Segment &a, const Segment &b,
 // the fill on the requested side. Intersections at irrational points are
 // replaced by a rational point inside their enclosure, and points closer than
 // tolerance are merged, so the result may differ from the exact boundary by
-// about tolerance near such points. Returns nothing when a step cannot be
-// completed, for example when a sample point beside a piece cannot be placed
-// off the outline.
+// about tolerance near such points. Segments that stay on a single point are
+// skipped. Returns nothing when a step cannot be completed, for example when a
+// sample point beside a piece cannot be placed off the outline.
 enum class BooleanOp { unite, intersect, subtract, exclusive };
 std::optional<Outline> remove_overlaps(const Outline &outline, Direction direction = Direction::truetype,
                                        const Rational &tolerance = Rational(1, 1024));

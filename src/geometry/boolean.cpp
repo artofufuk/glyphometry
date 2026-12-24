@@ -103,13 +103,17 @@ std::optional<Outline> run(const Outline &a, const Outline *b, BooleanOp op, Dir
     std::vector<Edge> edges;
     const auto collect = [&](const Outline &o, int operand) {
         for (std::size_t c = 0; c < o.contours.size(); ++c) {
-            const auto &contour = o.contours[c];
-            for (std::size_t i = 0; i < contour.size(); ++i) {
-                const auto &s = contour[i];
+            const std::size_t first = edges.size();
+            for (const auto &s : o.contours[c]) {
                 if (s.size() < 2 || s.size() > 4)
                     throw std::invalid_argument("Expected a line, quadratic or cubic segment");
-                edges.push_back({s, operand, c, i, contour.size()});
+                // A segment that stays on one point bounds nothing.
+                if (std::all_of(s.begin(), s.end(), [&](const Point &p) { return p == s.front(); }))
+                    continue;
+                edges.push_back({s, operand, c, edges.size() - first, 0});
             }
+            for (std::size_t i = first; i < edges.size(); ++i)
+                edges[i].count = edges.size() - first;
         }
     };
     collect(a, 0);
