@@ -392,6 +392,17 @@ void booleans() {
     const auto exact = run(lens, shifted).regions[static_cast<std::size_t>(RegionOp::set_union)].area;
     const Rational area = fill_area(*merged), slack = 64 * tol;
     require(exact.lower - slack <= area && area <= exact.upper + slack, "curved union area");
+
+    // Crossings are placed within the tolerance in font units however long the
+    // segments are: union and intersection together keep the total area.
+    const auto wide = shape({Contour{{{-218, 82}, {-213, 41}}, {{-213, 41}, {709, 574}, {-690, -822}},
+                                     {{-690, -822}, {140, -157}, {917, 954}}, {{917, 954}, {-218, 82}}}});
+    const auto tall = shape({Contour{{{-963, 36}, {-669, -93}}, {{-669, -93}, {663, -583}},
+                                     {{663, -583}, {639, 953}, {-963, 36}}}});
+    const Rational total = fill_area(wide) + fill_area(tall);
+    const Rational kept = fill_area(*combine(wide, tall, BooleanOp::unite, Direction::truetype, Rational(1, 1024))) +
+                          fill_area(*combine(wide, tall, BooleanOp::intersect, Direction::truetype, Rational(1, 1024)));
+    require(abs(kept - total) < 8, "crossings of long segments stay within tolerance");
 }
 
 void smooth_quadratics() {

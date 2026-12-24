@@ -144,17 +144,23 @@ std::optional<Outline> run(const Outline &a, const Outline *b, BooleanOp op, Dir
     std::vector<std::array<Rational, 4>> boxes;
     for (const auto &e : edges)
         boxes.push_back(box(e.controls));
-    const Rational fine = tolerance / 4;
+    // A parameter interval of width w moves the point by at most w times the
+    // degree times the extent of the controls.
+    const auto speed = [&](std::size_t i) -> Rational {
+        const auto &r = boxes[i];
+        return std::max<Rational>(r[2] - r[0], r[3] - r[1]) * static_cast<int>(edges[i].controls.size() - 1);
+    };
     for (std::size_t i = 0; i < edges.size(); ++i)
         for (std::size_t j = i + 1; j < edges.size(); ++j) {
             const auto &bi = boxes[i], &bj = boxes[j];
             if (bi[2] < bj[0] || bj[2] < bi[0] || bi[3] < bj[1] || bj[3] < bi[1])
                 continue;
+            const Rational width = tolerance / (4 * std::max<Rational>(1, std::max(speed(i), speed(j))));
             const bool same = edges[i].operand == edges[j].operand && edges[i].contour == edges[j].contour;
             const std::size_t n = edges[i].count;
             const bool next = same && (edges[i].index + 1) % n == edges[j].index;
             const bool prev = same && (edges[j].index + 1) % n == edges[i].index;
-            for (const auto &x : intersections(edges[i].controls, edges[j].controls, fine).points) {
+            for (const auto &x : intersections(edges[i].controls, edges[j].controls, width).points) {
                 // The node shared by neighbours is already a vertex.
                 if ((next && x.exact && x.ta_lower == 1 && x.tb_lower == 0) ||
                     (prev && x.exact && x.ta_lower == 0 && x.tb_lower == 1))
