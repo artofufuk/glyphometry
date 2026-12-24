@@ -86,7 +86,8 @@ add_library(glyphometry STATIC
     src/geometry/master_matching.cpp
     src/geometry/master_hazards.cpp
     src/geometry/self_intersection.cpp
-    src/geometry/outline_distance.cpp
+    src/geometry/curve_distance.cpp
+    src/geometry/horizontal_distance.cpp
     src/geometry/hausdorff.cpp
     src/geometry/offset.cpp
     src/geometry/polynomial.cpp
