@@ -45,6 +45,11 @@ add_library(glyphometry STATIC
     src/font/advance_fit.cpp
     src/font/sfnt_cmap.cpp
     src/font/layout.cpp
+    src/font/layout_data.cpp
+    src/font/glyph_run.cpp
+    src/font/lookup_engine.cpp
+    src/font/substitution.cpp
+    src/font/positioning.cpp
     src/font/shaper.cpp
     src/font/shaper_face.cpp
     src/font/brotli.cpp
