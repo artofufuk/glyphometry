@@ -17,6 +17,15 @@ void checkpoint(std::stop_token stop) {
         throw std::runtime_error("Design operation cancelled");
 }
 
+j::object encode_anchor(const DesignAnchor &a) {
+    return {{"codepoint", a.scalar}, {"name", a.name},
+            {"x", a.position.x.convert_to<double>()}, {"y", a.position.y.convert_to<double>()}};
+}
+
+j::object encode_kerning(const KerningPair &p) {
+    return {{"left", p.left}, {"right", p.right}, {"adjustment", p.adjustment}};
+}
+
 j::object encode_letter(const Letter &g) {
     j::array contours;
     for (const auto &c : g.outline.contours) {
@@ -131,6 +140,25 @@ j::object review(const FontDesign &before, const FontDesign &after) {
     out["advanceChanges"] = std::move(advances);
     return out;
 }
+// Adds the drawings, anchors and kerning of the requested characters.
+void add_selection(j::object &out, const FontDesign &d, const j::value &codes) {
+    j::array glyphs, anchors, pairs;
+    std::set<unsigned> requested;
+    for (const auto &v : array(codes, 1, 32)) {
+        const auto cp = scalar(v);
+        check(requested.insert(cp).second, "Duplicate codepoint");
+        glyphs.push_back(encode_letter(letter(d, cp)));
+    }
+    for (const auto &anchor : d.anchors)
+        if (requested.contains(anchor.scalar))
+            anchors.push_back(encode_anchor(anchor));
+    for (const auto &pair : d.kerning)
+        if (requested.contains(pair.left) || requested.contains(pair.right))
+            pairs.push_back(encode_kerning(pair));
+    out["glyphs"] = std::move(glyphs);
+    out["selectedAnchors"] = std::move(anchors);
+    out["relatedKerning"] = std::move(pairs);
+}
 } // namespace
 
 j::object serialize_design(const FontDesign &d) {
@@ -138,10 +166,9 @@ j::object serialize_design(const FontDesign &d) {
     for (const auto &g : d.letters)
         glyphs.push_back(encode_letter(g));
     for (const auto &a : d.anchors)
-        anchors.push_back(j::object{{"codepoint", a.scalar}, {"name", a.name},
-            {"x", a.position.x.convert_to<double>()}, {"y", a.position.y.convert_to<double>()}});
+        anchors.push_back(encode_anchor(a));
     for (const auto &p : d.kerning)
-        pairs.push_back(j::object{{"left", p.left}, {"right", p.right}, {"adjustment", p.adjustment}});
+        pairs.push_back(encode_kerning(p));
     const auto &o = d.options;
     return {{"family", o.family}, {"postscriptName", o.postscript_name}, {"unitsPerEm", o.units_per_em},
         {"ascent", o.ascent}, {"descent", o.descent}, {"tolerance", o.tolerance.convert_to<double>()},
@@ -194,30 +221,32 @@ void Document::publish(Snapshot next, std::stop_token stop) {
     current_ = std::move(next);
     redo_.clear();
     committed_proposal_ = std::move(ticket_);
-    staged_.reset();
-    ticket_.clear();
+    drop_proposal();
     ++revision_;
+}
+
+Report Studio::run_recipe(const j::object &a, std::stop_token stop) const {
+    fields(a, {"design"}, {"edits", "format", "proof"});
+    auto design = read_design(object(a.at("design")), true);
+    validate_design(design, stop);
+    if (auto *edits = a.if_contains("edits"))
+        edit(design, array(*edits, 1, 256), fonts_, stop);
+    auto out = export_design(design, format(a), stop);
+    if (auto *preview = a.if_contains("proof")) {
+        auto sheet = study(design, "proof_text", object(*preview), stop);
+        out.png = std::move(sheet.png);
+        out.svg = std::move(sheet.svg);
+        out.fields["proof"] = std::move(sheet.fields);
+    }
+    return out;
 }
 
 Report Studio::call(std::string_view name, const j::object &a, std::stop_token stop) {
     checkpoint(stop);
     if (name == "list_fonts" || name == "document_font" || name == "check_join" || name == "build_font")
         return run(fonts_, name, a, stop);
-    if (name == "run_recipe") {
-        fields(a, {"design"}, {"edits", "format", "proof"});
-        auto design = read_design(object(a.at("design")), true);
-        validate_design(design, stop);
-        if (auto *edits = a.if_contains("edits"))
-            edit(design, array(*edits, 1, 256), fonts_, stop);
-        auto out = export_design(design, format(a), stop);
-        if (auto *preview = a.if_contains("proof")) {
-            auto sheet = study(design, "proof_text", object(*preview), stop);
-            out.png = std::move(sheet.png);
-            out.svg = std::move(sheet.svg);
-            out.fields["proof"] = std::move(sheet.fields);
-        }
-        return out;
-    }
+    if (name == "run_recipe")
+        return run_recipe(a, stop);
     if (name == "list_designs") {
         fields(a, {});
         j::array list;
@@ -257,155 +286,182 @@ Report Studio::call(std::string_view name, const j::object &a, std::stop_token s
 }
 
 Report Document::call(std::string_view name, const j::object &a, std::stop_token stop) {
-    const auto expect_revision = [&] {
-        const auto *r = a.if_contains("revision");
-        if (!r || index(*r, std::numeric_limits<int>::max()) != revision_)
-            throw WorkflowError("STALE_REVISION", "Stale or missing revision. Read the current design at revision " +
-                                std::to_string(revision_));
-    };
     if (name == "open_design") {
         check(!current_, "A design is already open. Export it and start another connection for a new design.");
         auto next = std::make_shared<FontDesign>(read_design(a, true));
         validate_design(*next, stop);
         publish(std::move(next), stop);
-    } else {
-        check(current_ != nullptr, "Open a design with open_design first");
-        if (name == "close_design") {
-            fields(a, {"revision"});
-            expect_revision();
-            return {{{"closed", true}}, {}, {}};
-        }
-        if (name == "preview_edits") {
-            fields(a, {"revision", "edits"});
-            expect_revision();
-            auto next = std::make_shared<FontDesign>(*current_);
-            edit(*next, array(a.at("edits"), 1, 256), fonts_, stop);
-            const auto serialized = j::serialize(serialize_design(*next));
-            check(serialized != j::serialize(serialize_design(*current_)), "Edits leave the design unchanged");
-            auto ticket = digest(id_ + "/" + std::to_string(revision_) + "/" +
-                                 std::to_string(++proposal_sequence_) + "/" + serialized);
-            auto out = changes(*current_, *next);
-            out["revision"] = revision_;
-            out["proposal"] = ticket;
-            out["editCount"] = a.at("edits").as_array().size();
-            checkpoint(stop);
-            staged_ = std::move(next);
-            ticket_ = std::move(ticket);
-            return {std::move(out), {}, {}};
-        }
-        if (name == "commit_edits" || name == "discard_edits") {
-            fields(a, {"revision", "proposal"});
-            expect_revision();
-            if (!staged_ || string(a.at("proposal")) != ticket_)
-                throw WorkflowError("STALE_PROPOSAL", "Unknown or superseded proposal");
-            if (name == "discard_edits") {
-                checkpoint(stop);
-                staged_.reset();
-                ticket_.clear();
-                return {{{"discarded", true}, {"revision", revision_}}, {}, {}};
-            }
-            publish(staged_, stop);
-        } else if (name == "undo_edit" || name == "redo_edit") {
-            fields(a, {"revision"});
-            expect_revision();
-            auto &from = name == "undo_edit" ? undo_ : redo_;
-            auto &to = name == "undo_edit" ? redo_ : undo_;
-            check(!from.empty(), "Nothing to undo or redo");
-            to.push_back(current_);
-            current_ = from.back();
-            from.pop_back();
-            ++revision_;
-            committed_proposal_.clear();
-            staged_.reset();
-            ticket_.clear();
-        } else {
-            const auto *proposal = a.if_contains("proposal");
-            if (proposal && (!staged_ || string(*proposal) != ticket_))
-                throw WorkflowError("STALE_PROPOSAL", "Unknown or superseded proposal");
-            const auto &selected = proposal ? *staged_ : *current_;
-            Report r;
-            if (name == "review_edits") {
-                fields(a, {"revision", "proposal"});
-                expect_revision();
-                r.fields = review(*current_, selected);
-            } else if (name == "read_design") {
-                fields(a, {}, {"proposal", "codepoints", "full"});
-                r.fields = inventory(selected);
-                r.fields["undo"] = undo_.size();
-                r.fields["redo"] = redo_.size();
-                if (staged_)
-                    r.fields["pendingProposal"] = ticket_;
-                if (const auto *codes = a.if_contains("codepoints")) {
-                    j::array glyphs, anchors, pairs;
-                    std::set<unsigned> requested;
-                    for (const auto &v : array(*codes, 1, 32)) {
-                        const auto cp = scalar(v);
-                        check(requested.insert(cp).second, "Duplicate codepoint");
-                        glyphs.push_back(encode_letter(letter(selected, cp)));
-                    }
-                    for (const auto &anchor : selected.anchors)
-                        if (requested.contains(anchor.scalar))
-                            anchors.push_back(j::object{{"codepoint", anchor.scalar}, {"name", anchor.name},
-                                {"x", anchor.position.x.convert_to<double>()}, {"y", anchor.position.y.convert_to<double>()}});
-                    for (const auto &pair : selected.kerning)
-                        if (requested.contains(pair.left) || requested.contains(pair.right))
-                            pairs.push_back(j::object{{"left", pair.left}, {"right", pair.right}, {"adjustment", pair.adjustment}});
-                    r.fields["glyphs"] = std::move(glyphs);
-                    r.fields["selectedAnchors"] = std::move(anchors);
-                    r.fields["relatedKerning"] = std::move(pairs);
-                }
-                if (auto *full = a.if_contains("full")) {
-                    check(full->is_bool(), "Expected boolean full");
-                    if (full->as_bool())
-                        r.fields["design"] = serialize_design(selected);
-                }
-            } else if (name == "preflight_export" || name == "export_checked" || name == "export_design") {
-                const bool dry = name == "preflight_export";
-                const bool checked = name == "export_checked";
-                if (dry)
-                    fields(a, {"revision"}, {"proposal", "format"});
-                else if (checked)
-                    fields(a, {"revision", "format", "expectedManifestSha256"});
-                else
-                    fields(a, {"revision"}, {"format", "expectedSha256", "expectedDesignSha256"});
-                expect_revision();
-                const auto kind = dry && !a.contains("format") ? std::string("ttf") : format(a);
-                if (checked) {
-                    const auto pin = string(a.at("expectedManifestSha256"));
-                    check(pin.size() == 64 && pin.find_first_not_of("0123456789abcdef") == std::string::npos,
-                          "Expected the lowercase SHA-256 from preflight_export");
-                }
-                const auto hash = digest(j::serialize(serialize_design(selected)));
-                if (const auto *pin = a.if_contains("expectedDesignSha256"))
-                    check(string(*pin) == hash, "Design differs from preflight");
-                auto output = export_design(selected, kind, stop);
-                output.fields["designSha256"] = hash;
-                if (dry || checked)
-                    add_manifest(output, id_, revision_ + (proposal ? 1 : 0),
-                                 proposal ? ticket_ : committed_proposal_, kind, hash);
-                if (checked && output.fields.at("manifestSha256") != a.at("expectedManifestSha256"))
-                    throw WorkflowError("MANIFEST_MISMATCH", "Export differs from preflight. Read the project and preflight again.");
-                if (const auto *pin = a.if_contains("expectedSha256"))
-                    check(!output.ttf.empty() && string(*pin) == string(output.fields.at("sha256")),
-                          "Expected the matching preflight TTF digest and a TTF export");
-                checkpoint(stop);
-                if (dry)
-                    r.fields = std::move(output.fields);
-                else
-                    r = std::move(output);
-            } else {
-                auto args = a;
-                args.erase("proposal");
-                r = study(selected, name, args, stop);
-            }
-            r.fields["revision"] = revision_;
-            if (proposal)
-                r.fields["proposal"] = *proposal;
-            return r;
-        }
+        return summary();
     }
-    auto reply = inventory(*current_);
-    reply["revision"] = revision_;
-    return {std::move(reply), {}, {}};
+    check(current_ != nullptr, "Open a design with open_design first");
+    if (name == "close_design") {
+        fields(a, {"revision"});
+        expect_revision(a);
+        return {{{"closed", true}}, {}, {}};
+    }
+    if (name == "preview_edits")
+        return preview_edits(a, stop);
+    if (name == "commit_edits") {
+        expect_proposal(a);
+        publish(staged_, stop);
+        return summary();
+    }
+    if (name == "discard_edits") {
+        expect_proposal(a);
+        checkpoint(stop);
+        drop_proposal();
+        return {{{"discarded", true}, {"revision", revision_}}, {}, {}};
+    }
+    if (name == "undo_edit" || name == "redo_edit") {
+        fields(a, {"revision"});
+        expect_revision(a);
+        if (name == "undo_edit")
+            step(undo_, redo_);
+        else
+            step(redo_, undo_);
+        return summary();
+    }
+    return inspect(name, a, stop);
 }
+
+void Document::expect_revision(const j::object &a) const {
+    const auto *r = a.if_contains("revision");
+    if (!r || index(*r, std::numeric_limits<int>::max()) != revision_)
+        throw WorkflowError("STALE_REVISION", "Stale or missing revision. Read the current design at revision " +
+                            std::to_string(revision_));
+}
+
+void Document::expect_proposal(const j::object &a) const {
+    fields(a, {"revision", "proposal"});
+    expect_revision(a);
+    (void)proposed(a.at("proposal"));
+}
+
+const FontDesign &Document::proposed(const j::value &ticket) const {
+    if (!staged_ || string(ticket) != ticket_)
+        throw WorkflowError("STALE_PROPOSAL", "Unknown or superseded proposal");
+    return *staged_;
+}
+
+void Document::drop_proposal() {
+    staged_.reset();
+    ticket_.clear();
+}
+
+void Document::step(std::deque<Snapshot> &from, std::deque<Snapshot> &to) {
+    check(!from.empty(), "Nothing to undo or redo");
+    to.push_back(current_);
+    current_ = from.back();
+    from.pop_back();
+    ++revision_;
+    committed_proposal_.clear();
+    drop_proposal();
+}
+
+Report Document::summary() const {
+    auto out = inventory(*current_);
+    out["revision"] = revision_;
+    return {std::move(out), {}, {}};
+}
+
+Report Document::preview_edits(const j::object &a, std::stop_token stop) {
+    fields(a, {"revision", "edits"});
+    expect_revision(a);
+    auto next = std::make_shared<FontDesign>(*current_);
+    edit(*next, array(a.at("edits"), 1, 256), fonts_, stop);
+    const auto serialized = j::serialize(serialize_design(*next));
+    check(serialized != j::serialize(serialize_design(*current_)), "Edits leave the design unchanged");
+    auto ticket = digest(id_ + "/" + std::to_string(revision_) + "/" + std::to_string(++proposal_sequence_) + "/" +
+                         serialized);
+    auto out = changes(*current_, *next);
+    out["revision"] = revision_;
+    out["proposal"] = ticket;
+    out["editCount"] = a.at("edits").as_array().size();
+    checkpoint(stop);
+    staged_ = std::move(next);
+    ticket_ = std::move(ticket);
+    return {std::move(out), {}, {}};
+}
+
+// Tools that leave the document as it is. They read the current design, or
+// the proposal when the call names it.
+Report Document::inspect(std::string_view name, const j::object &a, std::stop_token stop) const {
+    const auto *proposal = a.if_contains("proposal");
+    const auto &selected = proposal ? proposed(*proposal) : *current_;
+    Report r;
+    if (name == "review_edits") {
+        fields(a, {"revision", "proposal"});
+        expect_revision(a);
+        r.fields = review(*current_, selected);
+    } else if (name == "read_design") {
+        r = read(selected, a);
+    } else if (name == "preflight_export" || name == "export_checked" || name == "export_design") {
+        r = export_files(name, selected, a, stop);
+    } else {
+        auto args = a;
+        args.erase("proposal");
+        r = study(selected, name, args, stop);
+    }
+    r.fields["revision"] = revision_;
+    if (proposal)
+        r.fields["proposal"] = *proposal;
+    return r;
+}
+
+Report Document::read(const FontDesign &selected, const j::object &a) const {
+    fields(a, {}, {"proposal", "codepoints", "full"});
+    Report r;
+    r.fields = inventory(selected);
+    r.fields["undo"] = undo_.size();
+    r.fields["redo"] = redo_.size();
+    if (staged_)
+        r.fields["pendingProposal"] = ticket_;
+    if (const auto *codes = a.if_contains("codepoints"))
+        add_selection(r.fields, selected, *codes);
+    if (const auto *full = a.if_contains("full")) {
+        check(full->is_bool(), "Expected boolean full");
+        if (full->as_bool())
+            r.fields["design"] = serialize_design(selected);
+    }
+    return r;
+}
+
+Report Document::export_files(std::string_view name, const FontDesign &selected, const j::object &a,
+                              std::stop_token stop) const {
+    const bool preflight = name == "preflight_export", checked = name == "export_checked";
+    if (preflight)
+        fields(a, {"revision"}, {"proposal", "format"});
+    else if (checked)
+        fields(a, {"revision", "format", "expectedManifestSha256"});
+    else
+        fields(a, {"revision"}, {"format", "expectedSha256", "expectedDesignSha256"});
+    expect_revision(a);
+    const auto kind = preflight && !a.contains("format") ? std::string("ttf") : format(a);
+    if (checked) {
+        const auto pin = string(a.at("expectedManifestSha256"));
+        check(pin.size() == 64 && pin.find_first_not_of("0123456789abcdef") == std::string::npos,
+              "Expected the lowercase SHA-256 from preflight_export");
+    }
+    const auto hash = digest(j::serialize(serialize_design(selected)));
+    if (const auto *pin = a.if_contains("expectedDesignSha256"))
+        check(string(*pin) == hash, "Design differs from preflight");
+
+    auto output = export_design(selected, kind, stop);
+    output.fields["designSha256"] = hash;
+    if (preflight || checked) {
+        // A manifest names the revision that committing the proposal gives.
+        const bool pending = a.contains("proposal");
+        add_manifest(output, id_, revision_ + (pending ? 1 : 0), pending ? ticket_ : committed_proposal_, kind, hash);
+    }
+    if (checked && output.fields.at("manifestSha256") != a.at("expectedManifestSha256"))
+        throw WorkflowError("MANIFEST_MISMATCH", "Export differs from preflight. Read the project and preflight again.");
+    if (const auto *pin = a.if_contains("expectedSha256"))
+        check(!output.ttf.empty() && string(*pin) == string(output.fields.at("sha256")),
+              "Expected the matching preflight TTF digest and a TTF export");
+    checkpoint(stop);
+    if (preflight)
+        return {std::move(output.fields), {}, {}};
+    return output;
+}
+
 } // namespace glyphometry::mcp

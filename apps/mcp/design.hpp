@@ -47,7 +47,18 @@ private:
     std::deque<Snapshot> undo_, redo_;
     std::uint64_t revision_{}, proposal_sequence_{};
     std::string ticket_, committed_proposal_;
+
+    void expect_revision(const j::object &) const;
+    void expect_proposal(const j::object &) const;
+    const FontDesign &proposed(const j::value &ticket) const;
     void publish(Snapshot next, std::stop_token stop);
+    void drop_proposal();
+    void step(std::deque<Snapshot> &from, std::deque<Snapshot> &to);
+    Report summary() const;
+    Report preview_edits(const j::object &, std::stop_token);
+    Report inspect(std::string_view, const j::object &, std::stop_token) const;
+    Report read(const FontDesign &, const j::object &) const;
+    Report export_files(std::string_view, const FontDesign &, const j::object &, std::stop_token) const;
 };
 
 class Studio {
@@ -58,5 +69,6 @@ public:
 private:
     const Fonts &fonts_;
     std::map<std::string, Document> documents_;
+    Report run_recipe(const j::object &, std::stop_token) const;
 };
 }
