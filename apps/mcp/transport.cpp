@@ -1,6 +1,7 @@
 #include "transport.hpp"
 #include "prompts.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <condition_variable>
 #include <cstddef>
@@ -9,6 +10,7 @@
 #include <exception>
 #include <functional>
 #include <istream>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -55,7 +57,6 @@ constexpr int kErrUnsupportedVersion = -32022;
 using RequestId = std::variant<std::int64_t, std::string>;
 
 enum class LegacyState { Uninitialized, Initializing, Initialized };
-enum class ProtocolMode { Legacy, Modern };
 enum class ReadKind { Ok, Oversized, Eof, IoError };
 
 struct ReadResult {
@@ -396,59 +397,6 @@ void worker_loop(ServerState &state) {
     }
 }
 
-struct MetaCheck {
-    ProtocolMode mode = ProtocolMode::Legacy;
-    std::optional<boost::json::object> error;
-};
-
-MetaCheck validate_protocol_meta(const RequestId &id, const boost::json::object *params, bool is_discover) {
-    const ProtocolMode default_mode = is_discover ? ProtocolMode::Modern : ProtocolMode::Legacy;
-    if (params == nullptr) {
-        return {default_mode, std::nullopt};
-    }
-    const auto *meta_val = params->if_contains("_meta");
-    if (meta_val == nullptr) {
-        return {default_mode, std::nullopt};
-    }
-    const auto *meta = meta_val->if_object();
-    if (meta == nullptr) {
-        return {default_mode, make_error_reply(id_to_json(id), kErrInvalidParams, "Invalid params: _meta must be an object")};
-    }
-
-    const auto *ver_val = meta->if_contains(to_json_sv(kMetaProtocolVersion));
-    const auto *caps_val = meta->if_contains(to_json_sv(kMetaClientCapabilities));
-    const auto *info_val = meta->if_contains(to_json_sv(kMetaClientInfo));
-    if (ver_val == nullptr && caps_val == nullptr && info_val == nullptr) {
-        return {default_mode, std::nullopt};
-    }
-
-    const auto *ver_str = (ver_val != nullptr) ? ver_val->if_string() : nullptr;
-    if (ver_str == nullptr) {
-        return {ProtocolMode::Modern, make_error_reply(
-            id_to_json(id), kErrInvalidParams,
-            "Invalid params: _meta['io.modelcontextprotocol/protocolVersion'] must be a string")};
-    }
-    if (to_std_sv(*ver_str) != kModernVersion) {
-        boost::json::object data;
-        data.emplace("supported", supported_versions());
-        data.emplace("requested", *ver_str);
-        return {ProtocolMode::Modern, make_error_reply(
-            id_to_json(id), kErrUnsupportedVersion, "Unsupported protocol version",
-            boost::json::value(std::move(data)))};
-    }
-    if (caps_val == nullptr || !caps_val->is_object()) {
-        return {ProtocolMode::Modern, make_error_reply(
-            id_to_json(id), kErrInvalidParams,
-            "Invalid params: _meta['io.modelcontextprotocol/clientCapabilities'] object is required")};
-    }
-    if (info_val != nullptr && !info_val->is_object()) {
-        return {ProtocolMode::Modern, make_error_reply(
-            id_to_json(id), kErrInvalidParams,
-            "Invalid params: _meta['io.modelcontextprotocol/clientInfo'] must be an object")};
-    }
-    return {ProtocolMode::Modern, std::nullopt};
-}
-
 std::unordered_set<std::string> build_tool_index(const boost::json::array &tools) {
     std::unordered_set<std::string> names;
     names.reserve(tools.size());
@@ -469,242 +417,263 @@ bool is_known_method(std::string_view m) noexcept {
            m == "tools/list" || m == "tools/call" || m == "prompts/list" || m == "prompts/get";
 }
 
-void handle_line(
-    std::string_view line,
-    const boost::json::parse_options &parse_opts,
-    const boost::json::array &tools,
-    const std::unordered_set<std::string> &tool_names,
-    ServerState &state,
-    LegacyState &legacy_state, Profile profile) {
-    const auto info = profile_info(profile);
-    const bool include_prompts = info.studio;
-    boost::system::error_code ec;
-    boost::json::value parsed = boost::json::parse(to_json_sv(line), ec, boost::json::storage_ptr{}, parse_opts);
-    if (ec) {
-        send_json(state, make_error_reply(nullptr, kErrParse, "Parse error"));
-        return;
-    }
-    if (parsed.is_array()) {
-        send_json(state, make_error_reply(nullptr, kErrInvalidRequest, "Invalid Request: batch requests are not supported"));
-        return;
-    }
-    const auto *req = parsed.if_object();
-    if (req == nullptr) {
-        send_json(state, make_error_reply(nullptr, kErrInvalidRequest, "Invalid Request: expected JSON object"));
-        return;
+// A request that cannot be answered with a result.
+struct RequestError {
+    int code;
+    std::string_view message;
+    std::optional<boost::json::value> data{};
+};
+
+// Reads the frames of one client and answers them. Tool calls go to the worker.
+class Session {
+  public:
+    Session(ServerState &state, const boost::json::array &tools, Profile profile)
+        : state_(state), tools_(tools), tool_names_(build_tool_index(tools)), profile_(profile),
+          info_(profile_info(profile)) {
+        parse_options_.max_depth = kMaxParseDepth;
+        parse_options_.allow_comments = false;
+        parse_options_.allow_trailing_commas = false;
+        parse_options_.allow_invalid_utf8 = false;
     }
 
-    const auto *id_val = req->if_contains("id");
-    std::optional<RequestId> req_id;
-    if (id_val != nullptr) {
-        req_id = parse_request_id(*id_val);
-        if (!req_id.has_value()) {
-            send_json(state, make_error_reply(nullptr, kErrInvalidRequest, "Invalid Request: id must be a safe integer or string"));
-            return;
+    void handle(std::string_view line) {
+        // The id to answer with, null until the frame shows a usable one.
+        boost::json::value reply_id = nullptr;
+        try {
+            boost::system::error_code ec;
+            const auto frame = boost::json::parse(to_json_sv(line), ec, boost::json::storage_ptr{}, parse_options_);
+            if (ec)
+                throw RequestError{kErrParse, "Parse error"};
+            dispatch(frame, reply_id);
+        } catch (RequestError &e) {
+            send_json(state_, make_error_reply(std::move(reply_id), e.code, e.message, std::move(e.data)));
         }
     }
 
-    const auto *ver_val = req->if_contains("jsonrpc");
-    const auto *ver_str = (ver_val != nullptr) ? ver_val->if_string() : nullptr;
-    const auto *method_val = req->if_contains("method");
-    const auto *method_str = (method_val != nullptr) ? method_val->if_string() : nullptr;
-    if (ver_str == nullptr || to_std_sv(*ver_str) != "2.0" || method_str == nullptr) {
-        boost::json::value reply_id = req_id.has_value() ? id_to_json(*req_id) : boost::json::value(nullptr);
-        send_json(state, make_error_reply(std::move(reply_id), kErrInvalidRequest, "Invalid Request"));
-        return;
+  private:
+    struct Request {
+        RequestId id;
+        std::string_view method;
+        const boost::json::object *params; // null when the request has none
+        bool modern;
+    };
+
+    ServerState &state_;
+    const boost::json::array &tools_;
+    std::unordered_set<std::string> tool_names_;
+    Profile profile_;
+    ProfileInfo info_;
+    boost::json::parse_options parse_options_{};
+    LegacyState legacy_state_ = LegacyState::Uninitialized;
+
+    void dispatch(const boost::json::value &frame, boost::json::value &reply_id) {
+        if (frame.is_array())
+            throw RequestError{kErrInvalidRequest, "Invalid Request: batch requests are not supported"};
+        const auto *object = frame.if_object();
+        if (object == nullptr)
+            throw RequestError{kErrInvalidRequest, "Invalid Request: expected JSON object"};
+
+        std::optional<RequestId> id;
+        if (const auto *value = object->if_contains("id")) {
+            id = parse_request_id(*value);
+            if (!id)
+                throw RequestError{kErrInvalidRequest, "Invalid Request: id must be a safe integer or string"};
+            reply_id = id_to_json(*id);
+        }
+        const auto *version = string_member(*object, "jsonrpc");
+        const auto *method = string_member(*object, "method");
+        if (version == nullptr || to_std_sv(*version) != "2.0" || method == nullptr)
+            throw RequestError{kErrInvalidRequest, "Invalid Request"};
+
+        const auto *params = object->if_contains("params");
+        if (id)
+            answer(*id, to_std_sv(*method), params);
+        else
+            notify(to_std_sv(*method), params);
     }
 
-    const std::string_view method = to_std_sv(*method_str);
-    const auto *params_val = req->if_contains("params");
-
-    if (!req_id.has_value()) {
+    void notify(std::string_view method, const boost::json::value *params) {
         if (method == "notifications/initialized") {
-            if (legacy_state == LegacyState::Initializing) {
-                legacy_state = LegacyState::Initialized;
-            }
-        } else if (method == "notifications/cancelled" && params_val != nullptr) {
-            if (const auto *pobj = params_val->if_object()) {
-                if (const auto *cid_val = pobj->if_contains("requestId")) {
-                    if (auto cid = parse_request_id(*cid_val)) {
-                        cancel_request(state, *cid);
-                    }
-                }
-            }
-        }
-        return;
-    }
-
-    const RequestId &id = *req_id;
-    const boost::json::object *params = nullptr;
-    if (params_val != nullptr) {
-        params = params_val->if_object();
-        if (params == nullptr) {
-            const int code = (!is_known_method(method) && params_val->is_array()) ? kErrMethodNotFound : kErrInvalidParams;
-            const std::string_view msg = (code == kErrMethodNotFound) ? "Method not found" : "Invalid params: params must be an object";
-            send_json(state, make_error_reply(id_to_json(id), code, msg));
-            return;
+            if (legacy_state_ == LegacyState::Initializing)
+                legacy_state_ = LegacyState::Initialized;
+        } else if (method == "notifications/cancelled" && params != nullptr) {
+            const auto *object = params->if_object();
+            const auto *target = object ? object->if_contains("requestId") : nullptr;
+            if (target != nullptr)
+                if (const auto id = parse_request_id(*target))
+                    cancel_request(state_, *id);
         }
     }
 
-    const MetaCheck meta = validate_protocol_meta(id, params, method == "server/discover");
-    if (meta.error.has_value()) {
-        send_json(state, *meta.error);
-        return;
+    void answer(const RequestId &id, std::string_view method, const boost::json::value *params_value) {
+        const boost::json::object *params = nullptr;
+        if (params_value != nullptr) {
+            params = params_value->if_object();
+            if (params == nullptr) {
+                if (!is_known_method(method) && params_value->is_array())
+                    throw RequestError{kErrMethodNotFound, "Method not found"};
+                throw RequestError{kErrInvalidParams, "Invalid params: params must be an object"};
+            }
+        }
+        const Request request{id, method, params, uses_modern_protocol(params, method == "server/discover")};
+        if (method == "server/discover")
+            reply(request, discovery());
+        else if (method == "ping")
+            reply(request, {});
+        else if (method == "initialize")
+            reply(request, initialize(request));
+        else if (method == "prompts/list" && info_.studio)
+            reply(request, list_prompts(request));
+        else if (method == "prompts/get" && info_.studio)
+            reply(request, get_prompt(request));
+        else if (method == "tools/list")
+            reply(request, list_tools(request));
+        else if (method == "tools/call")
+            queue_tool_call(request);
+        else
+            throw RequestError{kErrMethodNotFound, "Method not found"};
     }
-    const bool modern = (meta.mode == ProtocolMode::Modern);
 
-    if (method == "server/discover") {
-        boost::json::object meta_out;
-        meta_out.emplace(to_json_sv(kMetaServerInfo), server_info_object(profile));
-        meta_out.emplace("io.github.artofufuk.glyphometry/profile", info.name);
+    void reply(const Request &request, boost::json::object result) {
+        send_json(state_, make_result_reply(request.id, std::move(result), request.modern));
+    }
+
+    void require_initialized(const Request &request) const {
+        if (!request.modern && legacy_state_ != LegacyState::Initialized)
+            throw RequestError{kErrInvalidRequest, "Server not initialized"};
+    }
+
+    boost::json::object discovery() const {
+        boost::json::object meta;
+        meta.emplace(to_json_sv(kMetaServerInfo), server_info_object(profile_));
+        meta.emplace("io.github.artofufuk.glyphometry/profile", info_.name);
         boost::json::object result;
         result.emplace("supportedVersions", supported_versions());
-        result.emplace("capabilities", server_capabilities_object(include_prompts));
-        result.emplace("_meta", std::move(meta_out));
-        send_json(state, make_result_reply(id, std::move(result), true));
-        return;
+        result.emplace("capabilities", server_capabilities_object(info_.studio));
+        result.emplace("_meta", std::move(meta));
+        return result;
     }
-    if (method == "ping") {
-        send_json(state, make_result_reply(id, boost::json::object{}, modern));
-        return;
-    }
-    if (method == "initialize") {
-        if (modern) {
-            send_json(state, make_error_reply(id_to_json(id), kErrMethodNotFound, "Method not found"));
-            return;
-        }
-        if (legacy_state != LegacyState::Uninitialized) {
-            send_json(state, make_error_reply(id_to_json(id), kErrInvalidRequest, "Server already initialized"));
-            return;
-        }
-        if (params == nullptr) {
-            send_json(state, make_error_reply(id_to_json(id), kErrInvalidParams, "Invalid params: initialize requires params object"));
-            return;
-        }
-        const auto *pv_val = params->if_contains("protocolVersion");
-        const auto *pv_str = (pv_val != nullptr) ? pv_val->if_string() : nullptr;
-        const auto *caps_val = params->if_contains("capabilities");
-        const auto *cinfo_val = params->if_contains("clientInfo");
-        if (pv_str == nullptr || pv_str->empty() ||
-            (caps_val != nullptr && !caps_val->is_object()) ||
-            (cinfo_val != nullptr && !cinfo_val->is_object())) {
-            send_json(state, make_error_reply(id_to_json(id), kErrInvalidParams, "Invalid params for initialize"));
-            return;
-        }
-        const std::string_view negotiated =
-            (to_std_sv(*pv_str) == kLegacyPrev) ? kLegacyPrev : kLegacyLatest;
-        legacy_state = LegacyState::Initializing;
-        boost::json::object result;
-        result.emplace("protocolVersion", to_json_sv(negotiated));
-        result.emplace("capabilities", server_capabilities_object(include_prompts));
-        result.emplace("serverInfo", server_info_object(profile));
-        result.emplace("instructions", info.instructions);
-        result.emplace("_meta", boost::json::object{{"io.github.artofufuk.glyphometry/profile", info.name}});
-        send_json(state, make_result_reply(id, std::move(result), false));
-        return;
-    }
-    if (method == "prompts/list" || method == "prompts/get") {
-        if (!include_prompts) {
-            send_json(state, make_error_reply(id_to_json(id), kErrMethodNotFound, "Method not found"));
-            return;
-        }
-        namespace j = boost::json;
-        if (!modern && legacy_state != LegacyState::Initialized) {
-            send_json(state, make_error_reply(id_to_json(id), kErrInvalidRequest, "Server not initialized"));
-            return;
-        }
-        if (method == "prompts/list") {
-            send_json(state, make_result_reply(id, j::object{{"prompts", prompt_catalogue()}}, modern));
-            return;
-        }
-        const auto *key = params ? params->if_contains("name") : nullptr;
-        const auto *arguments = params ? params->if_contains("arguments") : nullptr;
-        if (key && key->is_string() && (!arguments || (arguments->is_object() && arguments->as_object().empty()))) {
-            for (const auto &p : prompts) {
-                if (key->as_string() != p.name)
-                    continue;
-                j::object content{{"type", "text"}, {"text", p.instruction}};
-                j::object message{{"role", "user"}, {"content", std::move(content)}};
-                j::object reply{{"description", p.description}, {"messages", j::array{std::move(message)}}};
-                send_json(state, make_result_reply(id, std::move(reply), modern));
-                return;
-            }
-        }
-        send_json(state, make_error_reply(id_to_json(id), kErrInvalidParams, "Unknown prompt or unsupported arguments"));
-        return;
-    }
-    if (method == "tools/list") {
-        if (!modern && legacy_state != LegacyState::Initialized) {
-            send_json(state, make_error_reply(id_to_json(id), kErrInvalidRequest, "Server not initialized"));
-            return;
-        }
-        if (params != nullptr) {
-            if (const auto *cursor = params->if_contains("cursor"); cursor != nullptr && !cursor->is_string()) {
-                send_json(state, make_error_reply(id_to_json(id), kErrInvalidParams, "Invalid params: cursor must be a string"));
-                return;
-            }
-        }
-        boost::json::object result;
-        result.emplace("tools", tools);
-        send_json(state, make_result_reply(id, std::move(result), modern));
-        return;
-    }
-    if (method == "tools/call") {
-        if (!modern && legacy_state != LegacyState::Initialized) {
-            send_json(state, make_error_reply(id_to_json(id), kErrInvalidRequest, "Server not initialized"));
-            return;
-        }
-        if (params == nullptr) {
-            send_json(state, make_error_reply(id_to_json(id), kErrInvalidParams, "Invalid params: tools/call requires params object"));
-            return;
-        }
-        const auto *name_val = params->if_contains("name");
-        const auto *name_str = (name_val != nullptr) ? name_val->if_string() : nullptr;
-        const auto *args_val = params->if_contains("arguments");
-        if (name_str == nullptr || name_str->empty()) {
-            send_json(state, make_error_reply(id_to_json(id), kErrInvalidParams, "Invalid params: tool name must be a non-empty string"));
-            return;
-        }
-        if (args_val != nullptr && !args_val->is_object()) {
-            send_json(state, make_error_reply(id_to_json(id), kErrInvalidParams, "Invalid params: arguments must be an object"));
-            return;
-        }
-        std::string tool_name(name_str->data(), name_str->size());
-        if (!tool_names.contains(tool_name)) {
-            send_json(state, make_error_reply(id_to_json(id), kErrInvalidParams, "Unknown tool"));
-            return;
-        }
-        if (!state.handler) {
-            send_json(state, make_error_reply(id_to_json(id), kErrInternal, "Internal error: tool handler not configured"));
-            return;
-        }
 
+    boost::json::object initialize(const Request &request) {
+        if (request.modern)
+            throw RequestError{kErrMethodNotFound, "Method not found"};
+        if (legacy_state_ != LegacyState::Uninitialized)
+            throw RequestError{kErrInvalidRequest, "Server already initialized"};
+        if (request.params == nullptr)
+            throw RequestError{kErrInvalidParams, "Invalid params: initialize requires params object"};
+        const auto *version = string_member(*request.params, "protocolVersion");
+        if (version == nullptr || version->empty() || !object_or_absent(*request.params, "capabilities") ||
+            !object_or_absent(*request.params, "clientInfo"))
+            throw RequestError{kErrInvalidParams, "Invalid params for initialize"};
+
+        legacy_state_ = LegacyState::Initializing;
+        boost::json::object result;
+        result.emplace("protocolVersion", to_json_sv(to_std_sv(*version) == kLegacyPrev ? kLegacyPrev : kLegacyLatest));
+        result.emplace("capabilities", server_capabilities_object(info_.studio));
+        result.emplace("serverInfo", server_info_object(profile_));
+        result.emplace("instructions", info_.instructions);
+        result.emplace("_meta", boost::json::object{{"io.github.artofufuk.glyphometry/profile", info_.name}});
+        return result;
+    }
+
+    boost::json::object list_prompts(const Request &request) const {
+        require_initialized(request);
+        return {{"prompts", prompt_catalogue()}};
+    }
+
+    boost::json::object get_prompt(const Request &request) const {
+        require_initialized(request);
+        const auto *name = request.params ? string_member(*request.params, "name") : nullptr;
+        const auto *arguments = request.params ? request.params->if_contains("arguments") : nullptr;
+        const bool no_arguments = !arguments || (arguments->is_object() && arguments->get_object().empty());
+        const auto found = std::find_if(std::begin(prompts), std::end(prompts),
+                                        [&](const auto &p) { return name && *name == p.name; });
+        if (found == std::end(prompts) || !no_arguments)
+            throw RequestError{kErrInvalidParams, "Unknown prompt or unsupported arguments"};
+        boost::json::object content{{"type", "text"}, {"text", found->instruction}};
+        boost::json::object message{{"role", "user"}, {"content", std::move(content)}};
+        return {{"description", found->description}, {"messages", boost::json::array{std::move(message)}}};
+    }
+
+    boost::json::object list_tools(const Request &request) const {
+        require_initialized(request);
+        const auto *cursor = request.params ? request.params->if_contains("cursor") : nullptr;
+        if (cursor != nullptr && !cursor->is_string())
+            throw RequestError{kErrInvalidParams, "Invalid params: cursor must be a string"};
+        boost::json::object result;
+        result.emplace("tools", tools_);
+        return result;
+    }
+
+    void queue_tool_call(const Request &request) {
+        require_initialized(request);
+        if (request.params == nullptr)
+            throw RequestError{kErrInvalidParams, "Invalid params: tools/call requires params object"};
+        const auto *name = string_member(*request.params, "name");
+        if (name == nullptr || name->empty())
+            throw RequestError{kErrInvalidParams, "Invalid params: tool name must be a non-empty string"};
+        if (!object_or_absent(*request.params, "arguments"))
+            throw RequestError{kErrInvalidParams, "Invalid params: arguments must be an object"};
         auto job = std::make_shared<ToolJob>();
-        job->id = id;
-        job->modern = modern;
-        job->tool_name = std::move(tool_name);
-        if (args_val != nullptr) {
-            job->arguments = args_val->as_object();
-        }
-        bool accepted = false;
+        job->id = request.id;
+        job->modern = request.modern;
+        job->tool_name = std::string(to_std_sv(*name));
+        if (!tool_names_.contains(job->tool_name))
+            throw RequestError{kErrInvalidParams, "Unknown tool"};
+        if (!state_.handler)
+            throw RequestError{kErrInternal, "Internal error: tool handler not configured"};
+        if (const auto *arguments = request.params->if_contains("arguments"))
+            job->arguments = arguments->get_object();
         {
-            std::lock_guard lock(state.mutex);
-            if (state.queue.size() < kMaxPendingCalls) {
-                state.active_jobs[job->id].push_back(job);
-                state.queue.push_back(std::move(job));
-                accepted = true;
-            }
+            std::lock_guard lock(state_.mutex);
+            if (state_.queue.size() >= kMaxPendingCalls)
+                throw RequestError{kErrServerBusy, "Server busy: too many pending tool calls"};
+            state_.active_jobs[job->id].push_back(job);
+            state_.queue.push_back(std::move(job));
         }
-        if (accepted) {
-            state.cv.notify_one();
-        } else {
-            send_json(state, make_error_reply(id_to_json(id), kErrServerBusy, "Server busy: too many pending tool calls"));
-        }
-        return;
+        state_.cv.notify_one();
     }
 
-    send_json(state, make_error_reply(id_to_json(id), kErrMethodNotFound, "Method not found"));
-}
+    static const boost::json::string *string_member(const boost::json::object &object, std::string_view key) {
+        const auto *value = object.if_contains(to_json_sv(key));
+        return value ? value->if_string() : nullptr;
+    }
+
+    static bool object_or_absent(const boost::json::object &object, std::string_view key) {
+        const auto *value = object.if_contains(to_json_sv(key));
+        return value == nullptr || value->is_object();
+    }
+
+    // Requests of the modern protocol describe themselves in _meta. Those
+    // without it belong to a session opened by initialize.
+    static bool uses_modern_protocol(const boost::json::object *params, bool is_discover) {
+        const auto *value = params ? params->if_contains("_meta") : nullptr;
+        if (value == nullptr)
+            return is_discover;
+        const auto *meta = value->if_object();
+        if (meta == nullptr)
+            throw RequestError{kErrInvalidParams, "Invalid params: _meta must be an object"};
+        const auto *capabilities = meta->if_contains(to_json_sv(kMetaClientCapabilities));
+        if (!meta->contains(to_json_sv(kMetaProtocolVersion)) && capabilities == nullptr &&
+            !meta->contains(to_json_sv(kMetaClientInfo)))
+            return is_discover;
+
+        const auto *version = string_member(*meta, kMetaProtocolVersion);
+        if (version == nullptr)
+            throw RequestError{kErrInvalidParams,
+                               "Invalid params: _meta['io.modelcontextprotocol/protocolVersion'] must be a string"};
+        if (to_std_sv(*version) != kModernVersion)
+            throw RequestError{kErrUnsupportedVersion, "Unsupported protocol version",
+                               boost::json::object{{"supported", supported_versions()}, {"requested", *version}}};
+        if (capabilities == nullptr || !capabilities->is_object())
+            throw RequestError{kErrInvalidParams, "Invalid params: "
+                               "_meta['io.modelcontextprotocol/clientCapabilities'] object is required"};
+        if (!object_or_absent(*meta, kMetaClientInfo))
+            throw RequestError{kErrInvalidParams,
+                               "Invalid params: _meta['io.modelcontextprotocol/clientInfo'] must be an object"};
+        return true;
+    }
+};
 
 struct WorkerGuard {
     ServerState &state;
@@ -757,17 +726,10 @@ boost::json::object describe_server(boost::json::array tools, Profile profile) {
 }
 
 int serve(std::istream &input, std::ostream &output, const boost::json::array &tools, const Handler &call, Profile profile) {
-    const auto tool_names = build_tool_index(tools);
     ServerState state(output, call);
+    Session session(state, tools, profile);
     WorkerGuard worker_guard(state, std::thread(worker_loop, std::ref(state)));
 
-    boost::json::parse_options parse_opts{};
-    parse_opts.max_depth = kMaxParseDepth;
-    parse_opts.allow_comments = false;
-    parse_opts.allow_trailing_commas = false;
-    parse_opts.allow_invalid_utf8 = false;
-
-    LegacyState legacy_state = LegacyState::Uninitialized;
     bool io_error = false;
     std::string line;
 
@@ -787,7 +749,7 @@ int serve(std::istream &input, std::ostream &output, const boost::json::array &t
         if (rr.kind == ReadKind::Oversized) {
             send_json(state, make_error_reply(nullptr, kErrParse, "Parse error: frame exceeds 1 MiB limit"));
         } else if (!line.empty()) {
-            handle_line(line, parse_opts, tools, tool_names, state, legacy_state, profile);
+            session.handle(line);
         }
         if (rr.eof_reached) {
             break;
