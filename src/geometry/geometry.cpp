@@ -1,5 +1,6 @@
 #include "comparison_budget.hpp"
 #include "bezier_split.hpp"
+#include "segment_math.hpp"
 #include "winding.hpp"
 
 #include <algorithm>
@@ -14,7 +15,9 @@ namespace glyphometry {
 namespace {
 
 using detail::ComparisonBudget;
+using detail::cross;
 using detail::halves;
+using detail::midpoint;
 constexpr std::size_t point_query_limit = 8192;
 constexpr unsigned subdivision_limit = 24;
 constexpr std::size_t polygon_pair_limit = 18000;
@@ -38,10 +41,6 @@ Point difference(const Point &from, const Point &to) { return {to.x - from.x, to
 Point shifted(const Point &p, const Point &delta, const Rational &multiple) {
     return {p.x + multiple * delta.x, p.y + multiple * delta.y};
 }
-
-Point middle(const Point &a, const Point &b) { return {(a.x + b.x) / 2, (a.y + b.y) / 2}; }
-
-Rational cross(const Point &a, const Point &b) { return a.x * b.y - a.y * b.x; }
 
 struct Box {
     Rational xmin, xmax, ymin, ymax;
@@ -372,9 +371,9 @@ Result compare_curves(const Outline &a, const Outline &b, const Contour &left,
             const auto [lmin, lmax] = std::minmax_element(left.begin(), left.end(), less);
             const auto [rmin, rmax] = std::minmax_element(right.begin(), right.end(), less);
             if (lmin->front() != rmin->front())
-                candidates.insert(middle(lmin->front(), rmin->front()));
+                candidates.insert(midpoint(lmin->front(), rmin->front()));
             if (lmax->front() != rmax->front())
-                candidates.insert(middle(lmax->front(), rmax->front()));
+                candidates.insert(midpoint(lmax->front(), rmax->front()));
         }
     }
     std::size_t tried = 0, unknown = 0;

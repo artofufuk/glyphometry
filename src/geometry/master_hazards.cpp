@@ -4,6 +4,7 @@
 #include <glyphometry/glyph_math.hpp>
 #include "area_integral.hpp"
 #include "polynomial.hpp"
+#include "segment_math.hpp"
 
 #include <algorithm>
 #include <array>
@@ -13,10 +14,10 @@
 namespace glyphometry {
 namespace {
 
+using detail::dot;
 using detail::Polynomial;
+using detail::sign;
 using VecPoly = std::array<Polynomial, 2>;
-
-int sign_of(const Rational &v) { return v > 0 ? 1 : v < 0 ? -1 : 0; }
 
 Roots to_roots(const detail::RootSet &s) { return Roots{s.exact, s.enclosed}; }
 
@@ -94,12 +95,12 @@ std::vector<Event> isolate_separated_events(Polynomial M_sf, const Rational &tol
         if (e.exact)
             return;
         const Rational mid = (e.lo + e.hi) / 2;
-        const int sm = sign_of(detail::evaluate(M_sf, mid));
+        const int sm = sign(detail::evaluate(M_sf, mid));
         if (sm == 0) {
             e = {mid, mid, true};
             return;
         }
-        const int sl = sign_of(detail::evaluate(M_sf, e.lo));
+        const int sl = sign(detail::evaluate(M_sf, e.lo));
         (sm == sl ? e.lo : e.hi) = mid;
     };
 
@@ -137,8 +138,6 @@ Polynomial area_polynomial(const Contour &a, const Contour &b) {
 }
 
 Point diff(const Point &p, const Point &q) { return {q.x - p.x, q.y - p.y}; }
-
-Rational dot(const Point &a, const Point &b) { return a.x * b.x + a.y * b.y; }
 
 // A linear vector has an isolated interior zero exactly when its two
 // endpoint values are nonzero and antiparallel.
@@ -247,7 +246,7 @@ void append_cubic_hazards(const Segment &sa, const Segment &sb, std::size_t cont
         return discriminant == 0 ? Kind::cusp : Kind::loop;
     };
     const auto kind_at = [&](const Rational &t) {
-        return classify([&](const Polynomial &f) { return sign_of(detail::evaluate(f, t)); });
+        return classify([&](const Polynomial &f) { return sign(detail::evaluate(f, t)); });
     };
 
     // q^2 = D + 4 E0 and (2p-q)^2 = D + 4 E1. Neither sum can
@@ -266,7 +265,7 @@ void append_cubic_hazards(const Segment &sa, const Segment &sb, std::size_t cont
         const auto slope = detail::derivative(m);
         return classify([&](const Polynomial &f) {
             if (f.size() == 1)
-                return sign_of(f.front());
+                return sign(f.front());
             return detail::cauchy_index(detail::multiply(slope, detail::restrict_polynomial(f, e.lo, e.hi)), m);
         });
     };

@@ -1,5 +1,8 @@
 #include <glyphometry/gaps.hpp>
 
+#include "bezier_split.hpp"
+#include "segment_math.hpp"
+
 #include <algorithm>
 #include <limits>
 #include <queue>
@@ -7,6 +10,10 @@
 namespace glyphometry {
 namespace {
 using boost::multiprecision::cpp_int;
+using detail::cross;
+using detail::dot;
+using detail::halves;
+using detail::minus;
 
 struct Stop {
   GapStatus status;
@@ -121,20 +128,17 @@ Rational box_distance(const Box &a, const Box &b) {
       std::max({Rational(0), Rational(a.y0 - b.y1), Rational(b.y0 - a.y1)});
   return square(dx) + square(dy);
 }
-Point diff(const Point &a, const Point &b) { return {a.x - b.x, a.y - b.y}; }
-Rational det(const Point &a, const Point &b) { return a.x * b.y - a.y * b.x; }
 Rational side(const Point &a, const Point &b, const Point &p) {
-  return det(diff(b, a), diff(p, a));
+  return cross(minus(b, a), minus(p, a));
 }
-Rational dot(const Point &a, const Point &b) { return a.x * b.x + a.y * b.y; }
 Point line_at(const Segment &s, const Rational &t) {
   return {s[0].x + t * (s[1].x - s[0].x), s[0].y + t * (s[1].y - s[0].y)};
 }
 Rational nearest_parameter(const Point &p, const Segment &seg) {
-  Point d = diff(seg[1], seg[0]);
+  Point d = minus(seg[1], seg[0]);
   Rational norm = dot(d, d);
   return norm == 0 ? Rational(0)
-                   : std::clamp(Rational(dot(diff(p, seg[0]), d) / norm),
+                   : std::clamp(Rational(dot(minus(p, seg[0]), d) / norm),
                                 Rational(0), Rational(1));
 }
 struct Sample {
@@ -142,14 +146,14 @@ struct Sample {
 };
 Sample sample(const Point &p, const Point &q, const Rational &t,
               const Rational &u) {
-  Point d = diff(p, q);
+  Point d = minus(p, q);
   return {dot(d, d), t, u};
 }
 Sample minimum_line_pair(const Segment &a, const Segment &b) {
-  Point v = diff(a[1], a[0]), w = diff(b[1], b[0]), s = diff(b[0], a[0]);
-  Rational cross = det(v, w);
-  if (cross != 0) {
-    Rational t = det(s, w) / cross, u = det(s, v) / cross;
+  Point v = minus(a[1], a[0]), w = minus(b[1], b[0]), s = minus(b[0], a[0]);
+  const Rational det = cross(v, w);
+  if (det != 0) {
+    Rational t = cross(s, w) / det, u = cross(s, v) / det;
     if (0 <= t && t <= 1 && 0 <= u && u <= 1)
       return {0, t, u};
   }
@@ -163,19 +167,6 @@ Sample minimum_line_pair(const Segment &a, const Segment &b) {
   }
   return *best;
 }
-std::array<Segment, 2> bisect(Segment p) {
-  Segment left, right;
-  while (!p.empty()) {
-    left.push_back(p.front());
-    right.push_back(p.back());
-    for (std::size_t i = 1; i < p.size(); ++i)
-      p[i - 1] = {(p[i - 1].x + p[i].x) / 2, (p[i - 1].y + p[i].y) / 2};
-    p.pop_back();
-  }
-  std::reverse(right.begin(), right.end());
-  return {left, right};
-}
-
 struct Arc {
   Segment s;
   Rational start = 0, end = 1;
@@ -523,10 +514,10 @@ VerticalGapResult curve_clearance(const Outline &body, const Outline &mark,
     parent.child = cells.size();
     EnvelopeCell child{parent.body, parent.mark, parent.depth + 1};
     auto &arc = split_body ? child.body : child.mark;
-    auto halves = bisect(arc);
-    arc = std::move(halves[0]);
+    auto [first_half, second_half] = halves(arc);
+    arc = std::move(first_half);
     add(child);
-    arc = std::move(halves[1]);
+    arc = std::move(second_half);
     add(std::move(child));
   };
   VerticalGapResult result;
@@ -677,16 +668,16 @@ RawDistanceResult raw_trace_distance_squared(const Outline &a, const Outline &b,
       }
       const bool split_a = span(box(c.a.s)) >= span(box(c.b.s));
       auto &arc = split_a ? c.a : c.b;
-      auto halves = bisect(arc.s);
+      auto [first_half, second_half] = halves(arc.s);
       Rational middle = (arc.start + arc.end) / 2, end = arc.end;
       active.pop();
       cells[current.cell].split = split_a ? 'a' : 'b';
       cells[current.cell].child = cells.size();
       ++c.depth;
-      arc.s = std::move(halves[0]);
+      arc.s = std::move(first_half);
       arc.end = middle;
       add(c);
-      arc.s = std::move(halves[1]);
+      arc.s = std::move(second_half);
       arc.start = middle;
       arc.end = end;
       add(std::move(c));

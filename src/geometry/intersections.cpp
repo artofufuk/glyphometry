@@ -1,23 +1,16 @@
 #include <glyphometry/glyph_math.hpp>
+
 #include "polynomial.hpp"
+#include "segment_math.hpp"
 
 #include <algorithm>
 #include <stdexcept>
 
 namespace glyphometry {
+
+using namespace detail;
+
 namespace {
-
-using detail::Polynomial;
-
-std::vector<Rational> coordinates(const Segment &s, Rational Point::*a) {
-    std::vector<Rational> c;
-    for (const auto &p : s)
-        c.push_back(p.*a);
-    return c;
-}
-
-Rational cross(const Point &a, const Point &b) { return a.x * b.y - a.y * b.x; }
-Point minus(const Point &a, const Point &b) { return {a.x - b.x, a.y - b.y}; }
 
 // The implicit equation f(x, y) = 0 of the curve through a segment, evaluated
 // on the curve of another segment as a polynomial in its parameter.
@@ -28,8 +21,8 @@ class Implicit {
 
 public:
     explicit Implicit(const Segment &s) {
-        x_ = detail::from_bezier(coordinates(s, &Point::x));
-        y_ = detail::from_bezier(coordinates(s, &Point::y));
+        x_ = from_bezier(coordinates(s, &Point::x));
+        y_ = from_bezier(coordinates(s, &Point::y));
         if (x_.size() == 1 && y_.size() == 1)
             throw std::invalid_argument("Intersections need segments that are not a single point");
         // Collinear controls lie on one line, whose equation is linear.
@@ -46,8 +39,8 @@ public:
     Polynomial on(const Polynomial &X, const Polynomial &Y) const {
         if (line_) {
             // cross(direction, (X, Y) - origin)
-            return detail::subtract(detail::multiply({direction_.x}, detail::subtract(Y, {origin_.y})),
-                                    detail::multiply({direction_.y}, detail::subtract(X, {origin_.x})));
+            return subtract(multiply({direction_.x}, subtract(Y, {origin_.y})),
+                                    multiply({direction_.y}, subtract(X, {origin_.x})));
         }
         // Bezout matrix of p(t) = x(t) - X and q(t) = y(t) - Y:
         // (p(s) q(t) - p(t) q(s)) / (s - t) = sum B_ij s^i t^j, with
@@ -60,14 +53,14 @@ public:
             p[m] = {m < x_.size() ? x_[m] : Rational(0)};
             q[m] = {m < y_.size() ? y_[m] : Rational(0)};
         }
-        p[0] = detail::subtract(p[0], X);
-        q[0] = detail::subtract(q[0], Y);
+        p[0] = subtract(p[0], X);
+        q[0] = subtract(q[0], Y);
         std::vector<std::vector<Polynomial>> B(n, std::vector<Polynomial>(n, Polynomial{0}));
         for (std::size_t i = 0; i < n; ++i)
             for (std::size_t j = 0; j < n; ++j)
                 for (std::size_t k = 0; k <= std::min(i, n - 1 - j); ++k)
-                    B[i][j] = detail::add(B[i][j], detail::subtract(detail::multiply(p[j + k + 1], q[i - k]),
-                                                                    detail::multiply(p[i - k], q[j + k + 1])));
+                    B[i][j] = add(B[i][j], subtract(multiply(p[j + k + 1], q[i - k]),
+                                                                    multiply(p[i - k], q[j + k + 1])));
         return determinant(B);
     }
 
@@ -86,8 +79,8 @@ private:
                         row.push_back(m[r][k]);
                 minor.push_back(std::move(row));
             }
-            const auto term = detail::multiply(m[0][c], determinant(minor));
-            d = c % 2 ? detail::subtract(d, term) : detail::add(d, term);
+            const auto term = multiply(m[0][c], determinant(minor));
+            d = c % 2 ? subtract(d, term) : add(d, term);
         }
         return d;
     }
@@ -101,7 +94,7 @@ struct Candidate {
 
 std::vector<Candidate> candidates(const Segment &s, const Polynomial &f, const Rational &tolerance) {
     std::vector<Candidate> out;
-    const auto r = detail::roots01(f, tolerance);
+    const auto r = roots01(f, tolerance);
     for (const auto &t : r.exact) {
         const Point p = evaluate(s, t);
         out.push_back({t, t, p, p, true});
@@ -124,28 +117,28 @@ bool overlap(const Candidate &a, const Candidate &b) {
 
 // Parameters in [0,1] at which a segment passes through a rational point.
 std::vector<Rational> invert(const Segment &s, const Point &p) {
-    auto g = detail::gcd(detail::subtract(detail::from_bezier(coordinates(s, &Point::x)), {p.x}),
-                         detail::subtract(detail::from_bezier(coordinates(s, &Point::y)), {p.y}));
+    auto g = gcd(subtract(from_bezier(coordinates(s, &Point::x)), {p.x}),
+                         subtract(from_bezier(coordinates(s, &Point::y)), {p.y}));
     if (g.size() == 1)
         return {};
-    return detail::roots01(g, Rational(1, 2)).exact;
+    return roots01(g, Rational(1, 2)).exact;
 }
 
 } // namespace
 
 IntersectionSet intersections(const Segment &a, const Segment &b, const Rational &tolerance) {
-    if (a.size() < 2 || a.size() > 4 || b.size() < 2 || b.size() > 4)
-        throw std::invalid_argument("Expected a line, quadratic or cubic segment");
+    require_segment(a);
+    require_segment(b);
     if (tolerance <= 0)
         throw std::invalid_argument("Intersection tolerance must be positive");
     IntersectionSet result;
     const Implicit fa(a), fb(b);
-    const auto xa = detail::from_bezier(coordinates(a, &Point::x)), ya = detail::from_bezier(coordinates(a, &Point::y));
-    const auto xb = detail::from_bezier(coordinates(b, &Point::x)), yb = detail::from_bezier(coordinates(b, &Point::y));
+    const auto xa = from_bezier(coordinates(a, &Point::x)), ya = from_bezier(coordinates(a, &Point::y));
+    const auto xb = from_bezier(coordinates(b, &Point::x)), yb = from_bezier(coordinates(b, &Point::y));
     const auto on_a = fa.on(xb, yb); // zero where b meets the curve of a
     const auto on_b = fb.on(xa, ya);
 
-    if (detail::is_zero(on_a) || detail::is_zero(on_b)) {
+    if (is_zero(on_a) || is_zero(on_b)) {
         // One algebraic curve. Map the ends of each segment onto the other.
         std::vector<std::pair<Rational, Rational>> ends;
         for (const Rational &t : {Rational(0), Rational(1)}) {

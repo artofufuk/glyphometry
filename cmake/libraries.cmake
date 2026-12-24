@@ -77,7 +77,13 @@ add_library(glyphometry STATIC
     src/geometry/truetype_plan.cpp
     src/geometry/unsubdivide.cpp
     src/geometry/variation_join.cpp
-    src/geometry/glyph_tools.cpp
+    src/geometry/nodes.cpp
+    src/geometry/extrema.cpp
+    src/geometry/crossings.cpp
+    src/geometry/nearest.cpp
+    src/geometry/arc_length.cpp
+    src/geometry/quadratic_conversion.cpp
+    src/geometry/master_matching.cpp
     src/geometry/master_hazards.cpp
     src/geometry/self_intersection.cpp
     src/geometry/outline_distance.cpp

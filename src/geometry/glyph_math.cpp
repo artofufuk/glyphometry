@@ -1,17 +1,17 @@
 #include <glyphometry/glyph_math.hpp>
+
 #include "area_integral.hpp"
+#include "segment_math.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
 namespace glyphometry {
-namespace {
 
-void require_segment(const Segment &s) {
-    if (s.size() < 2 || s.size() > 4)
-        throw std::invalid_argument("Expected a line, quadratic or cubic segment");
-}
+using namespace detail;
+
+namespace {
 
 Point lerp(const Point &a, const Point &b, const Rational &t) {
     return {a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t};
@@ -31,15 +31,8 @@ Rational coordinate(const std::vector<Rational> &c, const Rational &t) {
     return row[0];
 }
 
-std::vector<Rational> axis(const Segment &s, Rational Point::*a) {
-    std::vector<Rational> c;
-    for (const auto &p : s)
-        c.push_back(p.*a);
-    return c;
-}
-
 // Power coefficients of the derivative: f(t) = c0 + c1 t + c2 t^2.
-std::vector<Rational> derivative(const std::vector<Rational> &c) {
+std::vector<Rational> axis_derivative(const std::vector<Rational> &c) {
     const std::size_t n = c.size() - 1;
     if (n == 1)
         return {c[1] - c[0]};
@@ -50,7 +43,7 @@ std::vector<Rational> derivative(const std::vector<Rational> &c) {
     return {3 * d0, 6 * (d1 - d0), 3 * (d0 - 2 * d1 + d2)};
 }
 
-Rational polynomial(const std::vector<Rational> &p, const Rational &t) {
+Rational polynomial_value(const std::vector<Rational> &p, const Rational &t) {
     Rational v = 0;
     for (std::size_t i = p.size(); i-- > 0;)
         v = v * t + p[i];
@@ -70,12 +63,12 @@ struct Range {
 // inside (lo,hi), where the derivative changes sign.
 void enclose_root(const std::vector<Rational> &c, const std::vector<Rational> &f, Rational lo, Rational hi,
                   const Rational &tolerance, Range &range) {
-    const bool rising = polynomial(f, lo) < 0;
+    const bool rising = polynomial_value(f, lo) < 0;
     for (;;) {
         Segment piece;
         for (const auto &v : c)
             piece.push_back({v, 0});
-        const auto sub = axis(subsegment(piece, lo, hi), &Point::x);
+        const auto sub = coordinates(subsegment(piece, lo, hi), &Point::x);
         const auto [mn, mx] = std::minmax_element(sub.begin(), sub.end());
         if (*mx - *mn <= tolerance) {
             const Rational inner_lo = std::min(sub.front(), sub.back());
@@ -86,7 +79,7 @@ void enclose_root(const std::vector<Rational> &c, const std::vector<Rational> &f
             range.include(*mx);
             return;
         }
-        const Rational mid = (lo + hi) / 2, v = polynomial(f, mid);
+        const Rational mid = (lo + hi) / 2, v = polynomial_value(f, mid);
         if (v == 0) {
             range.include(coordinate(c, mid));
             return;
@@ -102,7 +95,7 @@ Range axis_range(const std::vector<Rational> &c, const Rational &tolerance) {
     Range r{std::min(c.front(), c.back()), std::max(c.front(), c.back())};
     if (std::all_of(c.begin(), c.end(), [&](const Rational &v) { return r.lo <= v && v <= r.hi; }))
         return r;
-    const auto f = derivative(c);
+    const auto f = axis_derivative(c);
     const auto root = [&](const Rational &t) {
         if (t > 0 && t < 1)
             r.include(coordinate(c, t));
@@ -118,13 +111,9 @@ Range axis_range(const std::vector<Rational> &c, const Rational &tolerance) {
     const Rational disc = b * b - 4 * a * k;
     if (disc < 0)
         return r;
-    // A rational square root gives exact roots.
-    const auto num = numerator(disc), den = denominator(disc);
-    const auto sn = boost::multiprecision::sqrt(num), sd = boost::multiprecision::sqrt(den);
-    if (sn * sn == num && sd * sd == den) {
-        const Rational s(sn, sd);
-        root((-b - s) / (2 * a));
-        root((-b + s) / (2 * a));
+    if (const auto s = exact_sqrt(disc)) {
+        root((-b - *s) / (2 * a));
+        root((-b + *s) / (2 * a));
         return r;
     }
     // Irrational roots are simple. Isolate each on a side of the vertex.
@@ -134,7 +123,7 @@ Range axis_range(const std::vector<Rational> &c, const Rational &tolerance) {
         cuts.push_back(vertex);
     cuts.push_back(1);
     for (std::size_t i = 0; i + 1 < cuts.size(); ++i) {
-        const Rational fl = polynomial(f, cuts[i]), fh = polynomial(f, cuts[i + 1]);
+        const Rational fl = polynomial_value(f, cuts[i]), fh = polynomial_value(f, cuts[i + 1]);
         if ((fl < 0 && fh > 0) || (fl > 0 && fh < 0))
             enclose_root(c, f, cuts[i], cuts[i + 1], tolerance, r);
     }
@@ -156,8 +145,8 @@ Point evaluate(const Segment &s, const Rational &t) {
 Point tangent(const Segment &s, const Rational &t) {
     require_segment(s);
     require_parameter(t, false);
-    const auto fx = derivative(axis(s, &Point::x)), fy = derivative(axis(s, &Point::y));
-    return {polynomial(fx, t), polynomial(fy, t)};
+    const auto fx = axis_derivative(coordinates(s, &Point::x)), fy = axis_derivative(coordinates(s, &Point::y));
+    return {polynomial_value(fx, t), polynomial_value(fy, t)};
 }
 
 std::pair<Segment, Segment> split(const Segment &s, const Rational &t) {
@@ -235,51 +224,31 @@ Outline transformed(const Outline &o, const Affine &map) {
 }
 
 Contour simplified(const Contour &c) {
-    Contour out;
-    const auto all_same = [](const Segment &s) {
-        for (std::size_t i = 1; i < s.size(); ++i)
-            if (s[i] != s.front())
-                return false;
-        return true;
-    };
-    const auto monotone_collinear = [](const Segment &s) {
-        if (s.size() <= 2)
-            return false;
-        const Point d{s.back().x - s.front().x, s.back().y - s.front().y};
-        const Rational len2 = d.x * d.x + d.y * d.y;
-        if (len2 == 0)
-            return false;
-        Rational prev = 0;
+    // Controls that advance along the chord trace the line between the ends.
+    const auto is_line = [](const Segment &s) {
+        const Point chord = minus(s.back(), s.front());
+        Rational reached = 0;
         for (std::size_t i = 1; i + 1 < s.size(); ++i) {
-            const Point v{s[i].x - s.front().x, s[i].y - s.front().y};
-            if (d.x * v.y - d.y * v.x != 0)
+            const Point v = minus(s[i], s.front());
+            const Rational along = dot(chord, v);
+            if (cross(chord, v) != 0 || along < reached)
                 return false;
-            const Rational proj = d.x * v.x + d.y * v.y;
-            if (proj < prev || proj > len2)
-                return false;
-            prev = proj;
+            reached = along;
         }
-        return true;
+        return !is_zero(chord) && reached <= norm2(chord);
     };
-    const auto same_dir_lines = [](const Segment &a, const Segment &b) {
-        if (a.size() != 2 || b.size() != 2)
-            return false;
-        const Point u{a[1].x - a[0].x, a[1].y - a[0].y};
-        const Point v{b[1].x - b[0].x, b[1].y - b[0].y};
-        return u.x * v.y - u.y * v.x == 0 && u.x * v.x + u.y * v.y > 0;
-    };
-    for (const auto &seg : c) {
-        if (seg.size() < 2 || seg.size() > 4)
-            throw std::invalid_argument("Expected a line, quadratic or cubic segment");
-        if (all_same(seg))
+    Contour out;
+    for (const auto &source : c) {
+        require_segment(source);
+        if (is_zero(start_direction(source)))
             continue;
-        Segment s = monotone_collinear(seg) ? Segment{seg.front(), seg.back()} : seg;
-        if (!out.empty() && same_dir_lines(out.back(), s))
+        Segment s = is_line(source) ? Segment{source.front(), source.back()} : source;
+        if (!out.empty() && continues_line(out.back(), s))
             out.back()[1] = s[1];
         else
             out.push_back(std::move(s));
     }
-    while (out.size() > 2 && same_dir_lines(out.back(), out.front())) {
+    while (out.size() > 2 && continues_line(out.back(), out.front())) {
         out.front()[0] = out.back()[0];
         out.pop_back();
     }
@@ -313,8 +282,7 @@ Rational signed_area(const Outline &o) {
 }
 
 int orientation(const Contour &c) {
-    const auto a = signed_area(c);
-    return a > 0 ? 1 : a < 0 ? -1 : 0;
+    return sign(signed_area(c));
 }
 
 std::optional<Outline> with_direction(const Outline &outline, Direction direction) {
@@ -342,8 +310,8 @@ std::optional<Bounds> bounds(const Outline &outline, const Rational &tolerance) 
     for (const auto &c : outline.contours)
         for (const auto &s : c) {
             require_segment(s);
-            const auto x = axis_range(axis(s, &Point::x), tolerance);
-            const auto y = axis_range(axis(s, &Point::y), tolerance);
+            const auto x = axis_range(coordinates(s, &Point::x), tolerance);
+            const auto y = axis_range(coordinates(s, &Point::y), tolerance);
             if (!b) {
                 b = Bounds{x.lo, y.lo, x.hi, y.hi, x.exact && y.exact};
                 continue;

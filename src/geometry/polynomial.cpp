@@ -1,14 +1,11 @@
 #include "polynomial.hpp"
+#include "rational_math.hpp"
 
 #include <algorithm>
 #include <stdexcept>
 
 namespace glyphometry::detail {
 namespace {
-
-using boost::multiprecision::cpp_int;
-
-int sign(const Rational &v) { return v > 0 ? 1 : v < 0 ? -1 : 0; }
 
 Rational binomial(unsigned n, unsigned k) {
     Rational r = 1;
@@ -235,6 +232,16 @@ Polynomial from_bezier(const std::vector<Rational> &c) {
     return p;
 }
 
+int sign_beside(Polynomial p, const Rational &t, bool after) {
+    for (int order = 0; !is_zero(p); ++order) {
+        const int s = sign(evaluate(p, t));
+        if (s != 0)
+            return after || order % 2 == 0 ? s : -s;
+        p = derivative(p);
+    }
+    return 0;
+}
+
 RootSet roots01(Polynomial p, const Rational &tolerance) {
     if (tolerance <= 0)
         throw std::invalid_argument("Root tolerance must be positive");
@@ -258,17 +265,12 @@ RootSet roots01(Polynomial p, const Rational &tolerance) {
     } else if (f.size() == 3) {
         // A rational square discriminant gives exact roots.
         const Rational disc = f[1] * f[1] - 4 * f[2] * f[0];
-        if (disc >= 0) {
-            const cpp_int a = numerator(disc), b = denominator(disc);
-            const cpp_int sa = boost::multiprecision::sqrt(a), sb = boost::multiprecision::sqrt(b);
-            if (sa * sa == a && sb * sb == b) {
-                const Rational s(sa, sb);
-                for (const Rational &t : std::array<Rational, 2>{(-f[1] - s) / (2 * f[2]), (-f[1] + s) / (2 * f[2])})
-                    if (t > 0 && t < 1 && std::find(r.exact.begin(), r.exact.end(), t) == r.exact.end())
-                        r.exact.push_back(t);
-                std::sort(r.exact.begin(), r.exact.end());
-                return r;
-            }
+        if (const auto root = exact_sqrt(disc)) {
+            for (const Rational &t : {Rational((-f[1] - *root) / (2 * f[2])), Rational((-f[1] + *root) / (2 * f[2]))})
+                if (t > 0 && t < 1 && std::find(r.exact.begin(), r.exact.end(), t) == r.exact.end())
+                    r.exact.push_back(t);
+            std::sort(r.exact.begin(), r.exact.end());
+            return r;
         }
     }
     if (f.size() > 2) {

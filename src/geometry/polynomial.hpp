@@ -51,4 +51,7 @@ struct RootSet {
 // are not roots. The zero polynomial has no isolated roots and gives none.
 RootSet roots01(Polynomial p, const Rational &tolerance);
 
+// The sign of p just after t when after is true, otherwise just before.
+int sign_beside(Polynomial p, const Rational &t, bool after);
+
 } // namespace glyphometry::detail

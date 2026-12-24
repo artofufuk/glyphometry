@@ -1,4 +1,5 @@
 #include <glyphometry/glyph_math.hpp>
+#include <glyphometry/measure.hpp>
 
 #include <algorithm>
 #include <map>
@@ -354,6 +355,40 @@ std::optional<Outline> remove_overlaps(const Outline &outline, Direction directi
 std::optional<Outline> combine(const Outline &a, const Outline &b, BooleanOp op, Direction direction,
                                const Rational &tolerance) {
     return run(a, &b, op, direction, tolerance);
+}
+
+std::optional<OverlapMetrics> overlap_metrics(const Outline &a, const Outline &b,
+                                              const Rational &tolerance) {
+    if (tolerance <= 0)
+        throw std::invalid_argument("Tolerance must be positive");
+
+    if (a.units_per_em != b.units_per_em || a.frame != b.frame ||
+        !a.units_per_em || a.frame.empty())
+        return std::nullopt;
+    const auto left = fill_moments(a);
+    const auto right = fill_moments(b);
+    if (left.stop != FillStop::complete || right.stop != FillStop::complete)
+        return std::nullopt;
+
+    OverlapMetrics m;
+    m.area_a = left.moments.area;
+    m.area_b = right.moments.area;
+    if (m.area_a > 0 && m.area_b > 0) {
+        const auto intersection = combine(a, b, BooleanOp::intersect, Direction::truetype, tolerance);
+        if (!intersection)
+            return std::nullopt;
+        const auto fill = fill_moments(*intersection);
+        if (fill.stop != FillStop::complete || fill.moments.area > std::min(m.area_a, m.area_b))
+            return std::nullopt;
+        m.intersection_area = fill.moments.area;
+    }
+    const Rational sum = m.area_a + m.area_b;
+    m.union_area = sum - m.intersection_area;
+    m.symmetric_difference_area = m.union_area - m.intersection_area;
+    // Divide before narrowing. Both areas may exceed the double range.
+    m.iou = m.union_area == 0 ? 1.0 : (m.intersection_area / m.union_area).convert_to<double>();
+    m.dice = sum == 0 ? 1.0 : (2 * m.intersection_area / sum).convert_to<double>();
+    return m;
 }
 
 } // namespace glyphometry

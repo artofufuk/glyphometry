@@ -1,6 +1,7 @@
 #include <glyphometry/joins.hpp>
 #include "area_input.hpp"
 #include "biquadratic.hpp"
+#include "segment_math.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -12,8 +13,8 @@ namespace {
 using detail::ComparisonBudget;
 using Vectors = std::array<Point, 4>;
 
-Rational dot(const Point &a, const Point &b) { return a.x * b.x + a.y * b.y; }
-Rational cross(const Point &a, const Point &b) { return a.x * b.y - a.y * b.x; }
+using detail::cross;
+using detail::dot;
 
 struct Tangents {
     Vectors in, out;

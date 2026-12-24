@@ -1,5 +1,6 @@
 #include "deviation_curve.hpp"
 #include "polynomial.hpp"
+#include "segment_math.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -16,8 +17,6 @@ Relation compare(const Rational &x, const Rational &limit) {
 CurveDeviation observed(const Rational &value, const Rational &t, const Rational &limit) {
     return {{value, value}, {t, t}, compare(value, limit)};
 }
-
-Rational norm2(const Point &p) { return p.x * p.x + p.y * p.y; }
 
 // For Q a quadratic and U the largest squared control length, the
 // Bernstein hulls give |Q| <= sqrt(U), |Q'| <= 4 sqrt(U) and

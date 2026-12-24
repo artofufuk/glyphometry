@@ -2,6 +2,7 @@
 #include <glyphometry/glyph_math.hpp>
 #include <glyphometry/verifier.hpp>
 #include "comparison_budget.hpp"
+#include "segment_math.hpp"
 
 #include <algorithm>
 #include <set>
@@ -11,14 +12,9 @@
 namespace glyphometry {
 namespace {
 using detail::ComparisonBudget;
+using detail::cross;
+using detail::minus;
 using Paths = std::vector<Contour>;
-
-Point subtract(const Point &a, const Point &b) {
-    return {a.x - b.x, a.y - b.y};
-}
-Rational cross(const Point &a, const Point &b) {
-    return a.x * b.y - a.y * b.x;
-}
 
 Segment reduce(const Segment &s) {
     if (s.size() == 2)
@@ -38,7 +34,7 @@ Segment reduce(const Segment &s) {
 bool join(Segment &a, const Segment &b, ComparisonBudget &budget) {
     if (a.size() != b.size())
         return false;
-    const Point u = subtract(a.back(), a[a.size() - 2]), v = subtract(b[1], b.front());
+    const Point u = minus(a.back(), a[a.size() - 2]), v = minus(b[1], b.front());
     if (cross(u, v) != 0)
         return false;
     const bool stationary = u == Point{} && v == Point{};
@@ -183,7 +179,7 @@ Canonical canonicalize(const Outline &outline, ComparisonBudget &budget) {
     std::vector<Point> offsets;
     offsets.reserve(unique.size());
     for (const auto &p : unique) {
-        const auto v = subtract(p, center);
+        const auto v = minus(p, center);
         scatter.xx = budget.bounded(scatter.xx + v.x * v.x);
         scatter.xy = budget.bounded(scatter.xy + v.x * v.y);
         scatter.yy = budget.bounded(scatter.yy + v.y * v.y);

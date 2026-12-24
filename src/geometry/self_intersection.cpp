@@ -7,28 +7,14 @@
 
 #include <glyphometry/glyph_math.hpp>
 
-#include <boost/multiprecision/cpp_int.hpp>
+#include "segment_math.hpp"
 
 #include <algorithm>
 #include <stdexcept>
 
 namespace glyphometry {
-namespace {
 
-using boost::multiprecision::cpp_int;
-
-Rational cross(const Point &p, const Point &q) { return p.x * q.y - p.y * q.x; }
-Rational dot(const Point &p, const Point &q) { return p.x * q.x + p.y * q.y; }
-
-std::optional<Rational> exact_sqrt(const Rational &v) {
-    const cpp_int n = boost::multiprecision::numerator(v), d = boost::multiprecision::denominator(v);
-    const cpp_int rn = boost::multiprecision::sqrt(n), rd = boost::multiprecision::sqrt(d);
-    if (rn * rn != n || rd * rd != d)
-        return std::nullopt;
-    return Rational(rn) / Rational(rd);
-}
-
-} // namespace
+using namespace detail;
 
 const char *name(SelfIntersection::Kind kind) {
     switch (kind) {
@@ -41,8 +27,7 @@ const char *name(SelfIntersection::Kind kind) {
 }
 
 SelfIntersection self_intersection(const Segment &segment, const Rational &tolerance) {
-    if (segment.size() < 2 || segment.size() > 4)
-        throw std::invalid_argument("Expected a line, quadratic or cubic segment");
+    require_segment(segment);
     if (tolerance <= 0)
         throw std::invalid_argument("Expected a positive tolerance");
     SelfIntersection r;

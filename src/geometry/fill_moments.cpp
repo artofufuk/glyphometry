@@ -1,16 +1,18 @@
-#include <glyphometry/measure.hpp>
 #include <glyphometry/glyph_math.hpp>
+#include <glyphometry/measure.hpp>
+
+#include "bezier_split.hpp"
 #include "polynomial.hpp"
+#include "segment_math.hpp"
 
 #include <algorithm>
 #include <stdexcept>
 
 namespace glyphometry {
-namespace {
 
-Rational cross(const Point &a, const Point &b) { return a.x * b.y - a.y * b.x; }
-Rational dot(const Point &a, const Point &b) { return a.x * b.x + a.y * b.y; }
-Point minus(const Point &a, const Point &b) { return {a.x - b.x, a.y - b.y}; }
+using namespace detail;
+
+namespace {
 
 // One piece of a contour. at_start and at_end mark the ends that are shared
 // with the neighbouring pieces of the refined contour.
@@ -20,16 +22,8 @@ struct Piece {
 };
 
 std::pair<Piece, Piece> halve(const Piece &p) {
-    Segment row = p.controls, left{row.front()}, right{row.back()};
-    while (row.size() > 1) {
-        for (std::size_t i = 0; i + 1 < row.size(); ++i)
-            row[i] = {(row[i].x + row[i + 1].x) / 2, (row[i].y + row[i + 1].y) / 2};
-        row.pop_back();
-        left.push_back(row.front());
-        right.push_back(row.back());
-    }
-    std::reverse(right.begin(), right.end());
-    return {{left, p.at_start, false}, {right, false, p.at_end}};
+    auto [left, right] = halves(p.controls);
+    return {{std::move(left), p.at_start, false}, {std::move(right), false, p.at_end}};
 }
 
 // The curve is injective when every nonzero hodograph control lies in one
@@ -42,7 +36,7 @@ bool monotone(const Segment &s) {
     std::vector<Point> d;
     for (std::size_t i = 0; i + 1 < s.size(); ++i) {
         const Point v = minus(s[i + 1], s[i]);
-        if (v.x != 0 || v.y != 0)
+        if (!is_zero(v))
             d.push_back(v);
     }
     if (d.empty())
@@ -58,23 +52,6 @@ bool monotone(const Segment &s) {
     }
     return true;
 }
-
-struct Box {
-    Rational x0, y0, x1, y1;
-};
-
-Box box(const Segment &s) {
-    Box b{s[0].x, s[0].y, s[0].x, s[0].y};
-    for (const auto &p : s) {
-        b.x0 = std::min(b.x0, p.x);
-        b.y0 = std::min(b.y0, p.y);
-        b.x1 = std::max(b.x1, p.x);
-        b.y1 = std::max(b.y1, p.y);
-    }
-    return b;
-}
-
-bool apart(const Box &a, const Box &b) { return a.x1 < b.x0 || b.x1 < a.x0 || a.y1 < b.y0 || b.y1 < a.y0; }
 
 // Both pieces lie in the cones at P spanned by their controls. A line through
 // P that holds one cone in its closed upper half plane and the other in its
@@ -118,14 +95,14 @@ bool strictly_beside(const Segment &s, const Point &apex, bool apex_at_start, co
     std::vector<Rational> c;
     for (const auto &p : s)
         c.push_back(sign * cross(v, minus(p, apex)));
-    const auto f = detail::from_bezier(c);
-    if (detail::is_zero(f))
+    const auto f = from_bezier(c);
+    if (is_zero(f))
         return false;
-    const auto r = detail::roots01(f, Rational(1, 2));
+    const auto r = roots01(f, Rational(1, 2));
     const Rational end = apex_at_start ? 0 : 1;
     if (!r.enclosed.empty() || std::any_of(r.exact.begin(), r.exact.end(), [&](const Rational &t) { return t != end; }))
         return false;
-    return detail::evaluate(f, Rational(1, 2)) > 0;
+    return evaluate(f, Rational(1, 2)) > 0;
 }
 
 bool sides_apart(const Segment &a, bool a_starts, const Segment &b, bool b_starts, const Point &apex) {
@@ -170,7 +147,7 @@ public:
     bool apart_pieces(const Piece &a, const Piece &b, bool forward, bool backward, unsigned depth) const {
         forward = forward && a.at_end && b.at_start;
         backward = backward && b.at_end && a.at_start;
-        if (!forward && !backward && apart(box(a.controls), box(b.controls)))
+        if (!forward && !backward && !boxes_meet(control_box(a.controls), control_box(b.controls)))
             return true;
         if (forward != backward) {
             const Point &p = forward ? a.controls.back() : a.controls.front();

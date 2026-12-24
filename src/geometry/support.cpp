@@ -1,5 +1,6 @@
 #include <glyphometry/support.hpp>
 #include "comparison_limits.hpp"
+#include "rational_math.hpp"
 
 #include <algorithm>
 #include <array>
@@ -11,8 +12,7 @@ namespace {
 
 using boost::multiprecision::cpp_int;
 using detail::ComparisonBudget;
-
-int sign(const Rational &x) { return (x > 0) - (x < 0); }
+using detail::sign;
 
 int root_sign(const SupportValue &value) {
     if (value.radicand < 0)
