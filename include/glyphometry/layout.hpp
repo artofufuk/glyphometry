@@ -41,6 +41,8 @@ public:
         std::uint16_t flag{};
         bool extension{};
         std::vector<std::size_t> subtables; // byte offsets within the table
+        // Index into GDEF's mark glyph sets when the flag's UseMarkFilteringSet bit is set.
+        std::optional<std::uint16_t> mark_filtering_set{};
     };
 
     // The value record a pair adjustment applies to the first glyph.
@@ -64,6 +66,8 @@ public:
     [[nodiscard]] const std::vector<Language> &languages() const noexcept { return languages_; }
     [[nodiscard]] const std::vector<Feature> &features() const noexcept { return features_; }
     [[nodiscard]] const std::vector<Lookup> &lookups() const noexcept { return lookups_; }
+    // The table as read; Lookup::subtables are offsets into these bytes.
+    [[nodiscard]] std::span<const std::uint8_t> bytes() const noexcept { return bytes_; }
 
     // GSUB type 1: the substitute for `glyph`, or nullopt when no subtable covers it.
     [[nodiscard]] std::optional<GlyphId> single_substitute(std::size_t lookup, GlyphId glyph) const;

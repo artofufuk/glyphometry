@@ -213,6 +213,7 @@ LayoutTable::LayoutTable(std::span<const std::uint8_t> table, Kind kind)
             const std::size_t n = b.u16(at + 4);
             b.require(at + 6, n * 2 + ((lookup.flag & kUseMarkFilteringSet) ? 2 : 0));
             budget.spend(n + 1, "LookupList");
+            if (lookup.flag & kUseMarkFilteringSet) lookup.mark_filtering_set = b.u16(at + 6 + n * 2);
             for (std::size_t k = 0; k < n; ++k)
                 lookup.subtables.push_back(offset_from(b, at, at + 6 + k * 2, "lookup subtable"));
             if (lookup.type == extension_type) {
@@ -234,9 +235,10 @@ LayoutTable::LayoutTable(std::span<const std::uint8_t> table, Kind kind)
         }
     }
 
-    for (const auto &lang : languages_) {
-        if (lang.required_feature && *lang.required_feature >= features_.size())
-            invalid("required feature index out of range");
+    for (auto &lang : languages_) {
+        // Some fonts store 0 instead of 0xFFFF for "no required feature"
+        // while having no features at all; shapers ignore such an index.
+        if (lang.required_feature && *lang.required_feature >= features_.size()) lang.required_feature.reset();
         for (const auto f : lang.features)
             if (f >= features_.size()) invalid("feature index out of range");
     }
