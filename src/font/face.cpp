@@ -1,10 +1,10 @@
 #include <glyphometry/font.hpp>
 #include "sfnt_cmap.hpp"
 #include "sfnt_file.hpp"
+#include "sfnt_layout.hpp"
 #include "woff2.hpp"
 
 #include <algorithm>
-#include <bit>
 #include <mutex>
 #include <utility>
 
@@ -63,27 +63,6 @@ Selection select_directory(Bytes bytes, std::size_t index) {
     bytes.require(offset, 12);
     return {count, offset};
 }
-
-void put16(std::span<std::uint8_t> out, std::size_t pos, std::uint32_t value) {
-    out[pos] = static_cast<std::uint8_t>(value >> 8);
-    out[pos + 1] = static_cast<std::uint8_t>(value);
-}
-
-void put32(std::span<std::uint8_t> out, std::size_t pos, std::uint32_t value) {
-    put16(out, pos, value >> 16);
-    put16(out, pos + 2, value);
-}
-
-// Inputs have already been padded to whole big-endian words.
-std::uint32_t checksum(std::span<const std::uint8_t> bytes) {
-    std::uint32_t sum = 0;
-    for (std::size_t i = 0; i < bytes.size(); i += 4)
-        sum += (std::uint32_t(bytes[i]) << 24) | (std::uint32_t(bytes[i + 1]) << 16) |
-               (std::uint32_t(bytes[i + 2]) << 8) | bytes[i + 3];
-    return sum;
-}
-
-std::size_t padded(std::size_t length) { return (length + 3) & ~std::size_t{3}; }
 } // namespace
 
 struct FontFace::Impl {
@@ -215,24 +194,19 @@ std::vector<std::uint8_t> repack(Bytes bytes, std::size_t directory, const sfnt:
     const auto count = static_cast<unsigned>(records.size() - tables.contains("DSIG"));
     if (count > 4095)
         throw Unsupported("Too many tables for standalone sfnt search fields");
-    const std::size_t header = 12 + count * 16;
+    const std::size_t header = detail::sfnt_header_size + detail::sfnt_record_size * count;
     std::size_t size = header;
     for (const auto &record : records) {
         if (record.tag == signature)
             continue;
-        if (padded(record.length) > sfnt::max_font_bytes - size)
+        if (detail::sfnt_padded(record.length) > sfnt::max_font_bytes - size)
             throw Unsupported("Extracted face exceeds size limit");
-        size += padded(record.length);
+        size += detail::sfnt_padded(record.length);
     }
 
     std::vector<std::uint8_t> out(size);
-    const auto search = std::bit_floor(count);
-    put32(out, 0, bytes.u32(directory));
-    put16(out, 4, count);
-    put16(out, 6, 16 * search);
-    put16(out, 8, std::bit_width(search) - 1);
-    put16(out, 10, 16 * (count - search));
-    std::size_t offset = header, dir = 12, adjustment = 0;
+    detail::store_sfnt_header(out, 0, bytes.u32(directory), count);
+    std::size_t offset = header, dir = detail::sfnt_header_size, adjustment = 0;
     std::uint32_t sum = 0;
     for (const auto &record : records) {
         if (record.tag == signature)
@@ -243,23 +217,21 @@ std::vector<std::uint8_t> repack(Bytes bytes, std::size_t directory, const sfnt:
             if (source.size() < 12)
                 invalid("truncated head");
             adjustment = offset + 8;
-            put32(out, adjustment, 0);
+            detail::store_u32(out, adjustment, 0);
         } else if (end && record.tag == 0x6c6f6361) { // loca
             if (end->wide)
-                put32(out, offset + source.size() - 4, end->length);
+                detail::store_u32(out, offset + source.size() - 4, end->length);
             else
-                put16(out, offset + source.size() - 2, end->length / 2);
+                detail::store_u16(out, offset + source.size() - 2, end->length / 2);
         }
-        const auto check = checksum(std::span(out).subspan(offset, padded(source.size())));
-        put32(out, dir, record.tag);
-        put32(out, dir + 4, check);
-        put32(out, dir + 8, static_cast<std::uint32_t>(offset));
-        put32(out, dir + 12, record.length);
-        dir += 16;
-        offset += padded(source.size());
+        const auto check = detail::sfnt_checksum(std::span(out).subspan(offset, source.size()));
+        detail::store_sfnt_record(out, dir, {record.tag, check, static_cast<std::uint32_t>(offset), record.length});
+        dir += detail::sfnt_record_size;
+        offset += detail::sfnt_padded(source.size());
         sum += check;
     }
-    put32(out, adjustment, 0xb1b0afbau - sum - checksum(std::span(out).first(header)));
+    detail::store_u32(out, adjustment,
+                      detail::sfnt_checksum_target - sum - detail::sfnt_checksum(std::span(out).first(header)));
     return out;
 }
 } // namespace

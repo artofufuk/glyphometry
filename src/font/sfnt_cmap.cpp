@@ -1,4 +1,5 @@
 #include "sfnt_cmap.hpp"
+#include "unicode.hpp"
 
 #include <algorithm>
 #include <array>
@@ -9,10 +10,6 @@ namespace {
 
 using Kind = CmapIndex::Kind;
 using Registry = std::map<Mapping, GlyphId>;
-
-bool scalar(std::uint32_t cp) {
-    return cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff);
-}
 
 bool variation_selector(std::uint32_t cp) {
     return (cp >= 0x180b && cp <= 0x180d) || cp == 0x180f ||
@@ -26,7 +23,7 @@ public:
     void simple(std::uint32_t cp, std::uint32_t gid) {
         if (!gid)
             return;
-        if (!scalar(cp) || gid >= num_glyphs)
+        if (!detail::is_scalar(cp) || gid >= num_glyphs)
             invalid("cmap character or glyph");
         ++visits;
         auto &ranges = result.ranges;
@@ -115,7 +112,7 @@ public:
                 for (std::size_t j = 0; j < count; ++j) {
                     auto first = d.u24(4 + j * 4);
                     auto last = first + d.u8(7 + j * 4);
-                    if ((j && first <= prior_end) || !scalar(first) || !scalar(last))
+                    if ((j && first <= prior_end) || !detail::is_scalar(first) || !detail::is_scalar(last))
                         invalid("invalid default variation range");
                     prior_end = last;
                     for (auto cp = first; cp <= last; ++cp) {
@@ -161,7 +158,7 @@ private:
 
     void insert(std::pair<std::uint32_t, std::uint32_t> key, std::uint32_t gid) {
         charge(1);
-        if (!scalar(key.first) || gid >= num_glyphs) invalid("cmap character or glyph");
+        if (!detail::is_scalar(key.first) || gid >= num_glyphs) invalid("cmap character or glyph");
         if (!result.sequences.emplace(std::move(key), static_cast<GlyphId>(gid)).second)
             invalid("duplicate or conflicting Unicode mapping");
     }

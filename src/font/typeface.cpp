@@ -5,6 +5,7 @@
 #include "sfnt_writer.hpp"
 #include "../geometry/polynomial.hpp"
 #include "comparison_limits.hpp"
+#include "unicode.hpp"
 
 #include <algorithm>
 #include <array>
@@ -33,9 +34,7 @@ void validate(const TypefaceOptions &o, std::span<const Letter> input) {
         throw std::invalid_argument("Tolerance must be between zero and one em");
     std::size_t remaining = 32768;
     for (const auto &letter : input) {
-        const auto cp = letter.scalar;
-        if (cp < 32 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff) || cp == 0xffff ||
-            letter.advance > 65535 || letter.outline.units_per_em != o.units_per_em ||
+        if (!detail::is_mappable(letter.scalar) || letter.advance > 65535 || letter.outline.units_per_em != o.units_per_em ||
             letter.outline.frame != "glyph-origin-x-right-y-up")
             throw std::invalid_argument("Invalid scalar, advance, units or coordinate frame");
         for (const auto &c : letter.outline.contours) {

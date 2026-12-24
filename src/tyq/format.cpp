@@ -7,7 +7,9 @@
 #include "patch.hpp"
 #include "profile.hpp"
 #include "../geometry/horizontal_distance.hpp"
+#include "big_endian.hpp"
 #include "sha256.hpp"
+#include "unicode.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -17,6 +19,10 @@
 
 namespace glyphometry::tyq {
 namespace {
+using detail::append_u16;
+using detail::append_u32;
+using detail::load_u16;
+using detail::load_u32;
 using View = std::span<const std::uint8_t>;
 constexpr std::array<std::uint8_t, 8> magic{'T','Y','Q','F','N','T',13,10};
 constexpr std::size_t header_size = 88, record_size = 20, signature_size = 64;
@@ -35,35 +41,16 @@ void running(std::stop_token stop) {
         throw std::runtime_error("TYQ operation cancelled");
 }
 
-void put16(Bytes &bytes, unsigned n) {
-    bytes.push_back(static_cast<std::uint8_t>(n >> 8));
-    bytes.push_back(static_cast<std::uint8_t>(n));
-}
-void put32(Bytes &bytes, std::uint32_t n) {
-    put16(bytes, n >> 16);
-    put16(bytes, n);
-}
-
-// Header and record lengths are checked before reading their respective fields.
-std::uint16_t u16(View v, std::size_t at) {
-    return static_cast<std::uint16_t>((v[at] << 8) | v[at + 1]);
-}
-std::uint32_t u32(View v, std::size_t at) {
-    return (std::uint32_t{u16(v, at)} << 16) | u16(v, at + 2);
-}
-
 auto key(const PairRule &p) { return std::pair{p.left, p.right}; }
 
 void validate(const Program &p) {
     require(p.first_ppem && p.first_ppem < p.last_ppem && p.last_ppem <= 4096,
             "Expected increasing ppem endpoints in 1..4096");
     require(!p.pairs.empty() && p.pairs.size() <= max_rules, "Expected 1 to 64 pair instructions");
-    const auto scalar = [](std::uint32_t cp) {
-        return cp >= 32 && cp <= 0x10ffff && (cp < 0xd800 || cp > 0xdfff);
-    };
+    const auto character = [](std::uint32_t cp) { return cp >= 32 && detail::is_scalar(cp); };
     for (std::size_t i = 0; i < p.pairs.size(); ++i) {
         const auto &r = p.pairs[i];
-        require(scalar(r.left) && scalar(r.right), "Invalid character in pair program");
+        require(character(r.left) && character(r.right), "Invalid character in pair program");
         require(!i || key(p.pairs[i-1]) < key(r), "Duplicate or unordered pair instruction");
     }
 }
@@ -156,13 +143,13 @@ Bytes publish(const FontDesign &input, Program p, const PublicKey &pub, const Si
     const auto sfnt = checked.layout.bytes();
     Bytes out(magic.begin(), magic.end());
     out.reserve(header_size + record_size * p.pairs.size() + sfnt.size() + signature_size);
-    put16(out, 1);
-    put16(out, 0);
-    put32(out, static_cast<std::uint32_t>(sfnt.size()));
-    put16(out, p.first_ppem);
-    put16(out, p.last_ppem);
-    put16(out, static_cast<unsigned>(p.pairs.size()));
-    put16(out, 0);
+    append_u16(out, 1);
+    append_u16(out, 0);
+    append_u32(out, static_cast<std::uint32_t>(sfnt.size()));
+    append_u16(out, p.first_ppem);
+    append_u16(out, p.last_ppem);
+    append_u16(out, static_cast<unsigned>(p.pairs.size()));
+    append_u16(out, 0);
     out.insert(out.end(), pub.begin(), pub.end());
     if (parent) {
         const auto &hash = parent->sha256();
@@ -172,12 +159,12 @@ Bytes publish(const FontDesign &input, Program p, const PublicKey &pub, const Si
         out.resize(header_size, 0);
     }
     for (const auto &r : p.pairs) {
-        put16(out, cubic_pair);
-        put16(out, r.minimum_gap);
-        put32(out, r.left);
-        put32(out, r.right);
+        append_u16(out, cubic_pair);
+        append_u16(out, r.minimum_gap);
+        append_u32(out, r.left);
+        append_u32(out, r.right);
         for (auto n : r.controls)
-            put16(out, static_cast<std::uint16_t>(n));
+            append_u16(out, static_cast<std::uint16_t>(n));
     }
     out.insert(out.end(), sfnt.begin(), sfnt.end());
     running(stop);
@@ -211,19 +198,19 @@ VerifiedFont VerifiedFont::open(View bytes, const PublicKey &trusted, std::strin
     require(verify(trusted, message, sig), "Invalid TYQ signature");
     auto hash = detail::sha256(bytes);
     require(digest.empty() || hash == digest, "Release digest mismatch");
-    require(std::equal(magic.begin(), magic.end(), message.begin()) && u16(message, 8) == 1 &&
-            !u16(message, 10) && !u16(message, 22), "Unsupported TYQ header");
-    const auto count = u16(message, 20);
-    const auto size = u32(message, 12);
+    require(std::equal(magic.begin(), magic.end(), message.begin()) && load_u16(message, 8) == 1 &&
+            !load_u16(message, 10) && !load_u16(message, 22), "Unsupported TYQ header");
+    const auto count = load_u16(message, 20);
+    const auto size = load_u32(message, 12);
     const auto offset = header_size + count * record_size;
     require(count && count <= max_rules && size && size <= max_font_bytes && offset + size == message.size(),
             "Inconsistent TYQ lengths");
-    Program p{u16(message, 16), u16(message, 18), {}};
+    Program p{load_u16(message, 16), load_u16(message, 18), {}};
     for (std::size_t i = header_size; i < offset; i += record_size) {
-        require(u16(message, i) == cubic_pair, "Unknown TYQ instruction");
-        PairRule r{u32(message, i + 4), u32(message, i + 8), u16(message, i + 2), {}};
+        require(load_u16(message, i) == cubic_pair, "Unknown TYQ instruction");
+        PairRule r{load_u32(message, i + 4), load_u32(message, i + 8), load_u16(message, i + 2), {}};
         for (unsigned j = 0; j < 4; ++j)
-            r.controls[j] = std::bit_cast<std::int16_t>(u16(message, i + 12 + j * 2));
+            r.controls[j] = std::bit_cast<std::int16_t>(load_u16(message, i + 12 + j * 2));
         p.pairs.push_back(r);
     }
     validate(p);
