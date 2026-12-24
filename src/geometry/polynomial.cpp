@@ -274,11 +274,16 @@ RootSet roots01(Polynomial p, const Rational &tolerance) {
     if (f.size() > 2) {
         std::vector<Enclosure> found;
         Isolator{found, r.exact}.run(f, 0, 1, 0);
-        // Bisect each isolating interval down to the tolerance.
+        // Splitting at an exact root leaves it as an end of its neighbours.
+        const auto known = r.exact;
+        const auto is_root = [&](const Rational &t) {
+            return std::find(known.begin(), known.end(), t) != known.end();
+        };
+        // Bisect each isolating interval down to the tolerance and off the known roots.
         for (auto &e : found) {
             const int sl = sign(evaluate(e.p, e.lo));
             bool hit = false;
-            while (e.hi - e.lo > tolerance) {
+            while (e.hi - e.lo > tolerance || is_root(e.lo) || is_root(e.hi)) {
                 const Rational mid = (e.lo + e.hi) / 2;
                 const int sm = sign(evaluate(e.p, mid));
                 if (sm == 0) {

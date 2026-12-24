@@ -242,6 +242,13 @@ void polynomial_roots() {
     r = roots({Rational(-1, 2), Rational(1, 1000), Rational(2, 1000), 2}, 2);
     require(r.exact.size() + r.enclosed.size() == 2, "close double roots separated");
     require(detail::roots01(Polynomial{1, 0, 1}, Rational(1, 8)).exact.empty(), "no real roots");
+    // (2t - 1)(16t^2 - 16t + 1): bisection meets 1/2 and leaves an irrational
+    // root on either side of it, wider than neither half.
+    const Polynomial p{-1, 18, -48, 32};
+    r = detail::roots01(p, Rational(1, 2));
+    require(r.exact == std::vector<Rational>{Rational(1, 2)} && r.enclosed.size() == 2, "roots around an exact root");
+    for (const auto &[lo, hi] : r.enclosed)
+        require(detail::evaluate(p, lo) != 0 && detail::evaluate(p, hi) != 0, "enclosures do not end on a root");
 }
 
 void curvatures() {
@@ -274,6 +281,14 @@ void horizontal() {
     x = crossings(arch, 1);
     require(x.size() == 1 && x[0].direction == 0 && x[0].x_lower == 1 && x[0].t_lower == Rational(1, 2),
             "tangent at the apex");
+    // The line through the first node meets the cubic there and once inside
+    // [0, 1]. A coarse tolerance must not lose the direction of either end.
+    const auto closed = shape({Contour{{{-8, -1}, {-8, 0}, {-4, -5}, {-8, -4}}, {{-8, -4}, {-8, -1}}}});
+    int turns = 0;
+    x = crossings(closed, -1, Rational(1, 4));
+    for (const auto &c : x)
+        turns += c.direction;
+    require(x.size() >= 2 && turns == 0, "directions cancel around a closed contour");
 }
 
 void closest() {
