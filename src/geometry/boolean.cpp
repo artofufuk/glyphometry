@@ -1,23 +1,36 @@
 #include <glyphometry/glyph_math.hpp>
 #include <glyphometry/measure.hpp>
 
+#include "segment_math.hpp"
+
 #include <algorithm>
+#include <cstddef>
 #include <map>
-#include <numeric>
+#include <optional>
 #include <stdexcept>
+#include <utility>
+#include <vector>
 
 namespace glyphometry {
-namespace {
 
-Point minus(const Point &a, const Point &b) { return {a.x - b.x, a.y - b.y}; }
-Rational cross(const Point &a, const Point &b) { return a.x * b.y - a.y * b.x; }
-Rational dot(const Point &a, const Point &b) { return a.x * b.x + a.y * b.y; }
-Rational absolute(const Rational &v) { return v < 0 ? -v : v; }
+using namespace detail;
+
+namespace {
 
 struct Edge {
     Segment controls;
+    Box box;
     int operand = 0;
     std::size_t contour = 0, index = 0, count = 0; // position in its contour
+
+    // Whether another edge starts where this one ends.
+    bool leads_to(const Edge &other) const {
+        return operand == other.operand && contour == other.contour && (index + 1) % count == other.index;
+    }
+    // A parameter interval of width w moves a point by at most w times this.
+    Rational reach() const {
+        return std::max<Rational>(box.xmax - box.xmin, box.ymax - box.ymin) * static_cast<int>(controls.size() - 1);
+    }
 };
 
 struct Cut {
@@ -25,48 +38,65 @@ struct Cut {
     std::size_t vertex;
 };
 
-// Union find over vertices.
-struct Vertices {
-    std::vector<Point> point;
-    std::vector<bool> exact;
-    std::vector<std::size_t> parent;
-
-    std::size_t add(const Point &p, bool is_exact) {
-        point.push_back(p);
-        exact.push_back(is_exact);
-        parent.push_back(parent.size());
-        return parent.size() - 1;
+// Points where pieces may meet, with union find to merge close ones.
+class Vertices {
+  public:
+    std::size_t add(const Point &p, bool exact) {
+        points_.push_back(p);
+        exact_.push_back(exact);
+        parent_.push_back(parent_.size());
+        return parent_.size() - 1;
     }
     std::size_t find(std::size_t v) {
-        while (parent[v] != v)
-            v = parent[v] = parent[parent[v]];
+        while (parent_[v] != v)
+            v = parent_[v] = parent_[parent_[v]];
         return v;
     }
+    const Point &operator[](std::size_t v) const { return points_[v]; }
+
+    void merge(const Rational &tolerance) {
+        for (std::size_t u = 0; u < points_.size(); ++u)
+            for (std::size_t w = u + 1; w < points_.size(); ++w)
+                if (absolute(points_[u].x - points_[w].x) <= tolerance &&
+                    absolute(points_[u].y - points_[w].y) <= tolerance)
+                    join(u, w);
+    }
+
+  private:
+    std::vector<Point> points_;
+    std::vector<bool> exact_;
+    std::vector<std::size_t> parent_;
+
     void join(std::size_t a, std::size_t b) {
         a = find(a);
         b = find(b);
         if (a == b)
             return;
         // Keep an exact point as the representative.
-        if (exact[b] && !exact[a])
+        if (exact_[b] && !exact_[a])
             std::swap(a, b);
-        parent[b] = a;
+        parent_[b] = a;
     }
 };
 
-// Direction leaving a piece at its start, or arriving at its end.
-Point start_direction(const Segment &s) {
-    for (std::size_t k = 1; k < s.size(); ++k)
-        if (s[k] != s.front())
-            return minus(s[k], s.front());
-    return {};
-}
-Point end_direction(const Segment &s) {
-    for (std::size_t k = s.size() - 1; k-- > 0;)
-        if (s[k] != s.back())
-            return minus(s.back(), s[k]);
-    return {};
-}
+// Part of an edge between two vertices.
+struct Piece {
+    Segment controls;
+    std::size_t from, to;
+    const Edge *edge;
+    Rational t0, t1; // parameter range on the edge
+    bool reversed = false;
+
+    void reverse() {
+        std::reverse(controls.begin(), controls.end());
+        std::swap(from, to);
+        reversed = !reversed;
+    }
+    // Whether another piece continues this one along the same edge.
+    bool continues_on_edge(const Piece &next) const {
+        return edge && edge == next.edge && reversed == next.reversed && (reversed ? next.t1 == t0 : t1 == next.t0);
+    }
+};
 
 // Orders outgoing directions by the left turn they make from the incoming
 // direction, largest first: straight back, left turns, straight on, right turns.
@@ -97,195 +127,207 @@ bool filled(BooleanOp op, bool binary, int wa, int wb) {
     return false;
 }
 
-std::optional<Outline> run(const Outline &a, const Outline *b, BooleanOp op, Direction direction,
-                           const Rational &tolerance) {
-    if (tolerance <= 0)
-        throw std::invalid_argument("Boolean tolerance must be positive");
-    std::vector<Edge> edges;
-    const auto collect = [&](const Outline &o, int operand) {
-        for (std::size_t c = 0; c < o.contours.size(); ++c) {
-            const std::size_t first = edges.size();
-            for (const auto &s : o.contours[c]) {
-                if (s.size() < 2 || s.size() > 4)
-                    throw std::invalid_argument("Expected a line, quadratic or cubic segment");
-                // A segment that stays on one point bounds nothing.
-                if (std::all_of(s.begin(), s.end(), [&](const Point &p) { return p == s.front(); }))
-                    continue;
-                edges.push_back({s, operand, c, edges.size() - first, 0});
-            }
-            for (std::size_t i = first; i < edges.size(); ++i)
-                edges[i].count = edges.size() - first;
-        }
-    };
-    collect(a, 0);
-    if (b)
-        collect(*b, 1);
-
-    // Vertices: the start node of every segment, then intersection points.
-    Vertices vertices;
-    std::vector<std::vector<Cut>> cuts(edges.size());
-    {
-        std::size_t first = 0;
-        while (first < edges.size()) {
-            const std::size_t n = edges[first].count;
-            for (std::size_t i = 0; i < n; ++i) {
-                const auto v = vertices.add(edges[first + i].controls.front(), true);
-                cuts[first + i].push_back({0, v});
-                cuts[first + (i + n - 1) % n].push_back({1, v});
-            }
-            first += n;
-        }
-    }
-    const auto box = [](const Segment &s) {
-        std::array<Rational, 4> r{s[0].x, s[0].y, s[0].x, s[0].y};
-        for (const auto &p : s) {
-            r[0] = std::min(r[0], p.x);
-            r[1] = std::min(r[1], p.y);
-            r[2] = std::max(r[2], p.x);
-            r[3] = std::max(r[3], p.y);
-        }
-        return r;
-    };
-    std::vector<std::array<Rational, 4>> boxes;
-    for (const auto &e : edges)
-        boxes.push_back(box(e.controls));
-    // A parameter interval of width w moves the point by at most w times the
-    // degree times the extent of the controls.
-    const auto speed = [&](std::size_t i) -> Rational {
-        const auto &r = boxes[i];
-        return std::max<Rational>(r[2] - r[0], r[3] - r[1]) * static_cast<int>(edges[i].controls.size() - 1);
-    };
-    for (std::size_t i = 0; i < edges.size(); ++i)
-        for (std::size_t j = i + 1; j < edges.size(); ++j) {
-            const auto &bi = boxes[i], &bj = boxes[j];
-            if (bi[2] < bj[0] || bj[2] < bi[0] || bi[3] < bj[1] || bj[3] < bi[1])
-                continue;
-            const Rational width = tolerance / (4 * std::max<Rational>(1, std::max(speed(i), speed(j))));
-            const bool same = edges[i].operand == edges[j].operand && edges[i].contour == edges[j].contour;
-            const std::size_t n = edges[i].count;
-            const bool next = same && (edges[i].index + 1) % n == edges[j].index;
-            const bool prev = same && (edges[j].index + 1) % n == edges[i].index;
-            for (const auto &x : intersections(edges[i].controls, edges[j].controls, width).points) {
-                // The node shared by neighbours is already a vertex.
-                if ((next && x.exact && x.ta_lower == 1 && x.tb_lower == 0) ||
-                    (prev && x.exact && x.ta_lower == 0 && x.tb_lower == 1))
-                    continue;
-                const Point mid{(x.lower.x + x.upper.x) / 2, (x.lower.y + x.upper.y) / 2};
-                const auto v = vertices.add(mid, x.exact);
-                cuts[i].push_back({(x.ta_lower + x.ta_upper) / 2, v});
-                cuts[j].push_back({(x.tb_lower + x.tb_upper) / 2, v});
-            }
-        }
-    // Merge vertices closer than the tolerance.
-    for (std::size_t u = 0; u < vertices.point.size(); ++u)
-        for (std::size_t w = u + 1; w < vertices.point.size(); ++w) {
-            const auto &p = vertices.point[u], &q = vertices.point[w];
-            if (absolute(p.x - q.x) <= tolerance && absolute(p.y - q.y) <= tolerance)
-                vertices.join(u, w);
-        }
-
-    // Split every edge at its cuts and snap the piece ends onto their vertices.
-    struct Piece {
-        Segment controls;
-        std::size_t from, to;
-        const Edge *edge;
-        Rational t0, t1; // parameter range on the original edge
-        bool reversed = false;
-    };
-    std::vector<Piece> pieces;
-    for (std::size_t i = 0; i < edges.size(); ++i) {
-        auto &c = cuts[i];
-        std::sort(c.begin(), c.end(), [](const Cut &x, const Cut &y) { return x.t < y.t; });
-        for (std::size_t k = 0; k + 1 < c.size(); ++k) {
-            const auto from = vertices.find(c[k].vertex), to = vertices.find(c[k + 1].vertex);
-            if (c[k].t == c[k + 1].t)
-                continue;
-            Segment s = subsegment(edges[i].controls, c[k].t, c[k + 1].t);
-            s.front() = vertices.point[from];
-            s.back() = vertices.point[to];
-            if (from == to && std::all_of(s.begin(), s.end(), [&](const Point &p) {
-                    return absolute(p.x - s[0].x) <= tolerance && absolute(p.y - s[0].y) <= tolerance;
-                }))
-                continue; // a sliver between merged points
-            pieces.push_back({std::move(s), from, to, &edges[i], c[k].t, c[k + 1].t});
-        }
+class BooleanRun {
+  public:
+    BooleanRun(const Outline &a, const Outline *b, BooleanOp op, const Rational &tolerance)
+        : a_(a), b_(b), op_(op), tolerance_(tolerance) {
+        add_edges(a, 0);
+        if (b)
+            add_edges(*b, 1);
+        cuts_.resize(edges_.size());
     }
 
-    // Keep pieces with the fill on exactly one side, oriented with the fill on
-    // the left. Sample beside the middle of each piece on the original curve,
-    // which snapping has not moved, and in the original inputs.
-    const auto winding = [&](const Outline &o, const Point &p) { return winding_at(o, p); };
-    std::vector<Piece> kept;
-    for (auto &p : pieces) {
-        const Rational tm = (p.t0 + p.t1) / 2;
-        const Point m = evaluate(p.edge->controls, tm);
-        Point d = tangent(p.edge->controls, tm);
-        if (d.x == 0 && d.y == 0)
-            d = minus(p.controls.back(), p.controls.front());
-        if (d.x == 0 && d.y == 0)
-            continue;
-        const Rational size = std::max(absolute(d.x), absolute(d.y));
-        Rational eps = tolerance / (64 * size);
-        std::optional<bool> left, right;
-        for (int attempt = 0; attempt < 16 && (!left || !right); ++attempt, eps /= 8) {
-            const Point l{m.x - d.y * eps, m.y + d.x * eps}, r{m.x + d.y * eps, m.y - d.x * eps};
-            const auto la = winding(a, l), ra = winding(a, r);
-            std::optional<int> lb = 0, rb = 0;
-            if (b) {
-                lb = winding(*b, l);
-                rb = winding(*b, r);
-            }
-            if (la && ra && lb && rb) {
-                left = filled(op, b != nullptr, *la, *lb);
-                right = filled(op, b != nullptr, *ra, *rb);
-            }
-        }
-        if (!left || !right)
+    std::optional<Outline> run(Direction direction) {
+        cut_at_nodes();
+        cut_at_crossings();
+        vertices_.merge(tolerance_);
+        if (!select(split_edges()))
             return std::nullopt;
-        if (*left == *right)
-            continue;
-        if (*right) {
-            std::reverse(p.controls.begin(), p.controls.end());
-            std::swap(p.from, p.to);
-            p.reversed = true;
-        }
-        // A piece shared by two inputs appears twice; keep one copy.
-        if (std::any_of(kept.begin(), kept.end(), [&](const Piece &q) { return q.controls == p.controls; }))
-            continue;
-        kept.push_back(std::move(p));
+        return link(direction);
     }
 
-    // Link the pieces into closed contours, turning as far left as possible
-    // at vertices where several kept pieces leave.
-    std::multimap<std::size_t, std::size_t> leaving;
-    for (std::size_t k = 0; k < kept.size(); ++k)
-        leaving.insert({kept[k].from, k});
-    std::vector<bool> used(kept.size(), false);
+  private:
+    const Outline &a_, *b_;
+    BooleanOp op_;
+    Rational tolerance_;
+    std::vector<Edge> edges_;
+    std::vector<std::vector<Cut>> cuts_; // of each edge
+    Vertices vertices_;
+    std::vector<Piece> kept_;
 
-    // Undo needless splits: neighbouring pieces of one original edge become
-    // one subsegment again, and collinear lines in the same direction merge.
-    const auto simplify = [&](const std::vector<std::size_t> &chain) {
-        struct Run {
-            Segment controls;
-            const Edge *edge;
-            Rational t0, t1;
-            bool reversed;
-        };
-        std::vector<Run> runs;
-        const auto joinable = [](const Run &x, const Run &y) {
-            if (x.edge && x.edge == y.edge && x.reversed == y.reversed && (x.reversed ? y.t1 == x.t0 : x.t1 == y.t0))
-                return true;
-            if (x.controls.size() == 2 && y.controls.size() == 2) {
-                const Point u = minus(x.controls[1], x.controls[0]), v = minus(y.controls[1], y.controls[0]);
-                return cross(u, v) == 0 && dot(u, v) > 0;
+    void add_edges(const Outline &outline, int operand) {
+        for (std::size_t c = 0; c < outline.contours.size(); ++c) {
+            const std::size_t first = edges_.size();
+            for (const auto &s : outline.contours[c]) {
+                require_segment(s);
+                // A segment that stays on one point bounds nothing.
+                if (!is_zero(start_direction(s)))
+                    edges_.push_back({s, control_box(s), operand, c, edges_.size() - first, 0});
             }
-            return false;
+            for (std::size_t i = first; i < edges_.size(); ++i)
+                edges_[i].count = edges_.size() - first;
+        }
+    }
+
+    void cut_at_nodes() {
+        for (std::size_t first = 0; first < edges_.size(); first += edges_[first].count) {
+            const std::size_t n = edges_[first].count;
+            for (std::size_t i = 0; i < n; ++i) {
+                const auto v = vertices_.add(edges_[first + i].controls.front(), true);
+                cuts_[first + i].push_back({0, v});
+                cuts_[first + (i + n - 1) % n].push_back({1, v});
+            }
+        }
+    }
+
+    void cut_at_crossings() {
+        for (std::size_t i = 0; i < edges_.size(); ++i)
+            for (std::size_t j = i + 1; j < edges_.size(); ++j) {
+                const auto &a = edges_[i], &b = edges_[j];
+                if (!boxes_meet(a.box, b.box))
+                    continue;
+                // Place the points within a quarter of the tolerance.
+                const Rational width = tolerance_ / (4 * std::max<Rational>(1, std::max(a.reach(), b.reach())));
+                for (const auto &x : intersections(a.controls, b.controls, width).points) {
+                    // The node shared by neighbours is already a vertex.
+                    if ((a.leads_to(b) && x.exact && x.ta_lower == 1 && x.tb_lower == 0) ||
+                        (b.leads_to(a) && x.exact && x.ta_lower == 0 && x.tb_lower == 1))
+                        continue;
+                    const auto v = vertices_.add(midpoint(x.lower, x.upper), x.exact);
+                    cuts_[i].push_back({(x.ta_lower + x.ta_upper) / 2, v});
+                    cuts_[j].push_back({(x.tb_lower + x.tb_upper) / 2, v});
+                }
+            }
+    }
+
+    // Splits every edge at its cuts and snaps the ends onto their vertices.
+    std::vector<Piece> split_edges() {
+        std::vector<Piece> pieces;
+        for (std::size_t i = 0; i < edges_.size(); ++i) {
+            auto &cuts = cuts_[i];
+            std::sort(cuts.begin(), cuts.end(), [](const Cut &x, const Cut &y) { return x.t < y.t; });
+            for (std::size_t k = 0; k + 1 < cuts.size(); ++k) {
+                if (cuts[k].t == cuts[k + 1].t)
+                    continue;
+                const auto from = vertices_.find(cuts[k].vertex), to = vertices_.find(cuts[k + 1].vertex);
+                auto s = subsegment(edges_[i].controls, cuts[k].t, cuts[k + 1].t);
+                s.front() = vertices_[from];
+                s.back() = vertices_[to];
+                if (from == to && within_tolerance(s))
+                    continue; // a sliver between merged points
+                pieces.push_back({std::move(s), from, to, &edges_[i], cuts[k].t, cuts[k + 1].t});
+            }
+        }
+        return pieces;
+    }
+
+    bool within_tolerance(const Segment &s) const {
+        return std::all_of(s.begin(), s.end(), [&](const Point &p) {
+            return absolute(p.x - s[0].x) <= tolerance_ && absolute(p.y - s[0].y) <= tolerance_;
+        });
+    }
+
+    std::optional<bool> filled_at(const Point &p) const {
+        const auto a = winding_at(a_, p);
+        const auto b = b_ ? winding_at(*b_, p) : std::optional(0);
+        if (!a || !b)
+            return std::nullopt;
+        return filled(op_, b_ != nullptr, *a, *b);
+    }
+
+    struct Sides {
+        bool left, right;
+    };
+
+    // The fill on both sides of a piece, sampled beside its middle on the
+    // original curve, which snapping has not moved, and in the original inputs.
+    std::optional<Sides> sides(const Point &middle, const Point &direction) const {
+        const Rational size = std::max(absolute(direction.x), absolute(direction.y));
+        Rational step = tolerance_ / (64 * size);
+        for (int attempt = 0; attempt < 16; ++attempt, step /= 8) {
+            const Point aside{-direction.y * step, direction.x * step};
+            const auto left = filled_at(plus(middle, aside)), right = filled_at(minus(middle, aside));
+            if (left && right)
+                return Sides{*left, *right};
+        }
+        return std::nullopt;
+    }
+
+    // Keeps the pieces with the fill on one side only and turns them so that it
+    // is on their left. Returns false when a side cannot be decided.
+    bool select(std::vector<Piece> pieces) {
+        for (auto &p : pieces) {
+            const Rational t = (p.t0 + p.t1) / 2;
+            Point direction = tangent(p.edge->controls, t);
+            if (is_zero(direction))
+                direction = minus(p.controls.back(), p.controls.front());
+            if (is_zero(direction))
+                continue;
+            const auto fill = sides(evaluate(p.edge->controls, t), direction);
+            if (!fill)
+                return false;
+            if (fill->left == fill->right)
+                continue;
+            if (fill->right)
+                p.reverse();
+            // A piece shared by two inputs appears twice; keep one copy.
+            if (std::none_of(kept_.begin(), kept_.end(), [&](const Piece &q) { return q.controls == p.controls; }))
+                kept_.push_back(std::move(p));
+        }
+        return true;
+    }
+
+    // Links the pieces into closed contours, turning as far left as possible
+    // at vertices where several pieces leave.
+    std::optional<Outline> link(Direction direction) const {
+        std::multimap<std::size_t, std::size_t> leaving;
+        for (std::size_t k = 0; k < kept_.size(); ++k)
+            leaving.insert({kept_[k].from, k});
+        std::vector<bool> used(kept_.size(), false);
+        const auto next_after = [&](std::size_t k) {
+            const Point in = end_direction(kept_[k].controls);
+            std::optional<std::size_t> next;
+            for (auto [it, end] = leaving.equal_range(kept_[k].to); it != end; ++it)
+                if (const auto c = it->second;
+                    !used[c] && (!next || turns_more_left(in, start_direction(kept_[c].controls),
+                                                          start_direction(kept_[*next].controls))))
+                    next = c;
+            return next;
         };
-        const auto join = [](const Run &x, const Run &y) {
-            Run r{{}, x.edge, 0, 0, x.reversed};
-            if (x.edge && x.edge == y.edge && x.reversed == y.reversed && (x.reversed ? y.t1 == x.t0 : x.t1 == y.t0)) {
-                r.t0 = x.reversed ? y.t0 : x.t0;
-                r.t1 = x.reversed ? x.t1 : y.t1;
+
+        Outline result;
+        result.units_per_em = a_.units_per_em;
+        result.frame = a_.frame;
+        for (std::size_t start = 0; start < kept_.size(); ++start) {
+            if (used[start])
+                continue;
+            std::vector<Piece> chain;
+            for (std::size_t k = start;;) {
+                used[k] = true;
+                chain.push_back(kept_[k]);
+                if (kept_[k].to == kept_[start].from)
+                    break;
+                const auto next = next_after(k);
+                if (!next)
+                    return std::nullopt;
+                k = *next;
+            }
+            auto contour = merged(chain);
+            result.contours.push_back(direction == Direction::postscript ? std::move(contour) : reversed(contour));
+        }
+        return result;
+    }
+
+    // Undoes needless splits: neighbouring pieces of one edge become one
+    // subsegment again, and collinear lines in the same direction merge.
+    static Contour merged(const std::vector<Piece> &chain) {
+        const auto joinable = [](const Piece &x, const Piece &y) {
+            return x.continues_on_edge(y) || continues_line(x.controls, y.controls);
+        };
+        const auto join = [](const Piece &x, const Piece &y) {
+            Piece r = x;
+            if (x.continues_on_edge(y)) {
+                (x.reversed ? r.t0 : r.t1) = x.reversed ? y.t0 : y.t1;
                 r.controls = subsegment(x.edge->controls, r.t0, r.t1);
                 if (x.reversed)
                     std::reverse(r.controls.begin(), r.controls.end());
@@ -297,64 +339,40 @@ std::optional<Outline> run(const Outline &a, const Outline *b, BooleanOp op, Dir
             r.controls.back() = y.controls.back();
             return r;
         };
-        for (const auto k : chain) {
-            Run r{kept[k].controls, kept[k].edge, kept[k].t0, kept[k].t1, kept[k].reversed};
-            if (!runs.empty() && joinable(runs.back(), r))
-                runs.back() = join(runs.back(), r);
+        std::vector<Piece> runs;
+        for (const auto &piece : chain) {
+            if (!runs.empty() && joinable(runs.back(), piece))
+                runs.back() = join(runs.back(), piece);
             else
-                runs.push_back(std::move(r));
+                runs.push_back(piece);
         }
         while (runs.size() > 2 && joinable(runs.back(), runs.front())) {
             runs.front() = join(runs.back(), runs.front());
             runs.pop_back();
         }
-        Contour c;
-        for (auto &r : runs)
-            c.push_back(std::move(r.controls));
-        return c;
-    };
-    Outline result;
-    result.units_per_em = a.units_per_em;
-    result.frame = a.frame;
-    for (std::size_t start = 0; start < kept.size(); ++start) {
-        if (used[start])
-            continue;
-        std::vector<std::size_t> chain;
-        std::size_t k = start;
-        for (;;) {
-            used[k] = true;
-            chain.push_back(k);
-            const std::size_t at = kept[k].to;
-            if (at == kept[start].from)
-                break;
-            const Point in = end_direction(kept[k].controls);
-            std::optional<std::size_t> next;
-            for (auto [it, end] = leaving.equal_range(at); it != end; ++it) {
-                const auto c = it->second;
-                if (used[c])
-                    continue;
-                if (!next || turns_more_left(in, start_direction(kept[c].controls), start_direction(kept[*next].controls)))
-                    next = c;
-            }
-            if (!next)
-                return std::nullopt;
-            k = *next;
-        }
-        const auto contour = simplify(chain);
-        result.contours.push_back(direction == Direction::postscript ? contour : reversed(contour));
+        Contour contour;
+        for (auto &piece : runs)
+            contour.push_back(std::move(piece.controls));
+        return contour;
     }
-    return result;
+};
+
+void require_tolerance(const Rational &tolerance) {
+    if (tolerance <= 0)
+        throw std::invalid_argument("Boolean tolerance must be positive");
 }
 
 } // namespace
 
 std::optional<Outline> remove_overlaps(const Outline &outline, Direction direction, const Rational &tolerance) {
-    return run(outline, nullptr, BooleanOp::unite, direction, tolerance);
+    require_tolerance(tolerance);
+    return BooleanRun(outline, nullptr, BooleanOp::unite, tolerance).run(direction);
 }
 
 std::optional<Outline> combine(const Outline &a, const Outline &b, BooleanOp op, Direction direction,
                                const Rational &tolerance) {
-    return run(a, &b, op, direction, tolerance);
+    require_tolerance(tolerance);
+    return BooleanRun(a, &b, op, tolerance).run(direction);
 }
 
 std::optional<OverlapMetrics> overlap_metrics(const Outline &a, const Outline &b,
