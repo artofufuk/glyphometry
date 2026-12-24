@@ -2,6 +2,14 @@ changes
 
 0.37.0 (unreleased)
 
+- shape text with `Shaper`: GSUB types 1 to 6 and 8 and GPOS types 1 to 8
+  with lookup flags, GDEF classes, mark filtering sets, ligature components
+  and cursive chains, for one left-to-right run. On 982 runs across 88 fonts
+  the glyphs and positions match HarfBuzz. See [shaping](shaping.md) and the
+  `glyphometry-shape` example.
+- `LayoutTable::Lookup` reports its mark filtering set and `LayoutTable`
+  exposes its bytes. A required feature index beyond the feature list is
+  treated as none, as shapers do, instead of rejecting the table.
 - read WOFF 2.0 fonts and collections wherever a font is opened: `Font`,
   `FontFace`, `FontCoverage` and `VariableFont`, from a path, bytes, an
   adopted, borrowed or mapped buffer. Transformed glyf, loca and hmtx

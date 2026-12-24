@@ -530,6 +530,11 @@ install/bin/glyphometry-layout-info fixtures/raleway/source/Raleway.ttf GPOS 1 2
 prints Raleway's language systems, features and lookups, then
 `pair 0 1 205 0 0 -61 0`: the kerning of `A` before `V`.
 
+`Shaper` (`glyphometry/shaper.hpp`) applies the lookups of selected features
+to a run of text and returns glyphs, clusters, advances and offsets, as a
+text engine would draw them. see [shaping](shaping.md) for the lookup types,
+flags and limits, and `glyphometry-shape font text` for the command line.
+
 c api and font engine bindings
 
 `glyphometry/c_api.h` exposes a C11 ABI with opaque handles (`gm_font_t`,

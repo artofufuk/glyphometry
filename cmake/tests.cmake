@@ -356,6 +356,10 @@ add_executable(woff2_test tests/unit/woff2_test.cpp)
 target_link_libraries(woff2_test PRIVATE glyphometry)
 target_compile_definitions(woff2_test PRIVATE GLYPHOMETRY_FIXTURES="${fixtures}")
 add_test(NAME woff2 COMMAND woff2_test)
+add_executable(shaper_test tests/unit/shaper_test.cpp)
+target_link_libraries(shaper_test PRIVATE glyphometry)
+add_test(NAME shaper COMMAND shaper_test "${fixtures}/historical/DejaVuSans-2.35.ttf"
+    "${fixtures}/raleway/source/Raleway.ttf" "${fixtures}/atkinson/AtkinsonHyperlegible-Regular.ttf")
 add_executable(layout_test tests/unit/layout_test.cpp)
 target_link_libraries(layout_test PRIVATE glyphometry)
 add_test(NAME layout COMMAND layout_test
