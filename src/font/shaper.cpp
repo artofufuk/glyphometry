@@ -897,37 +897,28 @@ std::vector<ShapedGlyph> Shaper::shape_glyphs(std::span<const GlyphId> glyphs, c
             pos[i].y_advance = 0;
         }
 
-    // Place attached glyphs relative to what they attach to, parents first.
-    std::vector<unsigned char> done(pos.size(), 0);
-    const std::function<void(std::size_t, int)> propagate = [&](std::size_t i, int guard) {
-        if (done[i] || guard > static_cast<int>(pos.size())) return;
-        done[i] = 1;
-        if (!pos[i].attach_type || pos[i].chain == 0) return;
-        const auto j = static_cast<std::ptrdiff_t>(i) + pos[i].chain;
-        if (j < 0 || j >= static_cast<std::ptrdiff_t>(pos.size())) {
-            pos[i].attach_type = 0;
-            return;
-        }
-        const auto parent = static_cast<std::size_t>(j);
-        propagate(parent, guard + 1);
-        if (pos[i].attach_type == 2) {
-            pos[i].y_offset += pos[parent].y_offset;
-            return;
-        }
-        pos[i].x_offset += pos[parent].x_offset;
+    // Place attached glyphs relative to what they attach to, parents first. A
+    // chain can be as long as the run, and a cycle ends where it began.
+    const auto add_parent_offset = [&](std::size_t i) {
+        const auto parent = static_cast<std::size_t>(static_cast<std::ptrdiff_t>(i) + pos[i].chain);
         pos[i].y_offset += pos[parent].y_offset;
-        if (parent < i)
-            for (std::size_t k = parent; k < i; ++k) {
-                pos[i].x_offset -= pos[k].x_advance;
-                pos[i].y_offset -= pos[k].y_advance;
-            }
-        else
-            for (std::size_t k = i + 1; k < parent + 1; ++k) {
-                pos[i].x_offset += pos[k].x_advance;
-                pos[i].y_offset += pos[k].y_advance;
-            }
+        if (pos[i].attach_type == 2) return;
+        pos[i].x_offset += pos[parent].x_offset;
+        for (std::size_t k = parent; k < i; ++k) { // marks follow what they attach to
+            pos[i].x_offset -= pos[k].x_advance;
+            pos[i].y_offset -= pos[k].y_advance;
+        }
     };
-    for (std::size_t i = 0; i < pos.size(); ++i) propagate(i, 0);
+    std::vector<bool> done(pos.size(), false);
+    std::vector<std::size_t> chain;
+    for (std::size_t i = 0; i < pos.size(); ++i) {
+        for (auto k = i; !done[k] && pos[k].attach_type;
+             k = static_cast<std::size_t>(static_cast<std::ptrdiff_t>(k) + pos[k].chain)) {
+            done[k] = true;
+            chain.push_back(k);
+        }
+        for (; !chain.empty(); chain.pop_back()) add_parent_offset(chain.back());
+    }
 
     std::vector<ShapedGlyph> out;
     out.reserve(out_items.size());

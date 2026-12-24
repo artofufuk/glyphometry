@@ -38,6 +38,35 @@ void expect(const std::filesystem::path &font, std::u32string_view text, const s
     check(got == want, font.filename().string() + ": got " + show(got) + "want " + show(want));
 }
 
+// A layout table with one feature that applies the first of its lookups.
+// Every lookup is given from its type on and has one subtable.
+using Words = std::vector<std::uint16_t>;
+std::vector<std::uint8_t> layout_table(const char (&tag)[5], const std::vector<Words> &lookups) {
+    const auto letters = [&](std::size_t at) {
+        return static_cast<std::uint16_t>(static_cast<unsigned char>(tag[at]) << 8 | static_cast<unsigned char>(tag[at + 1]));
+    };
+    Words words{1, 0, 10, 30, 44};
+    for (const std::uint16_t w : {1, 0x4446, 0x4C54, 8, 4, 0, 0, 0xFFFF, 1, 0}) // DFLT with the feature
+        words.push_back(w);
+    for (const std::uint16_t w : {std::uint16_t{1}, letters(0), letters(2), std::uint16_t{8}, std::uint16_t{0},
+                                  std::uint16_t{1}, std::uint16_t{0}})
+        words.push_back(w);
+    words.push_back(static_cast<std::uint16_t>(lookups.size()));
+    std::size_t offset = 2 + lookups.size() * 2;
+    for (const auto &lookup : lookups) {
+        words.push_back(static_cast<std::uint16_t>(offset));
+        offset += lookup.size() * 2;
+    }
+    for (const auto &lookup : lookups)
+        words.insert(words.end(), lookup.begin(), lookup.end());
+    std::vector<std::uint8_t> out;
+    for (const auto w : words) {
+        out.push_back(static_cast<std::uint8_t>(w >> 8));
+        out.push_back(static_cast<std::uint8_t>(w));
+    }
+    return out;
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -197,6 +226,18 @@ int main(int argc, char **argv) try {
             check(out.size() == 1 && out[0].glyph == 2,
                   "chained contextual format 2 must allow null backtrack/lookahead ClassDef offsets");
         }
+    }
+
+    // Cursive attachment without the RightToLeft flag hangs every glyph on the
+    // next one, so the chain is as long as the run.
+    {
+        const auto gpos = layout_table("curs", {{3, 0, 1, 8, 1, 10, 1, 16, 22, 1, 1, 5, 1, 0, 0, 1, 0, 1}});
+        Shaper::Tables tables;
+        tables.gpos = gpos;
+        const std::vector<GlyphId> glyphs(300000, 5);
+        const auto run = Shaper{tables}.shape_glyphs(glyphs);
+        check(run.size() == glyphs.size() && run.back().y_offset == 0 && run.front().y_offset == -299999,
+              "a long cursive chain adds up");
     }
 
     // Damaged GSUB, GPOS and GDEF: std::runtime_error or a result, never a crash.
