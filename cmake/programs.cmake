@@ -101,7 +101,8 @@ target_link_libraries(glyphometry_mcp_transport PUBLIC glyphometry_json Boost::h
 set_target_properties(glyphometry_mcp_transport PROPERTIES CXX_EXTENSIONS OFF)
 
 add_library(glyphometry_design_tools STATIC apps/mcp/catalogue.cpp apps/mcp/tools.cpp
-    apps/mcp/studio.cpp apps/mcp/edit.cpp apps/mcp/study.cpp apps/mcp/proof.cpp apps/mcp/commands.cpp)
+    apps/mcp/studio.cpp apps/mcp/edit.cpp apps/mcp/study.cpp apps/mcp/proof.cpp apps/mcp/raster.cpp
+    apps/mcp/png.cpp apps/mcp/commands.cpp)
 target_include_directories(glyphometry_design_tools PUBLIC apps/mcp PRIVATE src/support)
 target_link_libraries(glyphometry_design_tools PUBLIC glyphometry glyphometry_json Threads::Threads)
 set_target_properties(glyphometry_design_tools PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_EXTENSIONS OFF)
