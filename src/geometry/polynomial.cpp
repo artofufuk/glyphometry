@@ -2,7 +2,10 @@
 #include "rational_math.hpp"
 
 #include <algorithm>
+#include <cstdint>
+#include <memory>
 #include <stdexcept>
+#include <utility>
 
 namespace glyphometry::detail {
 namespace {
@@ -36,24 +39,6 @@ std::pair<Polynomial, Polynomial> divide_polynomials(Polynomial a, const Polynom
     return {q, a};
 }
 
-namespace {
-
-unsigned variations(const std::vector<Rational> &b) {
-    unsigned v = 0;
-    int last = 0;
-    for (const auto &c : b) {
-        const int s = sign(c);
-        if (s == 0)
-            continue;
-        if (last && s != last)
-            ++v;
-        last = s;
-    }
-    return v;
-}
-
-} // namespace
-
 Polynomial restrict_polynomial(const Polynomial &p, const Rational &lo, const Rational &hi) {
     // Coefficients of p(lo + (hi - lo) s) in s, by Horner in polynomials.
     if (p.empty())
@@ -70,45 +55,6 @@ Polynomial restrict_polynomial(const Polynomial &p, const Rational &lo, const Ra
     }
     return q;
 }
-
-namespace {
-struct Enclosure {
-    Rational lo, hi;
-    Polynomial p; // square free, one root in (lo,hi), nonzero at lo and hi
-};
-
-// Descartes' rule in the Bernstein basis: the number of roots in (lo,hi) is
-// at most the sign variations of the coefficients and has the same parity.
-struct Isolator {
-    std::vector<Enclosure> &out;
-    std::vector<Rational> &exact;
-
-    void run(const Polynomial &p, const Rational &lo, const Rational &hi, unsigned depth) {
-        const auto b = bernstein(restrict_polynomial(p, lo, hi));
-        const unsigned v = variations(b);
-        if (v == 0)
-            return;
-        if (v == 1) {
-            out.push_back({lo, hi, p});
-            return;
-        }
-        if (depth > 4096)
-            throw std::runtime_error("Root isolation did not separate the roots");
-        const Rational mid = (lo + hi) / 2;
-        if (evaluate(p, mid) == 0) {
-            // Divide out the exact root so that no interval ends on a root.
-            exact.push_back(mid);
-            const auto h = divide_polynomials(p, Polynomial{-mid, 1}).first;
-            run(h, lo, mid, depth + 1);
-            run(h, mid, hi, depth + 1);
-            return;
-        }
-        run(p, lo, mid, depth + 1);
-        run(p, mid, hi, depth + 1);
-    }
-};
-
-} // namespace
 
 void trim(Polynomial &p) {
     while (p.size() > 1 && p.back() == 0)
@@ -242,6 +188,199 @@ int sign_beside(Polynomial p, const Rational &t, bool after) {
     return 0;
 }
 
+namespace {
+
+using Integer = boost::multiprecision::cpp_int;
+
+// A polynomial times a positive number, which keeps its roots and signs.
+using IntegerPolynomial = std::vector<Integer>;
+
+IntegerPolynomial to_integers(const Polynomial &values) {
+    Integer common = 1;
+    for (const auto &v : values)
+        common = lcm(common, denominator(v));
+    IntegerPolynomial out;
+    out.reserve(values.size());
+    for (const auto &v : values)
+        out.push_back(numerator(v) * (common / denominator(v)));
+    return out;
+}
+
+// The interval from k / 2^m to (k + 1) / 2^m. Bisection of [0,1] visits no
+// others, so signs can be found without reducing a single fraction.
+struct Dyadic {
+    Integer k = 0;
+    unsigned m = 0;
+
+    Rational lower() const { return {k, Integer(1) << m}; }
+    Rational upper() const { return {k + 1, Integer(1) << m}; }
+    Rational middle() const { return {2 * k + 1, Integer(1) << (m + 1)}; }
+    Dyadic left() const { return {2 * k, m + 1}; }
+    Dyadic right() const { return {2 * k + 1, m + 1}; }
+};
+
+// Whether a polynomial has no root in common with its derivative, tried modulo
+// a prime. A common factor would remain one there, so true is certain. False
+// can be an accident of the prime.
+bool square_free_modulo_prime(const IntegerPolynomial &p) {
+    constexpr std::uint64_t prime = 2147483647;
+    using Residues = std::vector<std::uint64_t>;
+    const auto inverse = [](std::uint64_t v) {
+        std::uint64_t out = 1;
+        for (auto e = prime - 2; e != 0; e >>= 1, v = v * v % prime)
+            if (e & 1)
+                out = out * v % prime;
+        return out;
+    };
+    Residues a, b;
+    for (const auto &c : p) {
+        const Integer r = c % prime;
+        a.push_back((r < 0 ? Integer(r + prime) : r).convert_to<std::uint64_t>());
+    }
+    if (a.back() == 0)
+        return false;
+    for (std::size_t i = 1; i < a.size(); ++i)
+        b.push_back(a[i] * (i % prime) % prime);
+    while (b.size() > 1) {
+        const auto scale = inverse(b.back());
+        while (a.size() >= b.size()) {
+            const auto factor = a.back() * scale % prime;
+            for (std::size_t i = 0; i < b.size(); ++i) {
+                auto &c = a[a.size() - b.size() + i];
+                c = (c + (prime - factor) * b[i]) % prime;
+            }
+            a.pop_back();
+        }
+        while (!a.empty() && a.back() == 0)
+            a.pop_back();
+        if (a.empty())
+            return false; // b divides both
+        std::swap(a, b);
+    }
+    return b.back() != 0;
+}
+
+// The quotient by d t - n, given that n / d in lowest terms is a root. The
+// quotient has integer coefficients by the lemma of Gauss.
+IntegerPolynomial divide_root(const IntegerPolynomial &p, const Integer &n, const Integer &d) {
+    IntegerPolynomial out(p.size() - 1);
+    Integer carry = 0;
+    for (std::size_t i = p.size() - 1; i > 0; --i)
+        carry = out[i - 1] = (p[i] + n * carry) / d;
+    return out;
+}
+
+// The sign at k / 2^m.
+int sign_at(const IntegerPolynomial &p, const Integer &k, unsigned m) {
+    Integer v = p.back();
+    unsigned shift = 0;
+    for (std::size_t i = p.size() - 1; i-- > 0;) {
+        shift += m;
+        v = v * k + (p[i] << shift);
+    }
+    return v.sign();
+}
+
+// Bernstein coefficients on an interval, times one positive number.
+std::vector<Integer> bernstein_on(IntegerPolynomial p, const Dyadic &at) {
+    // The power coefficients of p((k + s) / 2^m) in s, times 2^(m n).
+    const std::size_t n = p.size() - 1;
+    for (std::size_t i = 0; i < n; ++i)
+        p[i] <<= at.m * (n - i);
+    for (std::size_t pass = 0; pass < n; ++pass)
+        for (std::size_t i = n; i-- > pass;)
+            p[i] += at.k * p[i + 1];
+    // b_i is the sum of binomial(i, j) / binomial(n, j) p_j over j.
+    std::vector<Integer> binomials{1};
+    Integer common = 1;
+    for (std::size_t j = 1; j <= n; ++j) {
+        binomials.push_back(binomials.back() * (n - j + 1) / j);
+        common = lcm(common, binomials.back());
+    }
+    for (std::size_t j = 0; j <= n; ++j)
+        p[j] *= common / binomials[j];
+    for (std::size_t level = n; level-- > 0;)
+        for (std::size_t i = level; i < n; ++i)
+            p[i + 1] += p[i];
+    return p;
+}
+
+// Bernstein coefficients on the halves of an interval, all times one power of
+// two.
+struct Halves {
+    std::vector<Integer> left, right;
+};
+Halves halve(std::vector<Integer> row) {
+    const std::size_t n = row.size() - 1;
+    Halves out{std::vector<Integer>(n + 1), std::vector<Integer>(n + 1)};
+    for (std::size_t k = 0; k <= n; ++k) {
+        out.left[k] = row[0] << (n - k);
+        out.right[n - k] = row[n - k] << (n - k);
+        for (std::size_t j = 0; j + k < n; ++j)
+            row[j] += row[j + 1];
+    }
+    return out;
+}
+
+unsigned sign_variations(const std::vector<Integer> &values) {
+    unsigned count = 0;
+    int last = 0;
+    for (const auto &v : values)
+        if (const int s = v.sign(); s != 0) {
+            count += last && s != last;
+            last = s;
+        }
+    return count;
+}
+
+// Descartes' rule in the Bernstein basis: the number of roots inside an
+// interval is at most the sign variations of the coefficients and has the
+// same parity.
+class Isolator {
+  public:
+    struct Enclosure {
+        Dyadic interval;                            // one root inside
+        std::shared_ptr<const IntegerPolynomial> p; // square free and nonzero at the ends
+    };
+    std::vector<Enclosure> enclosures;
+    std::vector<Rational> exact;
+
+    // Needs a square free polynomial that is not zero at 0 and 1.
+    void run(IntegerPolynomial p) { start(std::move(p), {}); }
+
+  private:
+    void start(IntegerPolynomial p, const Dyadic &at) {
+        const auto shared = std::make_shared<const IntegerPolynomial>(std::move(p));
+        visit(shared, bernstein_on(*shared, at), at);
+    }
+
+    void visit(const std::shared_ptr<const IntegerPolynomial> &p, const std::vector<Integer> &coefficients,
+               const Dyadic &at) {
+        const unsigned roots = sign_variations(coefficients);
+        if (roots == 0)
+            return;
+        if (roots == 1) {
+            enclosures.push_back({at, p});
+            return;
+        }
+        if (at.m > 4096)
+            throw std::runtime_error("Root isolation did not separate the roots");
+        const auto [left, right] = halve(coefficients);
+        if (left.back() == 0) {
+            // Divide out the exact root so that no interval ends on a root.
+            exact.push_back(at.middle());
+            const auto rest = divide_root(*p, numerator(at.middle()), denominator(at.middle()));
+            start(rest, at.left());
+            start(rest, at.right());
+            return;
+        }
+        visit(p, left, at.left());
+        visit(p, right, at.right());
+    }
+};
+
+} // namespace
+
 RootSet roots01(Polynomial p, const Rational &tolerance) {
     if (tolerance <= 0)
         throw std::invalid_argument("Root tolerance must be positive");
@@ -250,22 +389,22 @@ RootSet roots01(Polynomial p, const Rational &tolerance) {
     if (p.size() == 1)
         return r;
     // The square free part has the same distinct roots, each simple.
-    const auto g = gcd(p, derivative(p));
-    Polynomial f = divide_polynomials(p, g).first;
+    auto f = to_integers(p);
+    if (!square_free_modulo_prime(f))
+        f = to_integers(divide_polynomials(p, gcd(p, derivative(p))).first);
     // Roots at the ends of [0,1] are exact; divide them out.
-    for (const Rational &end : {Rational(0), Rational(1)})
-        if (evaluate(f, end) == 0) {
+    for (const int end : {0, 1})
+        if (sign_at(f, end, 0) == 0) {
             r.exact.push_back(end);
-            f = divide_polynomials(f, Polynomial{-end, 1}).first;
+            f = divide_root(f, end, 1);
         }
     if (f.size() == 2) {
-        const Rational t = -f[0] / f[1];
+        const Rational t(-f[0], f[1]);
         if (t > 0 && t < 1)
             r.exact.push_back(t);
     } else if (f.size() == 3) {
-        // A rational square discriminant gives exact roots.
-        const Rational disc = f[1] * f[1] - 4 * f[2] * f[0];
-        if (const auto root = exact_sqrt(disc)) {
+        // A square discriminant gives exact roots.
+        if (const auto root = exact_sqrt(Rational(f[1] * f[1] - 4 * f[2] * f[0]))) {
             for (const Rational &t : {Rational((-f[1] - *root) / (2 * f[2])), Rational((-f[1] + *root) / (2 * f[2]))})
                 if (t > 0 && t < 1 && std::find(r.exact.begin(), r.exact.end(), t) == r.exact.end())
                     r.exact.push_back(t);
@@ -274,29 +413,33 @@ RootSet roots01(Polynomial p, const Rational &tolerance) {
         }
     }
     if (f.size() > 2) {
-        std::vector<Enclosure> found;
-        Isolator{found, r.exact}.run(f, 0, 1, 0);
+        Isolator isolator;
+        isolator.run(std::move(f));
+        r.exact.insert(r.exact.end(), isolator.exact.begin(), isolator.exact.end());
         // Splitting at an exact root leaves it as an end of its neighbours.
         const auto known = r.exact;
         const auto is_root = [&](const Rational &t) {
             return std::find(known.begin(), known.end(), t) != known.end();
         };
+        unsigned narrow = 0;
+        while (Rational(1, Integer(1) << narrow) > tolerance)
+            ++narrow;
         // Bisect each isolating interval down to the tolerance and off the known roots.
-        for (auto &e : found) {
-            const int sl = sign(evaluate(e.p, e.lo));
+        for (auto &[at, polynomial] : isolator.enclosures) {
+            const int first = sign_at(*polynomial, at.k, at.m);
             bool hit = false;
-            while (e.hi - e.lo > tolerance || is_root(e.lo) || is_root(e.hi)) {
-                const Rational mid = (e.lo + e.hi) / 2;
-                const int sm = sign(evaluate(e.p, mid));
-                if (sm == 0) {
-                    r.exact.push_back(mid);
+            while (at.m < narrow || is_root(at.lower()) || is_root(at.upper())) {
+                const auto right = at.right();
+                const int middle = sign_at(*polynomial, right.k, right.m);
+                if (middle == 0) {
+                    r.exact.push_back(at.middle());
                     hit = true;
                     break;
                 }
-                (sm == sl ? e.lo : e.hi) = mid;
+                at = middle == first ? right : at.left();
             }
             if (!hit)
-                r.enclosed.push_back({e.lo, e.hi});
+                r.enclosed.push_back({at.lower(), at.upper()});
         }
         std::sort(r.enclosed.begin(), r.enclosed.end());
     }
