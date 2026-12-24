@@ -1,4 +1,5 @@
 #include "../../src/font/sfnt_writer.hpp"
+#include "../../src/font/unicode_ranges.hpp"
 
 #include <glyphometry/font.hpp>
 #include <glyphometry/glyph_math.hpp>
@@ -524,6 +525,25 @@ void test_bmp_supplementary_roundtrip_and_tables() {
     }
 }
 
+void test_unicode_ranges() {
+    // One character from the first and last places of blocks that share a bit,
+    // sit between assigned blocks or lie beyond plane 0.
+    const std::pair<char32_t, std::vector<unsigned>> cases[] = {
+        {0x0020, {0}},      {0x007F, {0}},      {0x0080, {1}},      {0x024F, {3}},       {0x0250, {4}},
+        {0x0501, {9}},      {0x052F, {9}},      {0x0530, {10}},     {0x0870, {}},        {0x1D80, {4}},
+        {0x2074, {32}},     {0x2153, {36}},     {0x2500, {43}},     {0x3042, {49}},      {0x30A2, {50}},
+        {0xAC00, {56}},     {0xD7A3, {56}},     {0xE000, {60}},     {0xFB01, {62}},      {0xFFFD, {69}},
+        {0x10900, {57, 58}}, {0x1D49C, {57, 89}}, {0x1F600, {57}},  {0x20000, {57, 59}}, {0x10FFFD, {57, 90}},
+    };
+    for (const auto &[scalar, bits] : cases) {
+        glyphometry::detail::UnicodeRanges expected{}, ranges{};
+        for (const auto bit : bits)
+            expected[bit / 32] |= std::uint32_t{1} << bit % 32;
+        glyphometry::detail::mark_unicode_range(ranges, scalar);
+        CHECK(ranges == expected);
+    }
+}
+
 void test_short_and_large_signed_deltas() {
     // Exercise every TrueType delta category:
     // 0, +1, -1, +255, -255, +256, -256, +32767, -32768.
@@ -746,6 +766,7 @@ void test_bad_inputs_and_limits() {
 
 int main() {
     test_bmp_supplementary_roundtrip_and_tables();
+    test_unicode_ranges();
     test_short_and_large_signed_deltas();
     test_upem_extremes_and_edge_cases();
     test_bad_inputs_and_limits();

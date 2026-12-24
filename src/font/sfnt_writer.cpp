@@ -1,5 +1,6 @@
 #include "sfnt_writer.hpp"
 #include "pair_positioning.hpp"
+#include "unicode_ranges.hpp"
 
 #include <algorithm>
 #include <array>
@@ -558,61 +559,6 @@ std::vector<std::uint8_t> build_name(const std::vector<std::uint8_t> &family_utf
     return out.take();
 }
 
-void set_unicode_range_bits(std::array<std::uint32_t, 4> &ranges,
-                            std::uint32_t cp) noexcept {
-    auto set_bit = [&ranges](unsigned bit) {
-        ranges[bit / 32u] |= (1u << (bit % 32u));
-    };
-
-    if (cp <= 0x007Fu) {
-        set_bit(0u);
-    } else if (cp <= 0x00FFu) {
-        set_bit(1u);
-    } else if (cp <= 0x017Fu) {
-        set_bit(2u);
-    } else if (cp <= 0x024Fu) {
-        set_bit(3u);
-    } else if (cp >= 0x0250u && cp <= 0x02AFu) {
-        set_bit(4u);
-    } else if (cp >= 0x02B0u && cp <= 0x02FFu) {
-        set_bit(5u);
-    } else if (cp >= 0x0300u && cp <= 0x036Fu) {
-        set_bit(6u);
-    } else if (cp >= 0x0370u && cp <= 0x03FFu) {
-        set_bit(7u);
-    } else if (cp >= 0x0400u && cp <= 0x04FFu) {
-        set_bit(9u);
-    } else if (cp >= 0x0530u && cp <= 0x058Fu) {
-        set_bit(10u);
-    } else if (cp >= 0x0590u && cp <= 0x05FFu) {
-        set_bit(11u);
-    } else if (cp >= 0x0600u && cp <= 0x06FFu) {
-        set_bit(13u);
-    } else if (cp >= 0x1E00u && cp <= 0x1EFFu) {
-        set_bit(29u);
-    } else if (cp >= 0x1F00u && cp <= 0x1FFFu) {
-        set_bit(30u);
-    } else if (cp >= 0x2000u && cp <= 0x206Fu) {
-        set_bit(31u);
-    } else if (cp >= 0x20A0u && cp <= 0x20CFu) {
-        set_bit(33u);
-    } else if (cp >= 0x2100u && cp <= 0x214Fu) {
-        set_bit(35u);
-    } else if (cp >= 0x2190u && cp <= 0x21FFu) {
-        set_bit(37u);
-    } else if (cp >= 0x2200u && cp <= 0x22FFu) {
-        set_bit(38u);
-    } else if (cp >= 0x25A0u && cp <= 0x25FFu) {
-        set_bit(45u);
-    } else if (cp >= 0x2600u && cp <= 0x26FFu) {
-        set_bit(46u);
-    } else if (cp >= 0x4E00u && cp <= 0x9FFFu) {
-        set_bit(59u);
-    } else if (cp >= 0x10000u) {
-        set_bit(57u); // Non-Plane 0
-    }
-}
-
 struct TableEntry {
     std::string_view tag;
     std::vector<std::uint8_t> data;
@@ -677,10 +623,10 @@ std::vector<std::uint8_t> write_truetype(const std::string &family, const std::s
 
     std::int16_t measured_x_height = 0;
     std::int16_t measured_cap_height = 0;
-    std::array<std::uint32_t, 4> unicode_ranges{};
+    detail::UnicodeRanges unicode_ranges{};
 
     for (const auto &letter : letters) {
-        set_unicode_range_bits(unicode_ranges, letter.scalar);
+        detail::mark_unicode_range(unicode_ranges, letter.scalar);
         std::vector<std::vector<SnappedPoint>> snapped;
         snapped.reserve(letter.contours.size());
         for (const auto &contour : letter.contours) {
