@@ -1,5 +1,6 @@
 #include "design.hpp"
 #include "proof.hpp"
+#include "unicode.hpp"
 
 #include <glyphometry/glyph_math.hpp>
 #include <algorithm>
@@ -11,26 +12,15 @@ namespace glyphometry::mcp {
 // scalar order without normalizing or silently replacing unknown mappings.
 std::vector<std::uint32_t> scalars(const j::value &v) {
     check(v.is_string() && !v.as_string().empty() && v.as_string().size() <= 384, "Expected 1 to 96 characters");
+    const std::string_view text = v.as_string();
     std::vector<std::uint32_t> result;
-    unsigned remaining = 0, cp = 0;
-    for (unsigned char c : v.as_string()) {
-        if (remaining) {
-            check((c & 0xc0) == 0x80, "Invalid continuation byte");
-            cp = cp * 64 + (c & 63);
-            --remaining;
-        } else if (c < 128) {
-            cp = c;
-        } else {
-            check(c >= 0xc2 && c <= 0xf4, "Invalid UTF-8");
-            remaining = c < 0xe0 ? 1 : c < 0xf0 ? 2 : 3;
-            cp = c & (63u >> remaining);
-        }
-        if (!remaining) {
-            check(cp >= 32 && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff), "Invalid design character");
-            result.push_back(cp);
-        }
+    for (std::size_t at = 0; at < text.size();) {
+        const auto next = detail::decode_utf8(text, at);
+        check(!next.error, next.error);
+        check(next.scalar >= 32, "Invalid design character");
+        result.push_back(next.scalar);
     }
-    check(!remaining && result.size() <= 96, "Expected 1 to 96 characters");
+    check(result.size() <= 96, "Expected 1 to 96 characters");
     return result;
 }
 

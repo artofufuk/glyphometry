@@ -1,5 +1,6 @@
 #include "report.hpp"
 #include "sha256.hpp"
+#include "unicode.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -45,8 +46,7 @@ GlyphId select_glyph(const Font &font, const std::string &name) {
         std::uint32_t scalar{};
         auto parsed = std::from_chars(value.data(), value.data() + value.size(), scalar, 16);
         if (value.empty() || value.size() > 6 || parsed.ec != std::errc{} ||
-            parsed.ptr != value.data() + value.size() || scalar > 0x10ffff ||
-            (scalar >= 0xd800 && scalar <= 0xdfff))
+            parsed.ptr != value.data() + value.size() || !detail::is_scalar(scalar))
             throw std::invalid_argument("Invalid Unicode value: " + name);
         const auto id = font.glyph_id(scalar);
         if (!id)

@@ -1,4 +1,5 @@
 #include "design.hpp"
+#include "unicode.hpp"
 #include <glyphometry/glyph_math.hpp>
 #include <glyphometry/typeface.hpp>
 #include <glyphometry/variation_join.hpp>
@@ -8,7 +9,6 @@
 #include <sstream>
 
 namespace glyphometry::mcp {
-
 
 void check(bool valid, const char *message) {
     if (!valid)
@@ -55,7 +55,7 @@ unsigned index(const j::value &v, int max) {
 
 unsigned scalar(const j::value &v) {
     const auto cp = index(v, 0x10ffff);
-    check(cp < 0xd800 || cp > 0xdfff, "Surrogates are not Unicode scalars");
+    check(!detail::is_surrogate(cp), "Surrogates are not Unicode scalars");
     return cp;
 }
 
