@@ -69,6 +69,16 @@ gets them from Unicode. Spaces that the font lacks have their width.
 - Thai and Lao: sara am splits, with its ring under the tone mark.
 - Hangul: syllables are composed or split into what the font has, old ones
   take their jamo forms, and tone marks go to the left of their syllable.
+- Devanagari, Bengali, Gurmukhi, Gujarati, Oriya, Tamil, Telugu, Kannada and
+  Malayalam: conjuncts, half and below forms, rephs, and vowel signs that
+  stand before their consonant or on both sides of it.
+- Khmer and Myanmar, with their own order of subscripts, medials and signs.
+- The scripts that OpenType gives to one universal engine, more than 80 of
+  them: Sinhala, Tibetan, Javanese, Balinese, Sundanese, Cham, Tai Tham,
+  Mongolian, N'Ko, Adlam, Grantha, Newa and others.
+
+A sign without a letter to sit on gets a dotted circle, as does a sequence
+that would only look like another letter.
 
 Text can also run down the page, with vertical advances and origins.
 

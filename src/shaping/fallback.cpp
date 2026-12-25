@@ -303,7 +303,8 @@ void place_marks(const ShapingContext &context, Direction direction, std::vector
         auto extent = extent_of(base);
         if (!extent) {
             for (auto i = base + 1; i < end; ++i)
-                positions[i].x_advance = positions[i].y_advance = 0;
+                if (items[i].category == Category::nonspacing_mark)
+                    positions[i].x_advance = positions[i].y_advance = 0;
             continue;
         }
         extent->bottom += positions[base].y_offset;

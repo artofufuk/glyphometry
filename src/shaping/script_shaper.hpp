@@ -54,5 +54,7 @@ const ScriptShaper &hangul_shaper();
 const ScriptShaper &indic_shaper();
 const ScriptShaper &khmer_shaper();
 const ScriptShaper &myanmar_shaper();
+const ScriptShaper &universal_shaper();
+bool uses_universal_shaper(Tag script);
 
 } // namespace glyphometry::layout

@@ -71,7 +71,7 @@ Kind kind_of(char32_t c) {
         return medial_ha;
     case 0x1060:
         return medial_la;
-    case 0x1038: case 0x108F: case 0x109A: case 0x109B: case 0x109C:
+    case 0x1038: case 0x108F: case 0x109A: case 0x109B: case 0x109C: case 0xAA7C: case 0xAA7D:
         return visarga;
     case 0x1063: case 0x1064: case 0xAA7B:
         return tone;

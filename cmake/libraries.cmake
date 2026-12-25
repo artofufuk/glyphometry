@@ -76,6 +76,7 @@ add_library(glyphometry STATIC
     src/shaping/syllables.cpp
     src/shaping/text.cpp
     src/shaping/unicode_data.cpp
+    src/shaping/universal.cpp
     src/geometry/gaps.cpp
     src/geometry/paired_clearance.cpp
     src/geometry/geometry.cpp

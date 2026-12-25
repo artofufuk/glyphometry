@@ -37,6 +37,10 @@ class LookupEngine {
     // Applies one subtable, sets next_ and returns true if it matches.
     virtual bool apply_subtable(const LookupUse &use, std::size_t subtable, std::size_t i, int depth) = 0;
 
+    // The syllable that a match must stay in, or zero.
+    std::uint8_t syllable_of(const LookupUse &use, std::size_t i) const {
+        return use.per_syllable ? run_.items[i].syllable : std::uint8_t{0};
+    }
     std::optional<std::size_t> covered(std::size_t subtable, GlyphId glyph) const;
 
     // How the values of a sequence describe a glyph: as its id, as its class
@@ -56,7 +60,9 @@ class LookupEngine {
     // names. Glyphs on different components of a ligature do not match.
     bool match_input(const LookupUse &use, Sequence sequence, GlyphTest test, std::vector<std::size_t> &matched) const;
     // Whether the glyphs beside i that the lookup sees match.
-    bool match_after(const LookupUse &use, std::size_t i, Sequence sequence, GlyphTest test) const;
+    // The glyphs after a match that starts at first and ends at last.
+    bool match_after(const LookupUse &use, std::size_t first, std::size_t last, Sequence sequence,
+                     GlyphTest test) const;
     bool match_before(const LookupUse &use, std::size_t i, Sequence sequence, GlyphTest test) const;
 
     bool apply_context(const LookupUse &use, std::size_t subtable, std::size_t i, int depth, bool chained);

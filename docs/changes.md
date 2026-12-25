@@ -2,6 +2,11 @@ changes
 
 0.37.0 (unreleased)
 
+- shape the scripts whose syllables are reordered: nine scripts of India,
+  Khmer, Myanmar and more than 80 others that OpenType gives to one universal
+  engine, such as Sinhala, Tibetan, Javanese and Mongolian. 200 random texts
+  in each of 188 Noto fonts give the glyphs and positions of HarfBuzz, apart
+  from Syriac texts with an abbreviation mark.
 - shape Arabic, Syriac, Hebrew, Thai, Lao and Hangul text with `Shaper`, in
   every direction and at any location of a variable font. Text is normalized
   to what the font has, joiners stay invisible, digits around a fraction
@@ -54,8 +59,8 @@ changes
   warnings.
 - shape text with `Shaper`: GSUB types 1 to 6 and 8 and GPOS types 1 to 8
   with lookup flags, GDEF classes, mark filtering sets, ligature components
-  and cursive chains, for one left-to-right run. On 982 runs across 88 fonts
-  the glyphs and positions match HarfBuzz. See [shaping](shaping.md) and the
+  and cursive chains. On 982 runs across 88 fonts the glyphs and positions
+  match HarfBuzz. See [shaping](shaping.md) and the
   `glyphometry-shape` example.
 - `LayoutTable::Lookup` reports its mark filtering set and `LayoutTable`
   exposes its bytes. A required feature index beyond the feature list is

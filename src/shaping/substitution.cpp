@@ -222,7 +222,7 @@ bool Substitution::reverse_chained(const LookupUse &use, std::size_t st, std::si
     if (!match_before(use, i, before, listed))
         return false;
     const auto after = read_sequence(before.end());
-    if (!match_after(use, i, after, listed))
+    if (!match_after(use, i, i, after, listed))
         return false;
     if (*index >= b_.u16(after.end()))
         invalid("ReverseChainSingleSubst coverage beyond its substitutes");

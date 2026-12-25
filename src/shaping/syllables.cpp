@@ -104,7 +104,8 @@ class Builder {
             return out;
         }
         std::size_t length = 0;
-        while (length < text_.size() && (std::isalnum(static_cast<unsigned char>(text_[length])) || text_[length] == '_'))
+        while (length < text_.size() &&
+               (std::isalnum(static_cast<unsigned char>(text_[length])) || text_[length] == '_'))
             ++length;
         const auto name = text_.substr(0, length);
         text_.remove_prefix(length);

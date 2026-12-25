@@ -372,6 +372,9 @@ add_executable(shaper_test tests/unit/shaper_test.cpp)
 target_link_libraries(shaper_test PRIVATE glyphometry)
 add_test(NAME shaper COMMAND shaper_test "${fixtures}/historical/DejaVuSans-2.35.ttf"
     "${fixtures}/raleway/source/Raleway.ttf" "${fixtures}/atkinson/AtkinsonHyperlegible-Regular.ttf")
+add_executable(syllables_test tests/unit/syllables_test.cpp)
+target_link_libraries(syllables_test PRIVATE glyphometry)
+add_test(NAME syllables COMMAND syllables_test)
 add_executable(layout_test tests/unit/layout_test.cpp)
 target_link_libraries(layout_test PRIVATE glyphometry)
 add_test(NAME layout COMMAND layout_test

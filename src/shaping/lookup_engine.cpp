@@ -71,7 +71,7 @@ bool LookupEngine::match_input(const LookupUse &use, Sequence sequence, GlyphTes
         return false;
     auto i = matched.front();
     const auto &first = run_.items[i];
-    const auto syllable = use.per_syllable ? first.syllable : std::uint8_t{0};
+    const auto syllable = syllable_of(use, i);
     for (std::size_t k = 0; k < sequence.count; ++k) {
         const auto value = b_.u16(sequence.at + k * 2);
         const auto next = run_.next(use, i, true, syllable, [&](const Item &item) {
@@ -92,10 +92,15 @@ bool LookupEngine::match_input(const LookupUse &use, Sequence sequence, GlyphTes
     return true;
 }
 
-bool LookupEngine::match_after(const LookupUse &use, std::size_t i, Sequence sequence, GlyphTest test) const {
+bool LookupEngine::match_after(const LookupUse &use, std::size_t first, std::size_t last, Sequence sequence,
+                               GlyphTest test) const {
+    // As in other engines, only what follows a single glyph stays in its
+    // syllable. Fonts are tested with that.
+    const auto syllable = first == last ? syllable_of(use, first) : std::uint8_t{0};
+    auto i = last;
     for (std::size_t k = 0; k < sequence.count; ++k) {
         const auto value = b_.u16(sequence.at + k * 2);
-        const auto next = run_.next(use, i, false, 0, [&](const Item &item) {
+        const auto next = run_.next(use, i, false, syllable, [&](const Item &item) {
             return matches(test, value, item.glyph) ? Match::yes : Match::no;
         });
         if (!next)
@@ -106,9 +111,10 @@ bool LookupEngine::match_after(const LookupUse &use, std::size_t i, Sequence seq
 }
 
 bool LookupEngine::match_before(const LookupUse &use, std::size_t i, Sequence sequence, GlyphTest test) const {
+    const auto syllable = syllable_of(use, i);
     for (std::size_t k = 0; k < sequence.count; ++k) {
         const auto value = b_.u16(sequence.at + k * 2);
-        const auto previous = run_.previous(use, i, false, [&](const Item &item) {
+        const auto previous = run_.previous(use, i, false, syllable, [&](const Item &item) {
             return matches(test, value, item.glyph) ? Match::yes : Match::no;
         });
         if (!previous)
@@ -153,7 +159,7 @@ bool LookupEngine::match_rule(const LookupUse &use, std::size_t i, const Rule &r
         return rule.input.count + 1 == run_.size() && match_input(use, rule.input, tests.input, matched) &&
                (trial_ == Trial::any_context || (rule.before.count == 0 && rule.after.count == 0));
     return match_input(use, rule.input, tests.input, matched) &&
-           match_after(use, matched.back(), rule.after, tests.after) &&
+           match_after(use, matched.front(), matched.back(), rule.after, tests.after) &&
            match_before(use, i, rule.before, tests.before);
 }
 

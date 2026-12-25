@@ -111,9 +111,10 @@ class GlyphRun {
         return std::nullopt;
     }
     template <class Test>
-    std::optional<std::size_t> previous(const LookupUse &use, std::size_t i, bool input, const Test &test) const {
+    std::optional<std::size_t> previous(const LookupUse &use, std::size_t i, bool input, std::uint8_t syllable,
+                                        const Test &test) const {
         while (i-- > 0)
-            if (const auto found = seen(use, items[i], input, 0, test); found != Match::maybe)
+            if (const auto found = seen(use, items[i], input, syllable, test); found != Match::maybe)
                 return found == Match::yes ? std::optional(i) : std::nullopt;
         return std::nullopt;
     }

@@ -80,7 +80,8 @@ constexpr Rules all_rules[] = {
     {tag("Mlym"), 0x0D4D, after_base, Rules::RephFrom::character}};
 
 const Rules &rules_for(Tag script) {
-    return *std::find_if(std::begin(all_rules), std::end(all_rules) - 1, [&](const auto &r) { return r.script == script; });
+    return *std::find_if(std::begin(all_rules), std::end(all_rules) - 1,
+                         [&](const auto &r) { return r.script == script; });
 }
 
 constexpr bool among(char32_t c, char32_t first, char32_t last) { return c >= first && c <= last; }

@@ -258,6 +258,10 @@ const ScriptShaper &hangul_shaper() {
 }
 
 const ScriptShaper &script_shaper(Tag script, Direction direction, std::string_view chosen_script) {
+    // Fonts for the third version of the tags of India leave the reordering to
+    // the universal shaper.
+    if (uses_universal_shaper(script) || (chosen_script.ends_with('3') && script != tag("Mymr")))
+        return chosen_script != "DFLT" && chosen_script != "latn" ? universal_shaper() : default_shaper();
     const bool own_lookups = chosen_script != "DFLT";
     switch (script) {
     case tag("Arab"):

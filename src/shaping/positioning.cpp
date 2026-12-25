@@ -98,7 +98,7 @@ bool Positioning::cursive(const LookupUse &use, std::size_t st, std::size_t i) {
     b_.require(record(0), count * 4);
     if (!b_.u16(record(*here)))
         return false;
-    const auto j = run_.previous(use, i, true, any_glyph);
+    const auto j = run_.previous(use, i, true, 0, any_glyph);
     if (!j)
         return false;
     const auto there = covered(st, run_.items[*j].glyph);
@@ -199,7 +199,7 @@ std::optional<std::size_t> Positioning::glyph_under_mark(const LookupUse &use, s
                items[i - 1].multiplied && items[i].ligature == items[i - 1].ligature &&
                items[i].component == items[i - 1].component + 1;
     };
-    while (const auto found = run_.previous(no_marks, mark, true, any_glyph)) {
+    while (const auto found = run_.previous(no_marks, mark, true, 0, any_glyph)) {
         if (use.lookup->type == 5 || !split_off(*found) || coverage_index(b_, bases, items[*found].glyph))
             return found;
         mark = *found;
@@ -212,7 +212,7 @@ std::optional<std::size_t> Positioning::mark_under_mark(const LookupUse &use, st
     // search even when the lookup ignores base glyphs.
     auto marks_only = use;
     marks_only.flag &= static_cast<std::uint16_t>(~(ignore_bases | ignore_ligatures | ignore_marks));
-    const auto under = run_.previous(marks_only, mark, true, any_glyph);
+    const auto under = run_.previous(marks_only, mark, true, 0, any_glyph);
     if (!under || run_.items[*under].glyph_class != mark_glyph)
         return std::nullopt;
     // Both marks must sit on the same base or ligature component. A mark that
