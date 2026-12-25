@@ -92,13 +92,27 @@ std::size_t value_size(std::uint16_t format) {
     return 2 * static_cast<std::size_t>(std::popcount(static_cast<unsigned>(format)));
 }
 
-Value read_value(const Bytes &b, std::size_t at, std::uint16_t format) {
+namespace {
+
+std::int32_t adjustment(const Bytes &b, std::size_t parent, std::size_t field, const sfnt::StoreInstance *deltas) {
+    const std::size_t offset = b.u16(field);
+    if (!offset || !deltas)
+        return 0;
+    const auto at = parent + offset;
+    constexpr std::uint16_t variation_index = 0x8000;
+    return b.u16(at + 4) == variation_index ? deltas->rounded({b.u16(at), b.u16(at + 2)}) : 0;
+}
+
+} // namespace
+
+Value read_value(const Bytes &b, std::size_t parent, std::size_t at, std::uint16_t format,
+                 const sfnt::StoreInstance *deltas) {
     b.require(at, value_size(format));
     Value value;
-    std::int16_t *fields[] = {&value.x_placement, &value.y_placement, &value.x_advance, &value.y_advance};
-    for (unsigned bit = 0; bit < 4; ++bit)
+    std::int32_t *fields[] = {&value.x_placement, &value.y_placement, &value.x_advance, &value.y_advance};
+    for (unsigned bit = 0; bit < 8; ++bit)
         if (format & (1u << bit)) {
-            *fields[bit] = b.i16(at);
+            *fields[bit % 4] += bit < 4 ? b.i16(at) : adjustment(b, parent, at, deltas);
             at += 2;
         }
     return value;
@@ -109,7 +123,7 @@ std::optional<PairValues> pair_values(const Bytes &b, std::size_t st, GlyphId fi
     const auto index = coverage_index(b, follow(b, st, st + 2, "Coverage"), first);
     if (!index)
         return std::nullopt;
-    PairValues out{0, 0, b.u16(st + 4), b.u16(st + 6)};
+    PairValues out{st, 0, 0, b.u16(st + 4), b.u16(st + 6)};
     const auto first_size = value_size(out.first_format), size = first_size + value_size(out.second_format);
     if (format == 1) {
         if (*index >= b.u16(st + 8))
@@ -118,6 +132,7 @@ std::optional<PairValues> pair_values(const Bytes &b, std::size_t st, GlyphId fi
         const auto found = find_record(b, set + 2, b.u16(set), 2 + size, second);
         if (!found)
             return std::nullopt;
+        out.parent = set;
         out.first = *found + 2;
     } else if (format == 2) {
         const std::size_t first_class = class_of(b, follow(b, st, st + 8, "ClassDef1"), first);
@@ -134,11 +149,16 @@ std::optional<PairValues> pair_values(const Bytes &b, std::size_t st, GlyphId fi
     return out;
 }
 
-Anchor read_anchor(const Bytes &b, std::size_t at) {
+Anchor read_anchor(const Bytes &b, std::size_t at, const sfnt::StoreInstance *deltas) {
     const auto format = b.u16(at);
     if (format < 1 || format > 3)
         invalid("unknown Anchor format");
-    return {b.i16(at + 2), b.i16(at + 4)};
+    Anchor out{b.i16(at + 2), b.i16(at + 4)};
+    if (format == 3) {
+        out.x += adjustment(b, at, at + 6, deltas);
+        out.y += adjustment(b, at, at + 8, deltas);
+    }
+    return out;
 }
 
 Gdef::Gdef(std::span<const std::uint8_t> bytes) : b_{bytes} {
@@ -153,6 +173,8 @@ Gdef::Gdef(std::span<const std::uint8_t> bytes) : b_{bytes} {
         attach_classes_ = follow(b_, 0, 10, "MarkAttachClassDef");
     if (minor >= 2 && b_.u16(12))
         mark_sets_ = follow(b_, 0, 12, "MarkGlyphSetsDef");
+    if (minor >= 3)
+        variation_store_ = b_.u32(14);
 }
 
 unsigned Gdef::glyph_class(GlyphId glyph) const { return glyph_classes_ ? class_of(b_, *glyph_classes_, glyph) : 0; }

@@ -66,6 +66,10 @@ public:
     [[nodiscard]] const std::vector<Language> &languages() const noexcept { return languages_; }
     [[nodiscard]] const std::vector<Feature> &features() const noexcept { return features_; }
     [[nodiscard]] const std::vector<Lookup> &lookups() const noexcept { return lookups_; }
+    // The lookups of a feature at a location of a variable font, in normalized
+    // coordinates, where FeatureVariations may replace those of features().
+    [[nodiscard]] const std::vector<std::uint16_t> &feature_lookups(std::size_t feature,
+                                                                    std::span<const Rational> normalized) const;
     // The table as read; Lookup::subtables are offsets into these bytes.
     [[nodiscard]] std::span<const std::uint8_t> bytes() const noexcept { return bytes_; }
 
@@ -91,6 +95,19 @@ private:
     std::vector<Feature> features_;
     std::vector<Lookup> lookups_;
 
+    // Features that change where every condition holds.
+    struct Condition {
+        std::uint16_t axis;
+        std::int16_t minimum, maximum; // F2Dot14
+    };
+    struct Variation {
+        std::optional<std::vector<Condition>> conditions; // empty: a condition of an unknown kind
+        std::vector<Feature> features;
+        std::vector<std::uint16_t> replaced; // indices into features_, for each of features
+    };
+    std::vector<Variation> variations_;
+
+    void read_variations(std::size_t at);
     const Lookup &lookup_of(std::size_t lookup, std::uint16_t type) const;
 };
 

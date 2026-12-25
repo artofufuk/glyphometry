@@ -24,10 +24,15 @@ class LookupEngine {
     // Where the lookup continues after the last subtable that applied.
     std::size_t next_ = 0;
 
+    // Applies a lookup to every glyph that its features and flags let it see.
+    void apply_to_all(const LookupUse &use);
+    bool starts_at(const LookupUse &use, const Item &item) const {
+        return (item.mask & use.mask) && !run_.skipped(use, item);
+    }
     // Applies the first subtable that matches at a glyph, if one does.
-    bool apply(const LayoutTable::Lookup &lookup, std::size_t i, int depth = 0);
+    bool apply(const LookupUse &use, std::size_t i, int depth = 0);
     // Applies one subtable, sets next_ and returns true if it matches.
-    virtual bool apply_subtable(const LayoutTable::Lookup &lookup, std::size_t subtable, std::size_t i, int depth) = 0;
+    virtual bool apply_subtable(const LookupUse &use, std::size_t subtable, std::size_t i, int depth) = 0;
 
     std::optional<std::size_t> covered(std::size_t subtable, GlyphId glyph) const;
 
@@ -44,12 +49,14 @@ class LookupEngine {
     };
     Sequence read_sequence(std::size_t at) const; // a count, then the values
 
-    // Each returns whether the glyphs beside i that are not skipped match.
-    bool match_after(const LayoutTable::Lookup &lookup, std::size_t i, Sequence sequence, GlyphTest test,
-                     std::vector<std::size_t> *matched = nullptr) const;
-    bool match_before(const LayoutTable::Lookup &lookup, std::size_t i, Sequence sequence, GlyphTest test) const;
+    // Finds the glyphs of a lookup's input behind the first, which matched[0]
+    // names. Glyphs on different components of a ligature do not match.
+    bool match_input(const LookupUse &use, Sequence sequence, GlyphTest test, std::vector<std::size_t> &matched) const;
+    // Whether the glyphs beside i that the lookup sees match.
+    bool match_after(const LookupUse &use, std::size_t i, Sequence sequence, GlyphTest test) const;
+    bool match_before(const LookupUse &use, std::size_t i, Sequence sequence, GlyphTest test) const;
 
-    bool apply_context(const LayoutTable::Lookup &lookup, std::size_t subtable, std::size_t i, int depth, bool chained);
+    bool apply_context(const LookupUse &use, std::size_t subtable, std::size_t i, int depth, bool chained);
 
   private:
     // A contextual rule. The input leaves out the first glyph.
@@ -61,13 +68,14 @@ class LookupEngine {
     };
 
     bool matches(GlyphTest test, std::size_t value, GlyphId glyph) const;
+    bool ligature_below_skipped(const LookupUse &use, std::size_t i) const;
     Rule read_rule(std::size_t at, bool chained, bool lists_first_glyph) const;
     // On a match gives the positions of the input glyphs.
-    bool match_rule(const LayoutTable::Lookup &lookup, std::size_t i, const Rule &rule, const RuleTests &tests,
+    bool match_rule(const LookupUse &use, std::size_t i, const Rule &rule, const RuleTests &tests,
                     std::vector<std::size_t> &matched) const;
-    std::optional<Rule> find_rule(const LayoutTable::Lookup &lookup, std::size_t set, std::size_t i, bool chained,
+    std::optional<Rule> find_rule(const LookupUse &use, std::size_t set, std::size_t i, bool chained,
                                   const RuleTests &tests, std::vector<std::size_t> &matched);
-    void apply_records(Sequence records, std::vector<std::size_t> matched, int depth);
+    void apply_records(const LookupUse &use, Sequence records, std::vector<std::size_t> matched, int depth);
 };
 
 } // namespace glyphometry::layout

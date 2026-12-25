@@ -50,12 +50,6 @@ add_library(glyphometry STATIC
     src/font/sfnt_cmap.cpp
     src/font/layout.cpp
     src/font/layout_data.cpp
-    src/font/glyph_run.cpp
-    src/font/lookup_engine.cpp
-    src/font/substitution.cpp
-    src/font/positioning.cpp
-    src/font/shaper.cpp
-    src/font/shaper_face.cpp
     src/font/brotli.cpp
     src/font/woff2.cpp
     src/font/woff.cpp
@@ -63,6 +57,19 @@ add_library(glyphometry STATIC
     src/font/container.cpp
     src/font/deflate.cpp
     src/font/sfnt_build.cpp
+    src/shaping/arabic.cpp
+    src/shaping/fallback.cpp
+    src/shaping/glyph_run.cpp
+    src/shaping/lookup_engine.cpp
+    src/shaping/normalization.cpp
+    src/shaping/plan.cpp
+    src/shaping/positioning.cpp
+    src/shaping/script_shaper.cpp
+    src/shaping/scripts.cpp
+    src/shaping/shaper.cpp
+    src/shaping/shaper_face.cpp
+    src/shaping/substitution.cpp
+    src/shaping/text.cpp
     src/shaping/unicode_data.cpp
     src/geometry/gaps.cpp
     src/geometry/paired_clearance.cpp
@@ -122,7 +129,7 @@ target_compile_features(glyphometry PUBLIC cxx_std_20)
 target_include_directories(glyphometry
     PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
            "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
-    PRIVATE src/support)
+    PRIVATE src/support src/font)
 target_link_libraries(glyphometry PUBLIC Boost::headers PRIVATE glyphometry_support)
 set_target_properties(glyphometry PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_EXTENSIONS OFF)
 

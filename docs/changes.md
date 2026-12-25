@@ -2,6 +2,20 @@ changes
 
 0.37.0 (unreleased)
 
+- shape Arabic, Syriac, Hebrew, Thai, Lao and Hangul text with `Shaper`, in
+  every direction and at any location of a variable font. Text is normalized
+  to what the font has, joiners stay invisible, digits around a fraction
+  slash become a fraction, and fonts without GPOS or GDEF get kerning, mark
+  placement and glyph classes from elsewhere. The source of the shaper moved
+  to `src/shaping/`. Random text in 60 fonts gives the glyphs and positions
+  of HarfBuzz. See [shaping](shaping.md).
+- change `ShapeOptions`: `features` holds settings with a value and a range,
+  `default_features` turns off everything else, `script` may be empty and
+  `direction` is new. `alternate` is gone; the value of a feature picks the
+  alternate, from 1. `glyphometry-shape` has `--set`, `--direction` and
+  `--location`.
+- fix cursive attachment in `Shaper` without the `RightToLeft` flag. The
+  first glyph stays on the baseline and not the last.
 - add character data from Unicode 17 (categories, joining types, syllable
   roles, canonical decompositions, mirrored shapes), written by
   `experiments/unicode/tables.py` and used by the shaper. Its license is in

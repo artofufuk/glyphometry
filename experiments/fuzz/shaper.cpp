@@ -12,7 +12,9 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size
     try {
         const glyphometry::FontFace face{std::span<const std::uint8_t>(data, size)};
         const glyphometry::Shaper shaper{face};
-        (void)shaper.shape(U"office AV fi 1/2");
+        for (const auto *text : {U"office AV fi 1\u20442 e\u0323\u0302", U"\u0633\u0644\u0627\u0645\u064C (\u0661)",
+                                 U"\u05E9\u05BC\u05C1\u05DC", U"\u0E19\u0E49\u0E33", U"\u1112\u1161\u11AB"})
+            (void)shaper.shape(text);
         // The last bytes pick glyphs from the whole font.
         std::vector<glyphometry::GlyphId> glyphs;
         for (std::size_t at = size - 24; at < size; at += 2)
@@ -20,8 +22,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size
                                                                std::max(face.glyph_count(), 1u)));
         glyphometry::ShapeOptions options;
         for (const auto *tag : {"dlig", "salt", "aalt", "ss01", "frac", "smcp", "case"})
-            options.features.emplace_back(tag);
-        options.alternate = data[size - 1] % 4;
+            options.features.push_back({tag, 1u + data[size - 1] % 4});
         (void)shaper.shape_glyphs(glyphs, options);
     } catch (const std::runtime_error &) { // unsupported or malformed tables
     }

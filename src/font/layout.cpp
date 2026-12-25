@@ -161,9 +161,75 @@ LayoutTable::LayoutTable(std::span<const std::uint8_t> table, Kind kind)
         for (const auto f : lang.features)
             if (f >= features_.size()) invalid("feature index out of range");
     }
-    for (const auto &f : features_)
-        for (const auto l : f.lookups)
-            if (l >= lookups_.size()) invalid("lookup index out of range");
+    if (b.u16(2) >= 1)
+        if (const std::size_t at = b.u32(10)) read_variations(at);
+
+    const auto check_lookups = [&](const std::vector<Feature> &features) {
+        for (const auto &f : features)
+            for (const auto l : f.lookups)
+                if (l >= lookups_.size()) invalid("lookup index out of range");
+    };
+    check_lookups(features_);
+    for (const auto &v : variations_) check_lookups(v.features);
+}
+
+void LayoutTable::read_variations(std::size_t at) {
+    const Bytes b{bytes_};
+    Budget budget{kStructureBudget};
+    if (b.u16(at) != 1) invalid("unsupported FeatureVariations version");
+    const std::size_t count = b.u32(at + 4);
+    budget.spend(count, "FeatureVariations");
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto record = at + 8 + i * 8;
+        Variation v{std::vector<Condition>{}, {}, {}};
+        if (const std::size_t offset = b.u32(record)) {
+            const auto set = at + offset;
+            const std::size_t n = b.u16(set);
+            budget.spend(n, "ConditionSet");
+            for (std::size_t k = 0; k < n; ++k) {
+                const auto condition = set + b.u32(set + 2 + k * 4);
+                if (b.u16(condition) != 1) {
+                    v.conditions.reset();
+                    break;
+                }
+                v.conditions->push_back({b.u16(condition + 2), b.i16(condition + 4), b.i16(condition + 6)});
+            }
+        }
+        if (const std::size_t offset = b.u32(record + 4)) {
+            const auto table = at + offset;
+            if (b.u16(table) != 1) invalid("unsupported FeatureTableSubstitution version");
+            const std::size_t n = b.u16(table + 4);
+            for (std::size_t k = 0; k < n; ++k) {
+                const auto replaced = b.u16(table + 6 + k * 6);
+                const auto feature = table + b.u32(table + 8 + k * 6);
+                const std::size_t lookups = b.u16(feature + 2);
+                budget.spend(lookups + 1, "FeatureVariations");
+                if (replaced >= features_.size()) invalid("replaced feature index out of range");
+                Feature f{features_[replaced].tag, {}};
+                for (std::size_t l = 0; l < lookups; ++l) f.lookups.push_back(b.u16(feature + 4 + l * 2));
+                v.replaced.push_back(replaced);
+                v.features.push_back(std::move(f));
+            }
+        }
+        variations_.push_back(std::move(v));
+    }
+}
+
+const std::vector<std::uint16_t> &LayoutTable::feature_lookups(std::size_t feature,
+                                                               std::span<const Rational> normalized) const {
+    const auto holds = [&](const Condition &c) {
+        const Rational at = c.axis < normalized.size() ? normalized[c.axis] * 16384 : Rational{0};
+        // The nearest F2Dot14 value, as conditions are compared elsewhere.
+        const Rational half{1, 2};
+        return at + half >= c.minimum && at - half < c.maximum;
+    };
+    for (const auto &v : variations_) {
+        if (!v.conditions || !std::all_of(v.conditions->begin(), v.conditions->end(), holds)) continue;
+        for (std::size_t k = 0; k < v.replaced.size(); ++k)
+            if (v.replaced[k] == feature) return v.features[k].lookups;
+        break;
+    }
+    return features_.at(feature).lookups;
 }
 
 const LayoutTable::Lookup &LayoutTable::lookup_of(std::size_t lookup, std::uint16_t type) const {
@@ -271,8 +337,9 @@ std::optional<LayoutTable::PairValue> LayoutTable::pair_value(std::size_t lookup
     const Bytes b{bytes_};
     for (const auto subtable : lookup_of(lookup, 2).subtables)
         if (const auto values = layout::pair_values(b, subtable, first, second)) {
-            const auto v = layout::read_value(b, values->first, values->first_format);
-            return PairValue{v.x_placement, v.y_placement, v.x_advance, v.y_advance};
+            const auto v = layout::read_value(b, values->parent, values->first, values->first_format);
+            const auto narrow = [](std::int32_t x) { return static_cast<std::int16_t>(x); };
+            return PairValue{narrow(v.x_placement), narrow(v.y_placement), narrow(v.x_advance), narrow(v.y_advance)};
         }
     return std::nullopt;
 }

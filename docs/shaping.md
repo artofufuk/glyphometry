@@ -1,61 +1,86 @@
 # shaping
 
-`Shaper` lays out one run of left-to-right horizontal text with a font's
-own GSUB, GPOS and GDEF tables. It turns characters into the glyphs,
-advances and offsets a text engine would draw, so a check can measure set
-text (spacing in words, mark placement, ligatures) instead of single glyphs.
+`Shaper` lays out a run of text with a font: it turns characters into the
+glyphs, advances and offsets that a text engine would draw. A check can then
+measure set text (spacing in words, mark placement, joined letters) instead
+of single glyphs. The engine is glyphometry's own and gives the results of
+HarfBuzz.
 
 ```cpp
 #include <glyphometry/font.hpp>
 #include <glyphometry/shaper.hpp>
 
 const glyphometry::FontFace face{"Example.ttf"};
-const glyphometry::Shaper shaper{face};
+const glyphometry::Shaper shaper{face, {{"wght", 650}}};
 glyphometry::ShapeOptions options;
-options.script = "latn";
 options.language = "TRK ";
+options.features = {{"liga", 0}, {"salt", 2, 3, 5}};
 for (const auto &g : shaper.shape(U"office", options))
     std::cout << g.glyph << ' ' << g.cluster << ' ' << g.x_advance << '\n';
 ```
 
+The location is empty for a static font. A feature setting turns a feature
+off with 0, on with 1, and picks an alternate with a higher number, for all
+of the text or for the characters from a start up to an end. The script and
+the direction come from the text unless they are given.
+
 From the command line:
 
 ```sh
-build/glyphometry-shape fixtures/historical/DejaVuSans-2.35.ttf "office x̂̂" --script latn
+build/glyphometry-shape Example.ttf "office x̂̂"
+build/glyphometry-shape Amiri.ttf "سلام" --language URD
+build/glyphometry-shape Example.ttf "Tay" --location wght=650 --set liga=0,salt=2
+build/glyphometry-shape Example.ttf "Tay" --features kern
 ```
 
-## what is applied
+`--set` changes features beside the default ones, `--features` applies the
+listed features and no others.
 
-- GSUB lookup types 1 to 6 and 8: single, multiple, alternate (the
-  alternate chosen by `ShapeOptions::alternate`), ligature, contextual and
-  chained contextual substitution in all three formats, and reverse chaining
-  substitution. Extension lookups are resolved.
-- GPOS lookup types 1 to 8: single and pair adjustment, cursive attachment,
-  mark to base, mark to ligature (using the component a mark followed) and
-  mark to mark, contextual and chained contextual positioning.
-- Lookup flags: ignored base glyphs, ligatures and marks, mark attachment
-  classes and mark filtering sets, with GDEF glyph classes.
-- Lookups of the selected features run in lookup list order, every GSUB
-  lookup before any GPOS lookup. The default feature list is the one a
-  shaper uses for horizontal text without script-specific processing.
-- Mark advances are set to zero after positioning, and attached marks and
-  cursive chains are placed relative to what they attach to.
-- A glyph GDEF classes as a mark joins the cluster of the glyph before it.
+## what happens to a run
 
-On 88 fonts (the fixtures and a Debian font set), 982 runs of
-Latin, Turkish and Vietnamese text with ligatures, kerning, stacked and
-attached marks gave the same glyphs, advances and offsets as HarfBuzz 11.
+1. Characters are split into those the font has, or composed into them.
+   Marks are sorted. A variation selector picks its glyph from the font.
+   Parentheses and other mirrored characters turn around from right to left.
+2. GSUB lookups run in stages: first `rvrn`, then those of the script, then
+   the ones every text has (`ccmp`, `locl`, `rlig`, `calt`, `liga` and so
+   on). Digits around a fraction slash get `numr`, `frac` and `dnom`.
+3. GPOS places the glyphs. At a location of a variable font its values, and
+   those of GDEF, move with the axes, and FeatureVariations replace lookups.
+4. Marks lose their advances and stand on what they attach to. Joiners and
+   other ignorable characters become spaces without width.
 
-## what is not
+All lookup types of GSUB and GPOS apply, with every lookup flag, mark
+filtering sets and ligature components. The glyphs come in visual order.
+Their clusters name the first character they came from; the characters of a
+grapheme always share one.
 
-- Unicode normalization: pass the composed or decomposed form the font maps.
-- Default-ignorable characters such as ZWJ and ZWNJ: they are shaped as the
-  glyphs the font maps them to, not hidden.
-- Bidirectional reordering and right-to-left runs.
-- Script-specific shaping such as Arabic joining or Indic reordering.
-- Fonts without GDEF glyph classes: marks are not recognised from Unicode
-  properties, so they keep their advances and clusters.
-- Variation instances, Device and VariationIndex adjustments, vertical text.
+A font without GPOS gets its kerning from the `kern` table, and its marks are
+placed over and under their base by their boxes. A font without GDEF classes
+gets them from Unicode. Spaces that the font lacks have their width.
+
+## scripts
+
+- Latin, Greek, Cyrillic, Armenian, Georgian, Ethiopic, Han, kana and others
+  that need no more than the steps above.
+- Arabic and Syriac: letters take their isolated, initial, medial and final
+  forms, and marks are ordered as Unicode Technical Report 53 describes.
+- Hebrew: points are ordered, and an old font without anchors gets the
+  precomposed letters that Unicode itself does not compose.
+- Thai and Lao: sara am splits, with its ring under the tone mark.
+- Hangul: syllables are composed or split into what the font has, old ones
+  take their jamo forms, and tone marks go to the left of their syllable.
+
+Text can also run down the page, with vertical advances and origins.
+
+## what is left to the caller
+
+- Splitting a paragraph into runs of one script, direction and font. A run
+  with several scripts is shaped with the features of one.
+- Breaking and justifying lines.
+
+Not done: joining forms for Arabic fonts without GSUB, the stretching of the
+Syriac abbreviation mark (`stch`), the private characters of old Thai fonts,
+and the AAT tables `morx` and `kerx` of some of Apple's fonts.
 
 ## robustness
 

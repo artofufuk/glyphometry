@@ -39,7 +39,9 @@ enum class Positional : std::uint8_t {
     visual_order_left
 };
 
-enum class Bidi : std::uint8_t { L, R, AL, EN, ES, ET, AN, CS, NSM, BN, B, S, WS, ON, LRE, LRO, RLE, RLO, PDF, LRI, RLI, FSI, PDI };
+enum class Bidi : std::uint8_t {
+    L, R, AL, EN, ES, ET, AN, CS, NSM, BN, B, S, WS, ON, LRE, LRO, RLE, RLO, PDF, LRI, RLI, FSI, PDI
+};
 
 // A four letter code such as an ISO 15924 script or an OpenType tag.
 using Tag = std::uint32_t;

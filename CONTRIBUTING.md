@@ -33,10 +33,10 @@ a stale document revision and ownership of results after module unload.
 
 - `include/glyphometry/` holds the public C++ and C headers. Everything in a
   `detail` namespace or under `src/` may change without notice.
-- `src/font/` reads and writes font tables, `src/geometry/` works on exact
-  outlines, `src/motion/` matches contours, `src/tyq/` signs and encrypts,
-  and `src/c_api/` wraps them for C. `src/support/` has the small helpers
-  they share.
+- `src/font/` reads and writes font tables, `src/shaping/` sets text,
+  `src/geometry/` works on exact outlines, `src/motion/` matches contours,
+  `src/tyq/` signs and encrypts, and `src/c_api/` wraps them for C.
+  `src/support/` has the small helpers they share.
 - `verifier/` replays certificates. It repeats some arithmetic of
   `src/geometry/` on purpose, so that both would have to be wrong at once.
 - `apps/` has one directory per program, with the MCP server in `apps/mcp/`.
