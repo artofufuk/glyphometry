@@ -2,6 +2,21 @@ changes
 
 0.37.0 (unreleased)
 
+- fix five wrong results. `curve_distance` and `fill_distance` could stop
+  with a lower bound above the distance, so that crossing outlines were
+  reported as separate. Boolean operations placed crossings up to 0.3 units
+  off at the default tolerance, which also moved offsets, overlap areas and
+  studio edits. Crossing directions could be zero beside an exact root.
+  `combine` and `remove_overlaps` rejected outlines with repeated points.
+  The `OS/2` Unicode ranges of written fonts were incomplete.
+- fix contextual rules in `Shaper` that remove a glyph and then name it
+  again, or form a ligature beyond the glyphs they match. A chained rule
+  may leave out its backtrack or lookahead ClassDef.
+- fix a crash in `Shaper` on a cursive chain through a very long run.
+- find polynomial roots with integers instead of fractions. Offsetting three
+  glyphs of DejaVu Sans takes 0.21 s instead of 4.4 s with the same outlines.
+- fuzz the shaper and the MCP server, and compile the sanitizer preset with
+  warnings.
 - shape text with `Shaper`: GSUB types 1 to 6 and 8 and GPOS types 1 to 8
   with lookup flags, GDEF classes, mark filtering sets, ligature components
   and cursive chains, for one left-to-right run. On 982 runs across 88 fonts

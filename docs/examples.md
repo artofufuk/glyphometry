@@ -1,6 +1,6 @@
 # comparing outlines
 
-Follow the [build and install instructions](../README.md#build-and-test) first.
+Follow the [build and install instructions](../README.md#build) first.
 The examples use the supplied fonts and a local install.
 
 ## compare two fonts

@@ -34,6 +34,47 @@ The same client saw STALE_REVISION before commit, STALE_PROPOSAL for
 an unknown proposal and MANIFEST_MISMATCH for a changed or previous
 session digest. Each error response contained no files.
 
+## Refactoring and root finding
+
+The geometry, shaping, font writing and MCP code was reorganized; five
+wrong results and a crash were fixed. Every step was compared with the
+revision before it on Linux x86-64 with GCC 13:
+
+- About 17,200 lines of results from the public C++ API and 78 runs of the
+  command line programs. The differences are those of the fixes listed in
+  the [changes](docs/changes.md).
+- 80,000 random polynomials of degree 1 to 10, with repeated, dyadic and
+  rational roots, gave the same exact roots and enclosures after the root
+  search moved from fractions to integers.
+- 2,700 random clearances of font glyphs and curved shapes gave the same
+  bounds, visited cells, locations and certificates.
+- 60,000 random runs of glyphs in six fonts, and 8,400 with damaged layout
+  tables, were shaped the same but for one: a font with a damaged Coverage
+  table that was refused before and is shaped now.
+- 120,000 random GSUB tables with nested contextual rules, deletions,
+  insertions, ligatures and missing ClassDefs gave the same glyphs and
+  clusters, or the same error.
+- 1,000 random proofs of four fonts gave the same PNG and SVG bytes.
+- 200 random MCP sessions of 120 frames got the same 21,390 replies, and
+  12,200 calls in 200 random editing sessions the same results, except in
+  three sessions that the boolean fix changes.
+
+Of 17,717 random boolean operations on curved outlines all have the
+winding of their inputs at sampled points. Before the fix 8 of 2,712 did
+not. The Unicode range bits agree with fontTools 4.69.1 for every scalar
+value.
+
+The fuzz targets for fonts, shaping, outlines and the MCP server each ran
+for a minute under AddressSanitizer and UndefinedBehaviorSanitizer, 110,152
+inputs in total, without a finding.
+
+All 133 tests pass with GCC 13 in the release build and with Clang 18 under
+AddressSanitizer and UndefinedBehaviorSanitizer. The editor, grid, anchor,
+plugin and MCP transport tests also pass under ThreadSanitizer. The checks
+of installed packages, FreeType outlines, shapes, ink and production cases
+pass in the release build. The two TTS tests need OpenSSL 3.2 and were not
+run, and neither was macOS.
+
 ## Brotli decoding
 
 The [Brotli decoder](src/font/brotli.cpp) was checked on Linux x86-64
@@ -68,6 +109,11 @@ without transforms, they decoded to exactly the tables in the file. fontTools ca
 write WOFF2 collections, so two collections were built from its files,
 sharing tables; each face matched the same font decoded alone.
 
+4,200 files with damaged glyf, hmtx or other tables, compressed again,
+ran under AddressSanitizer and UndefinedBehaviorSanitizer without a
+fault. Decoding DejaVu Sans (257 KB WOFF2, 757 KB TrueType) took 17 ms
+including process start, against 470 ms for fontTools in Python.
+
 ## Text shaping
 
 `Shaper` (`src/font/shaper.cpp`) was checked against HarfBuzz 11 on 982
@@ -79,11 +125,6 @@ covers real-font runs (`DejaVuSans-2.35.ttf`, `Raleway.ttf`,
 regression cases for nested contextual deletion/ligature index shifting
 and optional null `ClassDef` offsets under AddressSanitizer and
 UndefinedBehaviorSanitizer (Clang 22.1.8).
-
-4,200 files with damaged glyf, hmtx or other tables, compressed again,
-ran under AddressSanitizer and UndefinedBehaviorSanitizer without a
-fault. Decoding DejaVu Sans (257 KB WOFF2, 757 KB TrueType) took 17 ms
-including process start, against 470 ms for fontTools in Python.
 
 # glyphometry 0.36.0 development checks
 
@@ -638,8 +679,9 @@ cmake -S . -B build-thread -DCMAKE_BUILD_TYPE=RelWithDebInfo \
     -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
     -DCMAKE_C_FLAGS_RELWITHDEBINFO="$flags" -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="$flags"
 cmake --build build-thread --parallel 3 --target editor_concurrency_test editor_test \
-    grid_test anchors_test unsubdivide_test gm_inspect gm_remove_node gm_grid_fit glyphometry-host
-ctest --test-dir build-thread -R '^(editor|grid|anchors|unsubdivide|plugin_.*)$' --output-on-failure
+    grid_test anchors_test unsubdivide_test mcp_transport_test make_variable_font \
+    gm_inspect gm_remove_node gm_grid_fit glyphometry-host
+ctest --test-dir build-thread -R '^(editor|grid|anchors|unsubdivide|mcp_transport|variable_fixture|plugin_.*)$' --output-on-failure
 ctest --test-dir build-thread -R '^editor_concurrency$' --repeat until-fail:20 --output-on-failure
 ```
 

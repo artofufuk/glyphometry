@@ -126,9 +126,10 @@ cmake -DVERIFY="$PWD/build/glyphometry-verify" -DWORK="$PWD/packet-check" \
 ```
 
 the package checks build external cmake consumers and replay 646 archived
-verdicts. the optional clang libfuzzer smoke test uses three native drivers
-for the font reader, role manifests and certificate verifier. each recorded
-driver completed 2,000 executions under asan and ubsan. to repeat it with a
+verdicts. the optional clang libfuzzer smoke test uses five native drivers
+for the font reader, role manifests, certificate verifier, shaper and mcp
+server. each runs 2,000 executions under asan and ubsan. the recorded logs
+hold the first three. to repeat it with a
 clang toolchain providing libfuzzer, configure a fresh `build-fuzz` directory
 with `GLYPHOMETRY_BUILD_FUZZ=ON`, build it, then run
 `cmake -DBIN="$PWD/build-fuzz" -DOUT="$PWD/fuzz-run" -P experiments/fuzz/smoke.cmake`.
