@@ -7,6 +7,8 @@ changes
   documents. `glyphometry-color` writes a glyph as SVG. The colored
   glyphs of 14 fonts equal what HarfBuzz and fontTools read, apart from two
   emoji whose last layers HarfBuzz leaves out. See [color](color.md).
+- read CFF fonts whose font matrix is one over the em rounded to a few
+  digits, such as the OpenType files of Inter. They were rejected.
 - accept the outlines of fonts with COLR, CBDT or sbix, as before for SVG.
   Glyphs that these tables draw are rejected one by one, and
   `Font::stored_outline` gives their outlines all the same. Fonts with black

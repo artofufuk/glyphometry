@@ -232,6 +232,15 @@ void expect(Function f, std::string_view message) {
 void failure_cases() {
     expect<std::runtime_error>([]{Cff face(table({14},{139,139,139,12,30}),1000,2);}, "CID font without FDArray");
     expect<glyphometry::Unsupported>([]{Cff face(table({14}),2048,2);}, "unmatched matrix rejected");
+    // 0.00048828, as fonts store 1/2048, and 0.00049, which is another scale.
+    const Buffer rounded{30,0x0a,0x00,0x04,0x88,0x28,0xff}, other{30,0x0a,0x00,0x04,0x9f};
+    const auto matrix = [](const Buffer& scale) {
+        Buffer dict = scale;
+        append(dict, {139,139}); append(dict, scale); append(dict, {139,139,12,7});
+        return dict;
+    };
+    (void)Cff(table({14},matrix(rounded)),2048,2).outline(1);
+    expect<glyphometry::Unsupported>([&]{Cff face(table({14},matrix(other)),2048,2);}, "other scale rejected");
     expect<glyphometry::Unsupported>([]{Cff(table({139,139,139,139,14}),1000,2).outline(1);}, "legacy composite rejected");
     expect<std::runtime_error>([]{Cff(table({139,139,21,149,5,14}),1000,2).outline(1);}, "incomplete line rejected");
     expect<std::runtime_error>([]{Cff(table({149,149,1,19}),1000,2).outline(1);}, "truncated mask rejected");

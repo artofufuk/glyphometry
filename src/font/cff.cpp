@@ -629,16 +629,21 @@ void check_matrix(const Dict& top, const Dict* font, unsigned upem) {
         if (entry->second.size() != 6) malformed("bad FontMatrix");
         return &entry->second;
     };
-    const Args standard{Rational(1) / upem, 0, 0, Rational(1) / upem, 0, 0};
+    // Fonts store 1/2048 and the like with a few digits, so a scale that
+    // rounds to the em means the em.
+    const auto to_em = [upem](const Args& m) {
+        const auto one = [upem](const Rational& scale) { return abs(scale * upem - 1) <= Rational(1, 10000); };
+        return one(m[0]) && one(m[3]) && m[1] == 0 && m[2] == 0 && m[4] == 0 && m[5] == 0;
+    };
     const auto *outer = find(&top), *inner = find(font);
     bool plain = false;
     if (outer && inner) {
         // Row vectors: the glyph goes through the matrix of its Font DICT first.
         const Args &a = *inner, &b = *outer;
-        plain = Args{a[0]*b[0] + a[1]*b[2], a[0]*b[1] + a[1]*b[3], a[2]*b[0] + a[3]*b[2], a[2]*b[1] + a[3]*b[3],
-                     a[4]*b[0] + a[5]*b[2] + b[4], a[4]*b[1] + a[5]*b[3] + b[5]} == standard;
+        plain = to_em(Args{a[0]*b[0] + a[1]*b[2], a[0]*b[1] + a[1]*b[3], a[2]*b[0] + a[3]*b[2], a[2]*b[1] + a[3]*b[3],
+                     a[4]*b[0] + a[5]*b[2] + b[4], a[4]*b[1] + a[5]*b[3] + b[5]});
     } else if (const auto *only = outer ? outer : inner) {
-        plain = *only == standard;
+        plain = to_em(*only);
     } else {
         plain = upem == 1000;
     }
