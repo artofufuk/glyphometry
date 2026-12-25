@@ -283,6 +283,11 @@ const ScriptShaper &script_shaper(Tag script, Direction direction, std::string_v
     case tag("Taml"):
     case tag("Telu"):
         return own_lookups && chosen_script != "latn" ? indic_shaper() : default_shaper();
+    case tag("Khmr"):
+        return khmer_shaper();
+    case tag("Mymr"):
+        // Fonts with the first tag expect glyphs as they are typed.
+        return own_lookups && chosen_script != "latn" && chosen_script != "mymr" ? myanmar_shaper() : default_shaper();
     default:
         return default_shaper();
     }

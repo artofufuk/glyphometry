@@ -493,7 +493,9 @@ void IndicRun::set_masks(std::size_t base) {
             }
         }
 
-    // ZWNJ keeps the letters before it from taking half forms.
+    // ZWNJ keeps the letters before it from taking half forms, unless a
+    // setting turned those on everywhere.
+    const auto half_bits = half_ & ~plan_.initial_mask();
     for (auto i = start_ + 1; i < end_; ++i) {
         if (!is_joiner(items_[i]))
             continue;
@@ -502,7 +504,7 @@ void IndicRun::set_masks(std::size_t base) {
         do {
             --j;
             if (stops)
-                items_[j].mask &= ~half_;
+                items_[j].mask &= ~half_bits;
         } while (j > start_ && !is_consonant(items_[j]));
     }
 }

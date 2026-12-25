@@ -52,5 +52,7 @@ const ScriptShaper &hebrew_shaper();
 const ScriptShaper &thai_shaper();
 const ScriptShaper &hangul_shaper();
 const ScriptShaper &indic_shaper();
+const ScriptShaper &khmer_shaper();
+const ScriptShaper &myanmar_shaper();
 
 } // namespace glyphometry::layout
