@@ -63,6 +63,7 @@ add_library(glyphometry STATIC
     src/font/container.cpp
     src/font/deflate.cpp
     src/font/sfnt_build.cpp
+    src/shaping/unicode_data.cpp
     src/geometry/gaps.cpp
     src/geometry/paired_clearance.cpp
     src/geometry/geometry.cpp

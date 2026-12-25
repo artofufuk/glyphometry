@@ -2,6 +2,10 @@ changes
 
 0.37.0 (unreleased)
 
+- add character data from Unicode 17 (categories, joining types, syllable
+  roles, canonical decompositions, mirrored shapes), written by
+  `experiments/unicode/tables.py` and used by the shaper. Its license is in
+  `notices/unicode.txt`.
 - read names with `FontNames`, in a language with a fallback, and metrics
   with `FontMetrics` and `GlyphMetrics`, at any location of a variable font:
   line metrics, x-height, underline (MVAR), horizontal and vertical advances
