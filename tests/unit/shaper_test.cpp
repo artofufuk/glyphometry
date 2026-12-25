@@ -4,9 +4,12 @@
 #include <glyphometry/font.hpp>
 #include <glyphometry/shaper.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <optional>
 #include <random>
 #include <stdexcept>
@@ -238,6 +241,29 @@ int main(int argc, char **argv) try {
         const auto run = Shaper{tables}.shape_glyphs(glyphs);
         check(run.size() == glyphs.size() && run.back().y_offset == 0 && run.front().y_offset == -299999,
               "a long cursive chain adds up");
+    }
+
+    // A GSUB written over the one of a font replaces glyph 5 with one that the
+    // font does not have.
+    {
+        std::ifstream file(dejavu, std::ios::binary);
+        std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(file), {}};
+        const FontFace whole{dejavu};
+        const auto old = whole.table("GSUB").value();
+        const auto place = std::search(bytes.begin(), bytes.end(), old.begin(), old.end());
+        const auto gsub = layout_table("liga", {{1, 0, 1, 8, 1, 6, 0xFFFF - 5, 1, 1, 5}});
+        check(place != bytes.end() && gsub.size() < old.size(), "GSUB of the font");
+        std::copy(gsub.begin(), gsub.end(), place);
+        const FontFace face{std::span<const std::uint8_t>(bytes)};
+        const Shaper shaper{face};
+        const std::vector<GlyphId> glyphs{4, 5};
+        bool rejected = false;
+        try {
+            (void)shaper.shape_glyphs(glyphs);
+        } catch (const std::runtime_error &) {
+            rejected = true;
+        }
+        check(rejected, "a substitute outside the font");
     }
 
     // Damaged GSUB, GPOS and GDEF: std::runtime_error or a result, never a crash.

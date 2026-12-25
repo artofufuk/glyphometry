@@ -66,7 +66,9 @@ value.
 
 The fuzz targets for fonts, shaping, outlines and the MCP server each ran
 for a minute under AddressSanitizer and UndefinedBehaviorSanitizer, 110,152
-inputs in total, without a finding.
+inputs in total, without a finding. A later run of the shaping target
+found a damaged font that raised the wrong exception; after the fix
+another 865,781 inputs gave no finding.
 
 All 133 tests pass with GCC 13 in the release build and with Clang 18 under
 AddressSanitizer and UndefinedBehaviorSanitizer. The editor, grid, anchor,

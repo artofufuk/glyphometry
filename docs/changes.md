@@ -13,6 +13,9 @@ changes
   again, or form a ligature beyond the glyphs they match. A chained rule
   may leave out its backtrack or lookahead ClassDef.
 - fix a crash in `Shaper` on a cursive chain through a very long run.
+- `Shaper` made from a face throws `std::runtime_error`, as documented, when
+  a damaged GSUB names a glyph outside the font. It threw
+  `std::out_of_range`, which a caller may not expect.
 - find polynomial roots with integers instead of fractions. Offsetting three
   glyphs of DejaVu Sans takes 0.21 s instead of 4.4 s with the same outlines.
 - fuzz the shaper and the MCP server, and compile the sanitizer preset with

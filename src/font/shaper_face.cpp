@@ -4,6 +4,7 @@
 #include <glyphometry/shaper.hpp>
 
 #include <memory>
+#include <stdexcept>
 
 namespace glyphometry {
 namespace {
@@ -19,7 +20,12 @@ Shaper::Tables face_tables(const FontFace &face) {
     auto coverage = std::make_shared<FontCoverage>(face.coverage());
     t.cmap = [coverage](std::uint32_t c) { return coverage->glyph_id(c); };
     auto keep = std::make_shared<FontFace>(face);
-    t.advance = [keep](GlyphId g) { return keep->default_advance(g); };
+    t.advance = [keep](GlyphId g) {
+        // A damaged GSUB can name glyphs that the font does not have.
+        if (g >= keep->glyph_count())
+            throw std::runtime_error("shaping stopped: a glyph is outside the font");
+        return keep->default_advance(g);
+    };
     return t;
 }
 } // namespace
