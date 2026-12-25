@@ -2,6 +2,8 @@ changes
 
 0.37.0 (unreleased)
 
+- draw glyphs of CID-keyed CFF fonts, such as the CJK fonts of Adobe and
+  Google, and of CFF2 fonts, static or at a location of a variable font.
 - normalize locations with `avar` version 2, whose deltas move an axis by
   the positions of the others. `AxisSpace::independent()` tells such fonts
   apart; range queries, which need independent axes, reject them.

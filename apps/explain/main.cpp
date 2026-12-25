@@ -95,7 +95,9 @@ j::object source(const SourcedOutline &s) {
             {"gid", s.source.gid},
             {"unicode_mappings", j::value_from(s.source.unicode_mappings)},
             {"stored_name", s.source.stored_name ? j::value(*s.source.stored_name) : j::value(nullptr)},
-            {"format", s.source.format == SourceFormat::truetype_glyf ? "truetype_glyf" : "cff1"},
+            {"format", s.source.format == SourceFormat::truetype_glyf ? "truetype_glyf"
+                       : s.source.format == SourceFormat::cff2       ? "cff2"
+                                                                     : "cff1"},
             {"selection", j::object{{"method", ctx.method},
                                     {"script", ctx.script},
                                     {"language", ctx.language},

@@ -1,9 +1,11 @@
 #include "cff.hpp"
+#include "variation_store.hpp"
 #include <glyphometry/font.hpp>
 
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <functional>
 #include <limits>
 #include <map>
 #include <set>
@@ -47,9 +49,11 @@ Bytes from(Bytes data, std::size_t offset) {
     return data.subspan(offset);
 }
 
-Index read_index(Reader& in) {
-    auto count = in.word(2);
+// CFF2 counts the entries of an INDEX with 32 bits, CFF1 with 16.
+Index read_index(Reader& in, unsigned count_size = 2) {
+    auto count = in.word(count_size);
     if (count == 0) return {};
+    if (count > 65536) malformed("INDEX with more than 65536 entries");
     unsigned width = in.byte();
     if (width == 0 || width > 4) malformed("bad INDEX offset size");
     std::vector<std::uint32_t> offsets;
@@ -123,18 +127,42 @@ Rational real_number(Reader& in) {
     return negative ? -value : value;
 }
 
-Dict read_dict(Bytes data) {
+// Private DICTs of CFF2 blend hint values, which stay at their defaults here:
+// `regions` tells how many deltas each value has for a given vsindex.
+struct Cff2Dict {
+    std::function<std::size_t(unsigned vsindex)> regions;
+};
+
+int integer(const Rational& x) {
+    if (denominator(x) != 1 || x < std::numeric_limits<int>::min() ||
+        x > std::numeric_limits<int>::max()) malformed("expected an integer operand");
+    return x.convert_to<int>();
+}
+
+Dict read_dict(Bytes data, const Cff2Dict* cff2 = nullptr) {
     Reader in(data);
     Dict out;
     Args values;
     while (in.more()) {
         unsigned b = in.byte();
-        if (b <= 21) {
+        if (cff2 && b == 23) { // blend: n defaults, then the deltas of each
+            if (values.empty()) malformed("blend without a count");
+            const int n = integer(values.back());
+            values.pop_back();
+            const auto index = out.find(22);
+            const auto regions = cff2->regions(index == out.end() || index->second.empty()
+                                                   ? 0 : static_cast<unsigned>(integer(index->second[0])));
+            const auto operands = static_cast<std::size_t>(std::max(n, 0)) * (regions + 1);
+            if (n < 1 || operands > values.size()) malformed("blend operand count");
+            values.resize(values.size() - operands + static_cast<std::size_t>(n));
+            continue;
+        }
+        if (b <= 21 || (cff2 && b <= 24)) {
             if (b == 12) b = 0x0c00 + in.byte();
             if (!out.emplace(b, std::move(values)).second) malformed("duplicate DICT operator");
             values.clear();
         } else {
-            if (values.size() >= 48) malformed("DICT operand stack full");
+            if (values.size() >= (cff2 ? 513u : 48u)) malformed("DICT operand stack full");
             if (b == 29) values.emplace_back(std::bit_cast<std::int32_t>(in.word(4)));
             else if (b == 30) values.push_back(real_number(in));
             else values.push_back(compact_int(in, b));
@@ -142,12 +170,6 @@ Dict read_dict(Bytes data) {
     }
     if (!values.empty()) malformed("unfinished DICT");
     return out;
-}
-
-int integer(const Rational& x) {
-    if (denominator(x) != 1 || x < std::numeric_limits<int>::min() ||
-        x > std::numeric_limits<int>::max()) malformed("expected an integer operand");
-    return x.convert_to<int>();
 }
 
 unsigned offset(const Rational& x) {
@@ -208,9 +230,65 @@ std::vector<std::string> glyph_names(Bytes table, unsigned where, std::size_t co
     return result;
 }
 
+// The FDSelect array: which Font DICT each glyph takes its subroutines from.
+class FontSelect {
+    Bytes data_{};
+    unsigned format_ = 0;
+    std::size_t glyphs_ = 0, ranges_ = 0;
+
+    unsigned width() const { return format_ == 4 ? 4 : 2; }
+    std::size_t first(std::size_t range) const {
+        Reader in(from(data_, range * (width() + width() / 2)));
+        return in.word(width());
+    }
+public:
+    FontSelect() = default;
+    FontSelect(Bytes table, std::size_t glyphs, std::size_t fonts) : glyphs_(glyphs) {
+        Reader in(table);
+        format_ = in.byte();
+        if (format_ == 0) {
+            data_ = in.take(glyphs);
+        } else if (format_ == 3 || format_ == 4) {
+            ranges_ = in.word(width());
+            data_ = in.take(ranges_ * (width() + width() / 2) + width());
+            if (!ranges_ || first(0) != 0 || first(ranges_) != glyphs) malformed("FDSelect ranges");
+            for (std::size_t i = 0; i < ranges_; ++i)
+                if (first(i) >= first(i + 1)) malformed("FDSelect ranges");
+        } else {
+            malformed("unknown FDSelect format");
+        }
+        const auto items = ranges_ ? ranges_ : glyphs;
+        for (std::size_t i = 0; i < items; ++i)
+            if (font_at(i) >= fonts) malformed("FDSelect names a missing Font DICT");
+    }
+    unsigned operator[](std::size_t glyph) const {
+        if (!ranges_) return glyphs_ ? font_at(glyph) : 0;
+        std::size_t low = 0, high = ranges_;
+        while (high - low > 1) {
+            const auto middle = (low + high) / 2;
+            (first(middle) <= glyph ? low : high) = middle;
+        }
+        return font_at(low);
+    }
+private:
+    unsigned font_at(std::size_t item) const {
+        if (!ranges_) return data_[item];
+        Reader in(from(data_, item * (width() + width() / 2) + width()));
+        return in.word(width() / 2);
+    }
+};
+
+// Variation of CFF2 charstrings at one location.
+struct Blend {
+    const sfnt::VariationStore* store;
+    std::span<const Rational> scalars; // one per region
+    unsigned vsindex;                  // the default of the Private DICT
+};
+
 class CharString {
     const Index& local_;
     const Index& global_;
+    const Blend* blend_; // null in CFF1
     Outline shape_;
     Contour contour_;
     Point point_{};
@@ -220,12 +298,17 @@ class CharString {
     Args stack_;
     std::array<std::optional<Rational>, 32> storage_{};
     std::size_t hints_ = 0, operations_ = 0, segments_ = 0;
+    unsigned vsindex_ = 0;
 
     void count(bool ok) const {
         if (!ok) malformed("incorrect Type 2 operand count");
     }
     void push(Rational value) {
-        if (stack_.size() >= 48) malformed("Type 2 operand stack full");
+        if (stack_.size() >= (blend_ ? 513u : 48u)) malformed("Type 2 operand stack full");
+        if (blend_) {
+            stack_.push_back(std::move(value));
+            return;
+        }
         // A result outside the fixed number grid can round differently across interpreters.
         Rational scaled = value * 65536;
         if (denominator(scaled) != 1 || scaled < std::numeric_limits<std::int32_t>::min() ||
@@ -240,8 +323,25 @@ class CharString {
         return v;
     }
     void width(bool present) {
-        if (!width_read_ && present) stack_.erase(stack_.begin());
+        // CFF2 keeps widths in hmtx alone.
+        if (!blend_ && !width_read_ && present) stack_.erase(stack_.begin());
         width_read_ = true;
+    }
+    // Replaces n values and their deltas, one per region, with n sums.
+    void blend() {
+        const int n = integer(pop());
+        const auto regions = blend_->store ? blend_->store->regions_of(vsindex_) : std::vector<unsigned>{};
+        const auto count = static_cast<std::size_t>(std::max(n, 0));
+        if (n < 1 || count * (regions.size() + 1) > stack_.size()) malformed("blend operand count");
+        const auto start = stack_.size() - count * (regions.size() + 1);
+        auto delta = start + count;
+        for (std::size_t i = 0; i < count; ++i)
+            for (const auto region : regions) {
+                const auto& scalar = blend_->scalars[region];
+                const auto& value = stack_[delta++];
+                if (scalar != 0 && value != 0) stack_[start + i] += scalar * value;
+            }
+        stack_.resize(start + count);
     }
     void close() {
         if (!contour_.empty()) {
@@ -454,13 +554,28 @@ class CharString {
                 if (finished_) return;
                 continue;
             }
+            case 15:
+                if (!blend_) throw Unsupported("Unsupported Type 2 drawing operator");
+                if (!blend_->store) malformed("vsindex without a variation store");
+                vsindex_ = offset(pop());
+                (void)blend_->store->regions_of(vsindex_);
+                break;
+            case 16:
+                if (!blend_) throw Unsupported("Unsupported Type 2 drawing operator");
+                blend();
+                continue;
             case 11:
+                if (blend_) malformed("CFF2 has no return operator");
                 if (depth == 0) malformed("return outside subroutine");
                 return;
-            case 12:
-                escaped(in.byte());
+            case 12: {
+                const auto op = in.byte();
+                if (blend_ && (op < 34 || op > 37)) malformed("arithmetic operator in CFF2");
+                escaped(op);
                 continue;
+            }
             case 14:
+                if (blend_) malformed("CFF2 has no endchar operator");
                 width(stack_.size() == 1 || stack_.size() == 5);
                 if (stack_.size() == 4) throw Unsupported("Legacy CFF composite endchar");
                 count(stack_.empty());
@@ -471,19 +586,72 @@ class CharString {
             }
             stack_.clear();
         }
-        malformed("unterminated charstring or subroutine");
+        // Charstrings and subroutines of CFF2 end with their data.
+        if (!blend_) malformed("unterminated charstring or subroutine");
+        if (depth == 0) close();
     }
 public:
-    CharString(const Index& local, const Index& global, unsigned upem)
-        : local_(local), global_(global) { shape_.units_per_em = upem; }
+    CharString(const Index& local, const Index& global, unsigned upem, const Blend* blend = nullptr)
+        : local_(local), global_(global), blend_(blend), vsindex_(blend ? blend->vsindex : 0) {
+        shape_.units_per_em = upem;
+    }
     Outline read(Bytes code) { interpret(code, 0); return std::move(shape_); }
 };
+// The Private DICT that a Top or Font DICT names, with its subroutines.
+struct Private {
+    Index subroutines;
+    unsigned vsindex = 0;
+};
+
+Private read_private(Bytes table, const Dict& owner, const Cff2Dict* cff2 = nullptr) {
+    Private out;
+    const auto entry = owner.find(18);
+    if (entry == owner.end()) return out;
+    if (entry->second.size() != 2) malformed("bad Private DICT descriptor");
+    const auto bytes = from(table, offset(entry->second[1]));
+    const unsigned size = offset(entry->second[0]);
+    if (size > bytes.size()) malformed("truncated Private DICT");
+    const auto dictionary = read_dict(bytes.first(size), cff2);
+    if (dictionary.contains(19)) {
+        Reader in(from(bytes, field(dictionary, 19, 0)));
+        out.subroutines = read_index(in, cff2 ? 4 : 2);
+    }
+    out.vsindex = field(dictionary, 22, 0);
+    return out;
+}
+
+// The combined FontMatrix has to map design units straight to the em.
+void check_matrix(const Dict& top, const Dict* font, unsigned upem) {
+    const auto find = [](const Dict* dict) -> const Args* {
+        if (!dict) return nullptr;
+        const auto entry = dict->find(0x0c07);
+        if (entry == dict->end()) return nullptr;
+        if (entry->second.size() != 6) malformed("bad FontMatrix");
+        return &entry->second;
+    };
+    const Args standard{Rational(1) / upem, 0, 0, Rational(1) / upem, 0, 0};
+    const auto *outer = find(&top), *inner = find(font);
+    bool plain = false;
+    if (outer && inner) {
+        // Row vectors: the glyph goes through the matrix of its Font DICT first.
+        const Args &a = *inner, &b = *outer;
+        plain = Args{a[0]*b[0] + a[1]*b[2], a[0]*b[1] + a[1]*b[3], a[2]*b[0] + a[3]*b[2], a[2]*b[1] + a[3]*b[3],
+                     a[4]*b[0] + a[5]*b[2] + b[4], a[4]*b[1] + a[5]*b[3] + b[5]} == standard;
+    } else if (const auto *only = outer ? outer : inner) {
+        plain = *only == standard;
+    } else {
+        plain = upem == 1000;
+    }
+    if (!plain) throw Unsupported("CFF font matrix outside the common design-unit frame");
+}
 } // namespace
 
 struct Cff::Impl {
     std::vector<std::uint8_t> storage;
-    Index glyphs, local, global;
-    std::vector<std::string> names;
+    Index glyphs, global;
+    std::vector<Private> fonts; // one, or one per Font DICT of a CID-keyed font
+    FontSelect select;
+    std::vector<std::string> names; // empty in a CID-keyed font
     unsigned upem;
 
     Impl(Bytes input, unsigned units, std::size_t count)
@@ -501,40 +669,97 @@ struct Cff::Impl {
         auto strings = read_index(in);
         global = read_index(in);
         auto top = read_dict(top_index[0]);
-        if (top.contains(0x0c1e)) throw Unsupported("CID-keyed CFF outlines");
         if (top.contains(0x0c14) || field(top, 0x0c06, 2) != 2)
             throw Unsupported("Synthetic or non-Type 2 CFF outlines");
-        const Args standard_matrix{Rational(1)/upem, 0, 0, Rational(1)/upem, 0, 0};
-        auto matrix = top.find(0x0c07);
-        if ((matrix == top.end() && upem != 1000) ||
-            (matrix != top.end() && matrix->second != standard_matrix))
-            throw Unsupported("CFF font matrix outside the common design-unit frame");
         if (!top.contains(17)) malformed("missing CharStrings");
         Reader char_reader(from(table, field(top,17,0)));
         glyphs = read_index(char_reader);
         if (!count || glyphs.size() != count) malformed("CFF and maxp glyph counts differ");
-        names = glyph_names(table, field(top,15,0), count, strings);
-        auto priv = top.find(18);
-        if (priv != top.end()) {
-            if (priv->second.size() != 2) malformed("bad Private DICT descriptor");
-            auto bytes = from(table, offset(priv->second[1]));
-            unsigned size = offset(priv->second[0]);
-            if (size > bytes.size()) malformed("truncated Private DICT");
-            auto dictionary = read_dict(bytes.first(size));
-            if (dictionary.contains(19)) {
-                Reader sub_reader(from(bytes, field(dictionary,19,0)));
-                local = read_index(sub_reader);
-            }
+        if (!top.contains(0x0c1e)) { // ROS
+            check_matrix(top, nullptr, upem);
+            names = glyph_names(table, field(top,15,0), count, strings);
+            fonts.push_back(read_private(table, top));
+            return;
         }
+        if (!top.contains(0x0c24) || !top.contains(0x0c25)) malformed("CID-keyed font without FDArray or FDSelect");
+        Reader array(from(table, field(top, 0x0c24, 0)));
+        for (const auto entry : read_index(array)) {
+            const auto font = read_dict(entry);
+            check_matrix(top, &font, upem);
+            fonts.push_back(read_private(table, font));
+        }
+        select = FontSelect(from(table, field(top, 0x0c25, 0)), count, fonts.size());
     }
 };
 
 Cff::Cff(Bytes data, unsigned units, std::size_t count)
     : impl_(std::make_shared<Impl>(data, units, count)) {}
 const std::vector<std::string>& Cff::names() const { return impl_->names; }
-bool Cff::has_stored_names() const { return true; }
+bool Cff::has_stored_names() const { return !impl_->names.empty(); }
 Outline Cff::outline(std::uint16_t gid) const {
     if (gid >= impl_->glyphs.size()) throw std::out_of_range("CFF glyph ID");
-    return CharString(impl_->local, impl_->global, impl_->upem).read(impl_->glyphs[gid]);
+    const auto& font = impl_->fonts[impl_->select[gid]];
+    return CharString(font.subroutines, impl_->global, impl_->upem).read(impl_->glyphs[gid]);
+}
+
+struct Cff2::Impl {
+    std::vector<std::uint8_t> storage;
+    Index glyphs, global;
+    std::vector<Private> fonts;
+    FontSelect select;
+    std::optional<sfnt::VariationStore> store;
+    unsigned upem, axes;
+
+    Impl(Bytes input, unsigned units, std::size_t count, unsigned axis_count)
+        : storage(input.begin(), input.end()), upem(units), axes(axis_count) {
+        Bytes table(storage);
+        Reader header(table);
+        if (header.byte() != 2) throw Unsupported("CFF2 table version");
+        (void)header.byte(); // minor versions add fields at the end
+        const unsigned length = header.byte(), top_size = header.word(2);
+        if (length < 5 || upem == 0) malformed("invalid header");
+        Reader in(from(table, length));
+        const Cff2Dict options{[this](unsigned vsindex) {
+            if (!store) malformed("blend without a variation store");
+            return store->regions_of(vsindex).size();
+        }};
+        const auto top = read_dict(in.take(top_size), &options);
+        global = read_index(in, 4);
+        if (const auto matrix = top.find(0x0c07); matrix != top.end())
+            check_matrix(top, nullptr, upem);
+        if (top.contains(24)) {
+            if (!axes) malformed("variation store in a font without axes");
+            // The 16-bit length before the store is too short for large stores,
+            // so the store's own offsets decide.
+            store.emplace(sfnt::Bytes{from(table, field(top, 24, 0) + std::size_t{2})}, axes, "CFF2");
+        }
+        if (!top.contains(17) || !top.contains(0x0c24)) malformed("missing CharStrings or FDArray");
+        Reader char_reader(from(table, field(top, 17, 0)));
+        glyphs = read_index(char_reader, 4);
+        if (!count || glyphs.size() != count) malformed("CFF2 and maxp glyph counts differ");
+        Reader array(from(table, field(top, 0x0c24, 0)));
+        for (const auto entry : read_index(array, 4))
+            fonts.push_back(read_private(table, read_dict(entry, &options), &options));
+        if (fonts.empty()) malformed("empty FDArray");
+        if (top.contains(0x0c25))
+            select = FontSelect(from(table, field(top, 0x0c25, 0)), count, fonts.size());
+        else if (fonts.size() != 1)
+            malformed("several Font DICTs without FDSelect");
+    }
+};
+
+Cff2::Cff2(Bytes data, unsigned units, std::size_t count, unsigned axes)
+    : impl_(std::make_shared<Impl>(data, units, count, axes)) {}
+Outline Cff2::outline(std::uint16_t gid, std::span<const Rational> normalized) const {
+    if (gid >= impl_->glyphs.size()) throw std::out_of_range("CFF2 glyph ID");
+    if (normalized.size() != impl_->axes)
+        throw std::invalid_argument("Expected one normalized coordinate per variation axis");
+    std::vector<Rational> scalars;
+    if (impl_->store)
+        for (unsigned r = 0; r < impl_->store->region_count(); ++r)
+            scalars.push_back(sfnt::tuple_scalar(impl_->store->support(r), normalized));
+    const auto& font = impl_->fonts[impl_->select[gid]];
+    const Blend blend{impl_->store ? &*impl_->store : nullptr, scalars, font.vsindex};
+    return CharString(font.subroutines, impl_->global, impl_->upem, &blend).read(impl_->glyphs[gid]);
 }
 } // namespace glyphometry::detail

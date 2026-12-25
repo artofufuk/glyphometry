@@ -1,5 +1,6 @@
 #include "cff.hpp"
 #include <glyphometry/font.hpp>
+#include <array>
 #include <iostream>
 #include <string_view>
 
@@ -96,6 +97,132 @@ void fixed_coordinates_and_contours() {
     check(path.contours[1][0].front()==Point{17*half,14}, "next moveto is relative to previous endpoint");
 }
 
+// Three glyphs of a CID-keyed font. The second and third call local
+// subroutine 0 of different Font DICTs.
+Buffer cid_table(const Buffer& select, const Buffer& matrix = {}) {
+    Buffer prefix{1,0,4,4};
+    append(prefix, index({{'C','I','D'}}));
+    const auto chars = index({{14}, {149,139,21,32,10,14}, {149,139,21,32,10,14}});
+    const auto top = [&](unsigned chars_at, unsigned select_at, unsigned array_at) {
+        Buffer dict{139,139,139,12,30};
+        append(dict, matrix);
+        dict_integer(dict, chars_at); dict.push_back(17);
+        dict_integer(dict, select_at); append(dict, {12,37});
+        dict_integer(dict, array_at); append(dict, {12,36});
+        return index({dict});
+    };
+    const auto chars_at = static_cast<unsigned>(prefix.size() + top(0,0,0).size() + 2 + 2);
+    const auto select_at = static_cast<unsigned>(chars_at + chars.size());
+    const auto private_at = static_cast<unsigned>(select_at + select.size());
+    // Each Private DICT is two bytes and its Subrs INDEX follows.
+    Buffer privates{141,19};
+    append(privates, index({{159,139,5,11}}));
+    const auto second = static_cast<unsigned>(private_at + privates.size());
+    append(privates, {141,19});
+    append(privates, index({{139,159,5,11}}));
+    const auto font_dict = [](unsigned at) {
+        Buffer dict{141};
+        dict_integer(dict, at); dict.push_back(18);
+        return dict;
+    };
+    append(prefix, top(chars_at, select_at, static_cast<unsigned>(private_at + privates.size())));
+    append(prefix, {0,0,0,0}); // empty String and Global Subr INDEX
+    append(prefix, chars); append(prefix, select); append(prefix, privates);
+    append(prefix, index({font_dict(private_at), font_dict(second)}));
+    return prefix;
+}
+
+void cid_keyed() {
+    for (const auto& select : {Buffer{0,0,0,1}, Buffer{3,0,2,0,0,0,0,2,1,0,3},
+                               Buffer{4,0,0,0,2,0,0,0,0,0,0,0,0,0,2,0,1,0,0,0,3}}) {
+        const Cff face(cid_table(select), 1000, 3);
+        check(!face.has_stored_names() && face.outline(0).contours.empty(), "CID-keyed font");
+        check(face.outline(1).contours[0][0] == glyphometry::Segment{{10,0},{30,0}}, "first Font DICT");
+        check(face.outline(2).contours[0][0] == glyphometry::Segment{{10,0},{10,20}}, "second Font DICT");
+    }
+    for (const auto& select : {Buffer{0,0,0,2}, Buffer{3,0,1,0,1,0,0,3}, Buffer{3,0,2,0,0,0,0,0,1,0,3}, Buffer{9,0,0,0}}) {
+        bool rejected = false;
+        try { (void)Cff(cid_table(select), 1000, 3); } catch (const std::runtime_error&) { rejected = true; }
+        check(rejected, "FDSelect outside the font");
+    }
+}
+
+// CFF2: indexes count with 32 bits, DICT operators are the same.
+Buffer index2(const std::vector<Buffer>& items) {
+    auto data = index(items);
+    data.insert(data.begin(), 2, 0);
+    return data;
+}
+
+void words(Buffer& out, std::initializer_list<int> values) {
+    for (const int v : values) {
+        out.push_back(static_cast<std::uint8_t>(v >> 8));
+        out.push_back(static_cast<std::uint8_t>(v));
+    }
+}
+
+// One axis with a region up to 1 and one down to -1. Subtable 0 blends both,
+// subtable 1 the second alone.
+Buffer cff2_table(const Buffer& glyph) {
+    const auto chars = index2({{}, glyph});
+    Buffer store;
+    words(store, {0, 1, 0, 16, 2, 0, 32, 0, 42}); // length, then the store
+    words(store, {1, 2, 0, 16384, 16384, -16384, -16384, 0});
+    words(store, {0, 0, 2, 0, 1, 0, 0, 1, 1});
+    const auto array = [](unsigned at) {
+        Buffer dict{145}; // Private DICT of 6 bytes
+        dict_integer(dict, at); dict.push_back(18);
+        return index2({dict});
+    };
+    const auto top = [](unsigned chars_at, unsigned array_at, unsigned store_at) {
+        Buffer dict;
+        dict_integer(dict, chars_at); dict.push_back(17);
+        dict_integer(dict, array_at); append(dict, {12,36});
+        dict_integer(dict, store_at); dict.push_back(24);
+        return dict;
+    };
+    const auto chars_at = static_cast<unsigned>(5 + top(0,0,0).size() + 4);
+    const auto array_at = static_cast<unsigned>(chars_at + chars.size());
+    const auto store_at = static_cast<unsigned>(array_at + array(0).size());
+    Buffer out{2,0,5,0,static_cast<std::uint8_t>(top(0,0,0).size())};
+    append(out, top(chars_at, array_at, store_at));
+    append(out, {0,0,0,0}); // empty Global Subr INDEX
+    append(out, chars);
+    append(out, array(static_cast<unsigned>(store_at + store.size())));
+    append(out, store);
+    append(out, {149,144,145,140,23,6}); // Private DICT with a blended BlueValues
+    return out;
+}
+
+void blended_outlines() {
+    using glyphometry::Rational;
+    using glyphometry::detail::Cff2;
+    const auto at = [](const Cff2& face, const Rational& x) { return face.outline(1, std::array{x}); };
+    // From (10, 0) a line of 20 + 8a - 4b, where a and b are the two regions.
+    const Cff2 face(cff2_table({149,139,21, 159,147,135,140,16,139,5}), 1000, 2, 1);
+    check(face.outline(0, std::array{Rational(1)}).contours.empty(), "empty charstring");
+    check(at(face, 0).contours[0][0] == glyphometry::Segment{{10,0},{30,0}}, "default outline");
+    check(at(face, Rational(1, 3)).contours[0][0].back() == Point{Rational(98, 3), 0}, "first region, exact");
+    check(at(face, Rational(-1, 2)).contours[0][0].back() == Point{28, 0}, "second region");
+    check(at(face, 1).contours[0].size() == 2, "contour closed without an operator");
+    // vsindex 1 leaves one delta per value: -4 on the negative side.
+    const Cff2 other(cff2_table({140,15, 149,139,21, 159,135,140,16,139,5}), 1000, 2, 1);
+    check(at(other, 1).contours[0][0].back() == Point{30, 0} && at(other, -1).contours[0][0].back() == Point{26, 0},
+          "vsindex");
+    for (const auto& glyph : {Buffer{149,139,21,159,139,5,14}, Buffer{149,139,21,159,140,12,10,139,5},
+                              Buffer{159,147,140,16}, Buffer{141,15}}) {
+        bool rejected = false;
+        try { (void)at(Cff2(cff2_table(glyph), 1000, 2, 1), 1); } catch (const std::runtime_error&) { rejected = true; }
+        check(rejected, "charstring that CFF2 does not allow");
+    }
+    const auto whole = cff2_table({149,139,21, 159,147,135,140,16,139,5});
+    for (std::size_t n = 0; n < whole.size(); ++n) {
+        bool rejected = false;
+        try { (void)Cff2(std::span(whole).first(n), 1000, 2, 1); } catch (const std::runtime_error&) { rejected = true; }
+        check(rejected, "cut CFF2");
+    }
+}
+
 template<class E, class Function>
 void expect(Function f, std::string_view message) {
     try { f(); } catch (const E&) { return; }
@@ -103,7 +230,7 @@ void expect(Function f, std::string_view message) {
 }
 
 void failure_cases() {
-    expect<glyphometry::Unsupported>([]{Cff face(table({14},{139,139,139,12,30}),1000,2);}, "CID rejected");
+    expect<std::runtime_error>([]{Cff face(table({14},{139,139,139,12,30}),1000,2);}, "CID font without FDArray");
     expect<glyphometry::Unsupported>([]{Cff face(table({14}),2048,2);}, "unmatched matrix rejected");
     expect<glyphometry::Unsupported>([]{Cff(table({139,139,139,139,14}),1000,2).outline(1);}, "legacy composite rejected");
     expect<std::runtime_error>([]{Cff(table({139,139,21,149,5,14}),1000,2).outline(1);}, "incomplete line rejected");
@@ -117,6 +244,8 @@ int main() {
         subroutines_and_masks();
         flex_and_alternating_curves();
         fixed_coordinates_and_contours();
+        cid_keyed();
+        blended_outlines();
         failure_cases();
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';

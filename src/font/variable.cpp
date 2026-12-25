@@ -1,6 +1,7 @@
 #include <glyphometry/variable.hpp>
 #include "advance_fit.hpp"
 #include "axes.hpp"
+#include "cff.hpp"
 #include "comparison_limits.hpp"
 #include "grid.hpp"
 #include "hvar.hpp"
@@ -289,18 +290,36 @@ Rational expand(const Program &program, std::span<const Rational> location, sfnt
 } // namespace
 
 struct VariableFont::Impl {
+    struct TrueType {
+        sfnt::VariableTables tables;
+        sfnt::Gvar gvar;
+    };
     Font source;
-    sfnt::VariableTables tables;
     AxisSpace space;
-    sfnt::Gvar gvar;
+    std::optional<TrueType> truetype;
+    std::optional<detail::Cff2> cff2;
     std::optional<sfnt::Hvar> advances;
     std::vector<Domain> domains;
 
-    explicit Impl(const Font &font)
-        : source(font), tables(sfnt::VariableReader::open(source)), space(sfnt::read_axes(tables.fvar, tables.avar)),
-          gvar(tables.gvar, static_cast<unsigned>(space.axes().size()), static_cast<unsigned>(source.glyph_count())) {
-        if (tables.hvar)
-            advances.emplace(*tables.hvar, static_cast<unsigned>(space.axes().size()));
+    static AxisSpace read_space(const Font &font) {
+        const auto fvar = sfnt::VariableReader::table(font, "fvar");
+        if (!font.is_variable() || !fvar)
+            throw Unsupported("Expected a variable font with fvar, and gvar or CFF2");
+        return sfnt::read_axes(*fvar, sfnt::VariableReader::table(font, "avar"));
+    }
+
+    explicit Impl(const Font &font) : source(font), space(read_space(source)) {
+        const auto axes = static_cast<unsigned>(space.axes().size());
+        const auto glyphs = source.glyph_count();
+        const auto outlines = sfnt::VariableReader::table(source, "CFF2");
+        if (outlines && !sfnt::VariableReader::table(source, "glyf")) {
+            cff2.emplace(outlines->data, source.units_per_em(), glyphs, axes);
+        } else {
+            const auto tables = sfnt::VariableReader::open(source);
+            truetype.emplace(TrueType{tables, sfnt::Gvar(tables.gvar, axes, static_cast<unsigned>(glyphs))});
+        }
+        if (const auto hvar = sfnt::VariableReader::table(source, "HVAR"))
+            advances.emplace(*hvar, axes);
         domains.reserve(space.axes().size());
         // Cross-axis deltas can move an axis beyond the side of its user range.
         for (const auto &a : space.axes())
@@ -312,6 +331,13 @@ struct VariableFont::Impl {
     void check_id(GlyphId id) const {
         if (id >= source.glyph_count())
             throw std::out_of_range("Glyph ID is outside the font inventory");
+    }
+
+    // Tuple programs exist for gvar alone; CFF2 blends operands instead.
+    const TrueType &programs() const {
+        if (!truetype)
+            throw Unsupported("Variation programs of glyphs need TrueType outlines");
+        return *truetype;
     }
 };
 
@@ -336,7 +362,8 @@ const AxisSpace &VariableFont::space() const noexcept { return impl_->space; }
 
 VariableGlyph VariableFont::glyph(GlyphId id) const {
     impl_->check_id(id);
-    Compiler<Program> compiler{impl_->tables, impl_->gvar};
+    const auto &source = impl_->programs();
+    Compiler<Program> compiler{source.tables, source.gvar};
     auto result = std::make_shared<VariableGlyph::Impl>();
     result->id = id;
     result->upem = font().units_per_em();
@@ -364,7 +391,8 @@ sfnt::GridGlyph compile_grid(const sfnt::VariableTables &tables, const sfnt::Gva
 } // namespace
 
 FixedGlyph VariableFont::fixed_glyph(GlyphId id, unsigned ppem_scale) const {
-    return FixedGlyph(compile_grid(impl_->tables, impl_->gvar, impl_->domains, font().units_per_em(), id, ppem_scale),
+    const auto &source = impl_->programs();
+    return FixedGlyph(compile_grid(source.tables, source.gvar, impl_->domains, font().units_per_em(), id, ppem_scale),
                       ppem_scale);
 }
 
@@ -489,7 +517,7 @@ void FixedFont::trace_boxes(std::span<const GlyphId> ids, std::span<const std::i
 }
 
 Outline VariableFont::outline(GlyphId id, const std::map<std::string, Rational> &coordinates) const {
-    return glyph(id).at(space().normalize_tags(coordinates));
+    return outline_at(id, space().normalize_tags(coordinates));
 }
 
 VariableGlyph::VariableGlyph(std::shared_ptr<const Impl> impl) : impl_(std::move(impl)) {}
@@ -530,6 +558,14 @@ Rational phantom_advance(const Font &font, GlyphId id, const Program &program, c
 
 } // namespace
 
+Outline VariableFont::outline_at(GlyphId id, std::span<const Rational> normalized) const {
+    if (!impl_->cff2)
+        return glyph(id).at(normalized);
+    impl_->check_id(id);
+    check_location(impl_->domains, normalized);
+    return impl_->cff2->outline(id, normalized);
+}
+
 Rational VariableFont::advance(GlyphId id, const std::map<std::string, Rational> &coordinates) const {
     return advance_at(id, space().normalize_tags(coordinates));
 }
@@ -538,6 +574,8 @@ Rational VariableFont::advance_at(GlyphId id, std::span<const Rational> normaliz
     check_location(impl_->domains, normalized);
     if (impl_->advances)
         return font().default_advance(id) + impl_->advances->advance_delta(id, normalized);
+    if (impl_->cff2) // without phantom points only HVAR can vary an advance
+        return font().default_advance(id);
     Rational delta = 0;
     const auto base = phantom_advance(font(), id, glyph(id).impl_->root, [&](const auto &support, const Rational &d) {
         delta += sfnt::tuple_scalar(support, normalized) * d;
@@ -566,9 +604,10 @@ AdvanceFitResult VariableFont::fit_advances(std::span<const GlyphId> run, const 
             const auto add = [&](std::span<const sfnt::TupleAxis> support, const Rational &delta) {
                 sweep.delta(support, delta * count);
             };
-            if (impl_->advances) {
+            if (impl_->advances || impl_->cff2) {
                 sweep.baseline(Rational(font().default_advance(id)) * count);
-                impl_->advances->visit_deltas(id, add);
+                if (impl_->advances)
+                    impl_->advances->visit_deltas(id, add);
             } else {
                 const auto compiled = glyph(id);
                 budget.visit(compiled.evaluation_work());

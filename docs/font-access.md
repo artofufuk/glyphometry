@@ -141,8 +141,8 @@ table extents, glyph count and units per em. Other directories are
 checked when selected. The selected cmap is validated when calling
 `coverage()`. The returned coverage owns its index and can outlive
 the face. This interface supports SFNT metadata and Unicode selection
-for TrueType, CFF1 and CFF2. Outline support remains limited to static
-and variable TrueType and the supported static CFF1 subset.
+for TrueType, CFF1 and CFF2. Outlines are drawn from static and variable
+TrueType, CFF with names or CIDs, and static and variable CFF2.
 
 `face.standalone()` returns an owned sfnt. A standalone input keeps
 its original bytes. For TTC or OTC input, the extractor rewrites

@@ -301,6 +301,7 @@ struct Font::Impl {
     mutable std::vector<std::string> names;
     mutable bool stored = false;
     std::optional<detail::Cff> cff;
+    std::optional<detail::Cff2> cff2;
     sfnt::GlyphOffsets offsets;
     sfnt::Bearings bearings;
     std::vector<bool> svg;
@@ -309,6 +310,13 @@ struct Font::Impl {
         if (id >= count) throw std::out_of_range("Glyph ID is outside the font inventory");
         if (!limited.empty()) throw Unsupported(limited);
         if (!svg.empty() && svg[id]) throw Unsupported("Glyph has an SVG description");
+    }
+
+    // Outlines at the default location, which CFF tables hold for all glyphs.
+    std::optional<Outline> cff_outline(GlyphId id) const {
+        if (cff) return cff->outline(id);
+        if (cff2) return cff2->outline(id, {});
+        return std::nullopt;
     }
 
     Bytes table(std::string_view tag) const {
@@ -354,7 +362,11 @@ struct Font::Impl {
                 cff.emplace(table("CFF ").data, upem, count);
                 if (cff->has_stored_names() && cff->names().size() != count) invalid("glyph name count");
             } catch (const Unsupported& e) { limited = e.what(); }
-        } else if (limited.empty()) limited = "Static TrueType or CFF outlines required";
+        } else if (tables.contains("CFF2") && limited.empty()) {
+            try {
+                cff2.emplace(table("CFF2").data, upem, count, 0);
+            } catch (const Unsupported& e) { limited = e.what(); }
+        } else if (limited.empty()) limited = "TrueType or CFF outlines required";
 
         if ((!cff || !cff->has_stored_names()) && tables.contains("post"))
             post.read(table("post"), count);
@@ -455,16 +467,18 @@ struct Font::Impl {
     }
 };
 
+std::optional<Bytes> sfnt::VariableReader::table(const Font &font, std::string_view tag) {
+    const auto &source = *font.impl_;
+    if (const auto *entry = source.tables.find(tag))
+        return source.bytes.slice(entry->offset, entry->length);
+    return std::nullopt;
+}
+
 sfnt::VariableTables sfnt::VariableReader::open(const Font &font) {
     const auto &source = *font.impl_;
     if (!font.is_variable())
         throw Unsupported("Expected a variable TrueType font with fvar, glyf and gvar");
-    const auto find = [&](std::string_view tag) -> std::optional<Bytes> {
-        if (const auto *entry = source.tables.find(tag))
-            return source.bytes.slice(entry->offset, entry->length);
-        return std::nullopt;
-    };
-    return variation_tables(find, {source.offsets, source.bearings});
+    return variation_tables([&](std::string_view tag) { return table(font, tag); }, {source.offsets, source.bearings});
 }
 
 sfnt::VariableTables sfnt::VariableReader::open(const FontFace &face) {
@@ -523,7 +537,7 @@ const std::string& Font::sha256() const {
 
 Outline Font::outline(GlyphId id) const {
     impl_->check_glyph(id);
-    if (impl_->cff) return impl_->cff->outline(id);
+    if (auto outline = impl_->cff_outline(id)) return std::move(*outline);
     return impl_->glyf_outline(id);
 }
 SourcedOutline Font::sourced_outline(GlyphId id, SelectionContext selection) const {
@@ -534,14 +548,14 @@ SourcedOutline Font::sourced_outline(GlyphId id, SelectionContext selection) con
     source.selection = std::move(selection);
     source.sha256 = sha256();
     source.gid = id;
-    source.format = impl_->cff ? SourceFormat::cff1 : SourceFormat::truetype_glyf;
+    source.format = impl_->cff ? SourceFormat::cff1 : impl_->cff2 ? SourceFormat::cff2 : SourceFormat::truetype_glyf;
     if (has_stored_names()) source.stored_name = names().at(id);
     for (const auto& [mapping, gid] : mappings())
         if (gid == id) source.unicode_mappings.push_back(mapping);
     ComponentGraph graph;
     Outline outline;
-    if (impl_->cff) {
-        outline = impl_->cff->outline(id);
+    if (auto stored = impl_->cff_outline(id)) {
+        outline = std::move(*stored);
     } else {
         graph.evidence = GraphEvidence::simple_glyph;
         outline = impl_->glyf_outline(id, &graph);

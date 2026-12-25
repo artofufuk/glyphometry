@@ -3,6 +3,8 @@
 #include "sfnt_reader.hpp"
 #include <glyphometry/font.hpp>
 
+#include <string_view>
+
 namespace glyphometry::sfnt {
 
 struct Bearings {
@@ -23,6 +25,7 @@ struct VariableTables {
 };
 
 struct VariableReader {
+    static std::optional<Bytes> table(const Font &font, std::string_view tag);
     static VariableTables open(const Font &font);
     static VariableTables open(const FontFace &face);
 };

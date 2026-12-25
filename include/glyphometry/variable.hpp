@@ -125,12 +125,16 @@ public:
 
     [[nodiscard]] const Font &font() const noexcept;
     [[nodiscard]] const AxisSpace &space() const noexcept;
+    // Programs exist for gvar outlines. With CFF2 outlines these two throw
+    // Unsupported; use outline() or outline_at().
     [[nodiscard]] VariableGlyph glyph(GlyphId id) const;
     // Compile directly for the grid when no rational outline is needed.
     [[nodiscard]] FixedGlyph fixed_glyph(GlyphId id, unsigned ppem_scale = 1) const;
 
     // User coordinates by axis tag. Missing axes take their defaults.
     [[nodiscard]] Outline outline(GlyphId id, const std::map<std::string, Rational> &coordinates = {}) const;
+    // At normalized, post-avar coordinates in fvar order. Exact for gvar and CFF2.
+    [[nodiscard]] Outline outline_at(GlyphId id, std::span<const Rational> normalized) const;
     // Horizontal advance from HVAR if present, otherwise from gvar phantom points.
     [[nodiscard]] Rational advance(GlyphId id, const std::map<std::string, Rational> &coordinates = {}) const;
     [[nodiscard]] Rational advance_at(GlyphId id, std::span<const Rational> normalized) const;

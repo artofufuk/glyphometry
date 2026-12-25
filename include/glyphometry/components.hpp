@@ -16,7 +16,7 @@ struct Affine {
 };
 Affine compose(const Affine &outer, const Affine &inner);
 
-enum class SourceFormat { truetype_glyf, cff1, host_snapshot };
+enum class SourceFormat { truetype_glyf, cff1, host_snapshot, cff2 };
 enum class GraphEvidence { stored_components, simple_glyph, unavailable, host_attestation };
 struct SelectionContext {
     std::string method = "explicit_gid";
