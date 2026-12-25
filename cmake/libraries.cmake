@@ -60,6 +60,8 @@ add_library(glyphometry STATIC
     src/shaping/arabic.cpp
     src/shaping/fallback.cpp
     src/shaping/glyph_run.cpp
+    src/shaping/indic.cpp
+    src/shaping/lookalike_vowels.cpp
     src/shaping/lookup_engine.cpp
     src/shaping/normalization.cpp
     src/shaping/plan.cpp
@@ -69,6 +71,7 @@ add_library(glyphometry STATIC
     src/shaping/shaper.cpp
     src/shaping/shaper_face.cpp
     src/shaping/substitution.cpp
+    src/shaping/syllables.cpp
     src/shaping/text.cpp
     src/shaping/unicode_data.cpp
     src/geometry/gaps.cpp

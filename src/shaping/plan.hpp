@@ -61,8 +61,10 @@ class ShapePlan {
     bool has_positioning(std::string_view tag) const { return find_feature(1, tag).has_value(); }
     // Whether GPOS serves the script at all.
     bool uses_positioning() const { return tables_[1] != nullptr; }
-    // Lookups of GSUB that the feature brings in.
-    std::vector<std::size_t> substitution_lookups(std::string_view tag) const;
+    // The script whose lookups apply, as the font names it. Empty if none.
+    std::string_view chosen_substitution_script() const { return chosen_scripts_[0]; }
+    // Whether a lookup of the feature takes the glyphs as its whole input.
+    bool would_substitute(std::string_view tag, std::span<const GlyphId> glyphs, bool without_context) const;
 
     // For the shapers of scripts, which list their features in order.
     void add(std::string_view tag, unsigned flags = 0, unsigned value = 1);

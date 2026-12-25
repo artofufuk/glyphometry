@@ -14,6 +14,9 @@ class Substitution : public LookupEngine {
     Substitution(GlyphRun &run, const LayoutTable &gsub) : LookupEngine(run, gsub) {}
 
     void apply_lookup(const LookupUse &use);
+    // Whether a lookup has the glyphs as its whole input.
+    static bool takes(const Gdef &gdef, const LayoutTable &gsub, std::size_t lookup, std::span<const GlyphId> glyphs,
+                      bool without_context);
 
   private:
     unsigned last_ligature_ = 0;

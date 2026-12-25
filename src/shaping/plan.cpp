@@ -3,6 +3,7 @@
 #include "positioning.hpp"
 #include "script_shaper.hpp"
 #include "scripts.hpp"
+#include "substitution.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -69,12 +70,14 @@ std::optional<std::size_t> ShapePlan::find_feature(int table, std::string_view t
     return std::nullopt;
 }
 
-std::vector<std::size_t> ShapePlan::substitution_lookups(std::string_view tag) const {
+bool ShapePlan::would_substitute(std::string_view tag, std::span<const GlyphId> glyphs, bool without_context) const {
     const auto feature = find_feature(0, tag);
-    if (!feature)
-        return {};
+    if (!feature || !mask(tag))
+        return false;
     const auto &lookups = tables_[0]->feature_lookups(*feature, shaper_.font_.location);
-    return {lookups.begin(), lookups.end()};
+    return std::any_of(lookups.begin(), lookups.end(), [&](std::size_t lookup) {
+        return Substitution::takes(Gdef{shaper_.gdef_}, *tables_[0], lookup, glyphs, without_context);
+    });
 }
 
 void ShapePlan::add(std::string_view tag, unsigned flags, unsigned value) {

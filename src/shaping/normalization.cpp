@@ -28,8 +28,8 @@ std::uint8_t reordered_class(char32_t c, std::uint8_t canonical) {
         return 27;
     case 27: case 28: case 29: case 30: case 31: case 32:
         return static_cast<std::uint8_t>(canonical + 1);
-    case 84: case 91: // Telugu length marks stay in place
-        return 0;
+    case 84: case 91: // Telugu length marks stand before the virama
+        return canonical == 84 ? 4 : 5;
     case 103: // Thai sara u and uu stand before the virama
         return 3;
     case 130: // Tibetan vowels above stand behind those below

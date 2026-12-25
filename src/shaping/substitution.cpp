@@ -23,7 +23,23 @@ void Substitution::apply_lookup(const LookupUse &use) {
     }
 }
 
+bool Substitution::takes(const Gdef &gdef, const LayoutTable &gsub, std::size_t lookup,
+                         std::span<const GlyphId> glyphs, bool without_context) {
+    std::vector<Item> items(glyphs.size());
+    for (std::size_t i = 0; i < glyphs.size(); ++i) {
+        items[i].glyph = glyphs[i]; // without a class, so that no flag skips it
+        items[i].mask = ~Mask{0};
+    }
+    GlyphRun run(gdef, {});
+    run.items = std::move(items);
+    Substitution substitution(run, gsub);
+    substitution.trial_ = without_context ? Trial::no_context : Trial::any_context;
+    return substitution.apply(LookupUse(gsub, lookup), 0);
+}
+
 bool Substitution::apply_subtable(const LookupUse &use, std::size_t st, std::size_t i, int depth) {
+    if (trial_ != Trial::off && (use.lookup->type <= 3 || use.lookup->type == reverse_chained_type))
+        return run_.size() == 1 && covered(st, run_.items[i].glyph);
     switch (use.lookup->type) {
     case 1:
         return single(st, i);
@@ -123,6 +139,11 @@ bool Substitution::ligature(const LookupUse &use, std::size_t st, std::size_t i)
         b_.require(rest.at, rest.count * 2);
         std::vector<std::size_t> matched{i};
         if (match_input(use, rest, {GlyphTest::Kind::glyph}, matched)) {
+            if (trial_ != Trial::off) {
+                if (matched.size() == run_.size())
+                    return true;
+                continue;
+            }
             if (matched.size() == 1)
                 substitute(i, b_.u16(at));
             else

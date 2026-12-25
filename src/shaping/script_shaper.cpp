@@ -258,7 +258,7 @@ const ScriptShaper &hangul_shaper() {
 }
 
 const ScriptShaper &script_shaper(Tag script, Direction direction, std::string_view chosen_script) {
-    const bool own_lookups = chosen_script != "DFLT" && chosen_script != "dflt" && !chosen_script.empty();
+    const bool own_lookups = chosen_script != "DFLT";
     switch (script) {
     case tag("Arab"):
     case tag("Syrc"):
@@ -273,6 +273,16 @@ const ScriptShaper &script_shaper(Tag script, Direction direction, std::string_v
         return thai_shaper();
     case tag("Hang"):
         return hangul_shaper();
+    case tag("Beng"):
+    case tag("Deva"):
+    case tag("Gujr"):
+    case tag("Guru"):
+    case tag("Knda"):
+    case tag("Mlym"):
+    case tag("Orya"):
+    case tag("Taml"):
+    case tag("Telu"):
+        return own_lookups && chosen_script != "latn" ? indic_shaper() : default_shaper();
     default:
         return default_shaper();
     }

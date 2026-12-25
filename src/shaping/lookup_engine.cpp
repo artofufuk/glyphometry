@@ -149,6 +149,9 @@ LookupEngine::Rule LookupEngine::read_rule(std::size_t at, bool chained, bool li
 bool LookupEngine::match_rule(const LookupUse &use, std::size_t i, const Rule &rule,
                               const RuleTests &tests, std::vector<std::size_t> &matched) const {
     matched.assign(1, i);
+    if (trial_ != Trial::off)
+        return rule.input.count + 1 == run_.size() && match_input(use, rule.input, tests.input, matched) &&
+               (trial_ == Trial::any_context || (rule.before.count == 0 && rule.after.count == 0));
     return match_input(use, rule.input, tests.input, matched) &&
            match_after(use, matched.back(), rule.after, tests.after) &&
            match_before(use, i, rule.before, tests.before);
@@ -223,7 +226,8 @@ bool LookupEngine::apply_context(const LookupUse &use, std::size_t st, std::size
     }
     if (!rule)
         return false;
-    apply_records(use, rule->records, std::move(matched), depth);
+    if (trial_ == Trial::off)
+        apply_records(use, rule->records, std::move(matched), depth);
     return true;
 }
 

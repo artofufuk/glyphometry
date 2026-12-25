@@ -21,6 +21,9 @@ class LookupEngine {
     GlyphRun &run_;
     const LayoutTable &table_;
     const Bytes b_;
+    // When set, lookups only tell whether they take the whole run as their
+    // input. Context around it is ignored, or must be absent.
+    enum class Trial { off, any_context, no_context } trial_ = Trial::off;
     // Where the lookup continues after the last subtable that applied.
     std::size_t next_ = 0;
 
