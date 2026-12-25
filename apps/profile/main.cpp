@@ -233,6 +233,94 @@ std::string csv(const j::value &v) {
   }
   return quoted + '"';
 }
+void check_identity(const Font &font, const j::object &profile, const j::object &parts) {
+  if (profile.at("schema") != "glyphometry.tr-profile/1" ||
+      profile.at("id") != "tr-morphology/1" ||
+      profile.at("selection") != "preferred_static_cmap" ||
+      profile.at("normalization") != "raw_design_units" ||
+      parts.at("schema") != "glyphometry.parts/1" ||
+      string(parts.at("font_sha256")) != font.sha256())
+    throw std::invalid_argument("Incompatible profile or font identity");
+}
+MeasureLimits read_limits(const j::object &budget) {
+  MeasureLimits limits;
+  limits.max_depth = manifest_io::natural<unsigned>(budget.at("area_depth"));
+  limits.curve_depth = manifest_io::natural<unsigned>(budget.at("curve_depth"));
+  limits.max_cells = manifest_io::natural<std::size_t>(budget.at("max_cells"));
+  limits.max_work = manifest_io::natural<std::size_t>(budget.at("max_work"));
+  if (limits.max_depth > 8 || limits.curve_depth > 4 ||
+      limits.max_cells > 16385 || limits.max_work > 2000000)
+    throw std::invalid_argument("Profile budget exceeds maximum");
+  return limits;
+}
+void check_unit(const j::object &def) {
+  static const std::map<std::string,std::string> units{
+    {"area","font_unit^2"},{"visible_added","font_unit^2"},{"width_ratio","ratio"},
+    {"height_ratio","ratio"},{"area_ratio","ratio"},{"bbox_fill","ratio"},
+    {"descender_ratio","ratio"},{"alternate_reference_pending","ratio"},
+    {"base_difference","font_unit"},{"horizontal_spacing","font_unit"},
+    {"vertical_gap","font_unit"},{"section_unavailable","font_unit"},
+    {"connection_unknown","relation"}};
+  if (string(def.at("unit")) != units.at(string(def.at("operation"))))
+    throw std::invalid_argument("Measurement unit disagrees with operation");
+}
+// The fields that every row of a report repeats.
+struct Source {
+  const Font &font;
+  const j::value &profile;
+  const std::string &profile_sha256, &parts_sha256;
+};
+j::object make_row(const Source &from, const j::object &def, const Selection &a,
+                   const std::optional<Selection> &b, const Value &value) {
+  j::object row{{"profile", from.profile},
+                {"definition", def.at("id")},
+                {"group", def.at("area")},
+                {"operation", def.at("operation")},
+                {"font_sha256", from.font.sha256()},
+                {"units_per_em", from.font.units_per_em()},
+                {"profile_sha256", from.profile_sha256},
+                {"parts_sha256", from.parts_sha256},
+                {"context", "preferred_static_cmap"},
+                {"selection", a.record},
+                {"reference", b ? j::value(b->record) : j::value(nullptr)},
+                {"unit", def.at("unit")},
+                {"status", value.status},
+                {"lower", nullptr},
+                {"upper", nullptr},
+                {"interval_width", nullptr},
+                {"verification", value.proof ? "verified"
+                                 : value.status == "area_certificate_rejected"
+                                     ? "rejected"
+                                     : "not_run"},
+                {"area_certificate",
+                 value.proof ? j::value(*value.proof) : j::value(nullptr)}};
+  if (value.interval) {
+    row["lower"] = value.interval->lower.str();
+    row["upper"] = value.interval->upper.str();
+    row["interval_width"] =
+        Rational(value.interval->upper - value.interval->lower).str();
+    row["status"] =
+        value.interval->lower == value.interval->upper ? "exact" : "bounded";
+  }
+  return row;
+}
+void write_csv(std::ostream &out, const j::array &rows) {
+  const std::vector<std::string> fields{
+      "profile",        "definition",     "group",
+      "operation",      "font_sha256",    "units_per_em",
+      "context",        "selection",      "reference",
+      "unit",           "status",         "lower",
+      "upper",          "interval_width", "verification",
+      "profile_sha256", "parts_sha256",   "area_certificate"};
+  for (std::size_t i = 0; i < fields.size(); ++i)
+    out << (i ? "," : "") << fields[i];
+  out << '\n';
+  for (const auto &v : rows) {
+    for (std::size_t i = 0; i < fields.size(); ++i)
+      out << (i ? "," : "") << csv(v.at(fields[i]));
+    out << '\n';
+  }
+}
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -243,38 +331,18 @@ int main(int argc, char **argv) try {
   std::string definition_hash, parts_hash;
   const auto profile = manifest(argv[2], definition_hash),
              parts = manifest(argv[3], parts_hash);
-  if (profile.at("schema") != "glyphometry.tr-profile/1" ||
-      profile.at("id") != "tr-morphology/1" ||
-      profile.at("selection") != "preferred_static_cmap" ||
-      profile.at("normalization") != "raw_design_units" ||
-      parts.at("schema") != "glyphometry.parts/1" ||
-      string(parts.at("font_sha256")) != font.sha256())
-    throw std::invalid_argument("Incompatible profile or font identity");
+  check_identity(font, profile, parts);
   const auto &budget = profile.at("budget").as_object();
-  MeasureLimits limits;
-  limits.max_depth = manifest_io::natural<unsigned>(budget.at("area_depth"));
-  limits.curve_depth = manifest_io::natural<unsigned>(budget.at("curve_depth"));
-  limits.max_cells = manifest_io::natural<std::size_t>(budget.at("max_cells"));
-  limits.max_work = manifest_io::natural<std::size_t>(budget.at("max_work"));
-  if (limits.max_depth > 8 || limits.curve_depth > 4 ||
-      limits.max_cells > 16385 || limits.max_work > 2000000)
-    throw std::invalid_argument("Profile budget exceeds maximum");
+  const auto limits = read_limits(budget);
   Inputs inputs(font, parts.at("assignments").as_object());
   Evaluator evaluate(limits, font.sha256(), definition_hash + "/" + parts_hash);
+  const Source source{font, profile.at("id"), definition_hash, parts_hash};
   j::array rows;
   std::size_t observed = 0;
   std::set<std::string> seen;
   for (const auto &item : profile.at("rows").as_array()) {
     const auto &def = item.as_object();
-    static const std::map<std::string,std::string> units{
-      {"area","font_unit^2"},{"visible_added","font_unit^2"},{"width_ratio","ratio"},
-      {"height_ratio","ratio"},{"area_ratio","ratio"},{"bbox_fill","ratio"},
-      {"descender_ratio","ratio"},{"alternate_reference_pending","ratio"},
-      {"base_difference","font_unit"},{"horizontal_spacing","font_unit"},
-      {"vertical_gap","font_unit"},{"section_unavailable","font_unit"},
-      {"connection_unknown","relation"}};
-    if (string(def.at("unit")) != units.at(string(def.at("operation"))))
-      throw std::invalid_argument("Measurement unit disagrees with operation");
+    check_unit(def);
     if (!seen.insert(string(def.at("id"))).second || seen.size() > 1024)
       throw std::invalid_argument("Invalid profile inventory");
     auto a = inputs.get(def.at("select"));
@@ -283,38 +351,8 @@ int main(int argc, char **argv) try {
       b = inputs.get(*ref);
     auto value =
         evaluate.apply(string(def.at("operation")), a, b ? &*b : nullptr);
-    j::object row{{"profile", profile.at("id")},
-                  {"definition", def.at("id")},
-                  {"group", def.at("area")},
-                  {"operation", def.at("operation")},
-                  {"font_sha256", font.sha256()},
-                  {"units_per_em", font.units_per_em()},
-                  {"profile_sha256", definition_hash},
-                  {"parts_sha256", parts_hash},
-                  {"context", "preferred_static_cmap"},
-                  {"selection", a.record},
-                  {"reference", b ? j::value(b->record) : j::value(nullptr)},
-                  {"unit", def.at("unit")},
-                  {"status", value.status},
-                  {"lower", nullptr},
-                  {"upper", nullptr},
-                  {"interval_width", nullptr},
-                  {"verification", value.proof ? "verified"
-                                   : value.status == "area_certificate_rejected"
-                                       ? "rejected"
-                                       : "not_run"},
-                  {"area_certificate",
-                   value.proof ? j::value(*value.proof) : j::value(nullptr)}};
-    if (value.interval) {
-      ++observed;
-      row["lower"] = value.interval->lower.str();
-      row["upper"] = value.interval->upper.str();
-      row["interval_width"] =
-          Rational(value.interval->upper - value.interval->lower).str();
-      row["status"] =
-          value.interval->lower == value.interval->upper ? "exact" : "bounded";
-    }
-    rows.push_back(std::move(row));
+    observed += value.interval.has_value();
+    rows.push_back(make_row(source, def, a, b, value));
   }
   std::string format = argv[4];
   if (format == "json") {
@@ -329,21 +367,7 @@ int main(int argc, char **argv) try {
                   {"rows", std::move(rows)}};
     std::cout << j::serialize(doc) << '\n';
   } else if (format == "csv") {
-    const std::vector<std::string> fields{
-        "profile",        "definition",     "group",
-        "operation",      "font_sha256",    "units_per_em",
-        "context",        "selection",      "reference",
-        "unit",           "status",         "lower",
-        "upper",          "interval_width", "verification",
-        "profile_sha256", "parts_sha256",   "area_certificate"};
-    for (std::size_t i = 0; i < fields.size(); ++i)
-      std::cout << (i ? "," : "") << fields[i];
-    std::cout << '\n';
-    for (const auto &v : rows) {
-      for (std::size_t i = 0; i < fields.size(); ++i)
-        std::cout << (i ? "," : "") << csv(v.at(fields[i]));
-      std::cout << '\n';
-    }
+    write_csv(std::cout, rows);
   } else
     throw std::invalid_argument("Expected json or csv");
   return std::cout ? 0 : 2;

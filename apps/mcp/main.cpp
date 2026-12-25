@@ -73,125 +73,149 @@ void export_report(const Report &report, const fs::path &out) {
     if (!report.ttf.empty())
         write(out / "font.ttf", reinterpret_cast<const char *>(report.ttf.data()), report.ttf.size());
 }
-} // namespace
 
-int main(int argc, char **argv) try {
-    Fonts fonts;
+constexpr auto help =
+    "glyphometry-mcp --describe  Print the active tool and prompt catalogue as JSON.\n"
+    "glyphometry-mcp --require-preflight  Only export_checked can return design files.\n"
+    "glyphometry-mcp [--font alias=path]... [--project project.json] [--request tool.json --out new-directory]\n"
+#ifdef GLYPHOMETRY_TYQ
+    "Optional signed fonts: --tyq alias=path tyq1Address[@sha256]\n"
+    "Fixed PNG and owner only: --proof-only STAMPED_FONT tyq1Address[@sha256] TEXT\n"
+    "Dual approval: --approved-preview FONT CHECKPOINT TICKET PROOF.gmp TEXT\n"
+#endif
+    ;
+
+struct Options {
+    bool help = false, describe = false;
+    bool checked = false; // Only export_checked returns design files.
     Profile profile = Profile::studio;
-    bool checked = false;
+    fs::path request, out, project;
+    Fonts fonts;
 #ifdef GLYPHOMETRY_TYQ
     Publications publications;
     std::optional<ProofOnly> restricted;
 #endif
-    fs::path request, out, project;
-    bool describe = false;
+};
+
+void parse_options(Options &o, int argc, char **argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string_view option(argv[i]);
         if (option == "--help") {
-            std::cout << "glyphometry-mcp --describe  Print the active tool and prompt catalogue as JSON.\n";
-            std::cout << "glyphometry-mcp --require-preflight  Only export_checked can return design files.\n";
-            std::cout << "glyphometry-mcp [--font alias=path]... [--project project.json] [--request tool.json --out new-directory]\n";
-#ifdef GLYPHOMETRY_TYQ
-            std::cout << "Optional signed fonts: --tyq alias=path tyq1Address[@sha256]\n";
-            std::cout << "Fixed PNG and owner only: --proof-only STAMPED_FONT tyq1Address[@sha256] TEXT\n";
-            std::cout << "Dual approval: --approved-preview FONT CHECKPOINT TICKET PROOF.gmp TEXT\n";
-#endif
-            return 0;
+            o.help = true;
+            return;
         }
-        if (option == "--require-preflight" && !checked) {
-            checked = true;
+        if (option == "--require-preflight" && !o.checked) {
+            o.checked = true;
             continue;
         }
-        if (option == "--describe" && !describe) {
-            describe = true;
+        if (option == "--describe" && !o.describe) {
+            o.describe = true;
             continue;
         }
         if (++i == argc)
             throw std::invalid_argument("Missing option value");
         if (option == "--font")
-            bind_font(fonts, argv[i]);
+            bind_font(o.fonts, argv[i]);
 #ifdef GLYPHOMETRY_TYQ
-        else if (option == "--approved-preview" && !restricted && i + 4 < argc) {
-            restricted.emplace(argv[i], argv[i+1], argv[i+2], argv[i+3], argv[i+4]);
-            profile = Profile::approved_preview;
+        else if (option == "--approved-preview" && !o.restricted && i + 4 < argc) {
+            o.restricted.emplace(argv[i], argv[i + 1], argv[i + 2], argv[i + 3], argv[i + 4]);
+            o.profile = Profile::approved_preview;
             i += 4;
-        } else if (option == "--proof-only" && !restricted && i + 2 < argc) {
-            restricted.emplace(argv[i], argv[i+1], argv[i+2]);
-            profile = Profile::proof_only;
+        } else if (option == "--proof-only" && !o.restricted && i + 2 < argc) {
+            o.restricted.emplace(argv[i], argv[i + 1], argv[i + 2]);
+            o.profile = Profile::proof_only;
             i += 2;
         } else if (option == "--tyq") {
             if (i + 1 >= argc)
                 throw std::invalid_argument("Supply a trusted key after the TYQ binding");
-            publications.bind(argv[i], argv[i + 1]);
-            profile = Profile::publications;
+            o.publications.bind(argv[i], argv[i + 1]);
+            o.profile = Profile::publications;
             ++i;
         }
 #endif
-        else if (option == "--project" && project.empty() && *argv[i])
-            project = argv[i];
-        else if (option == "--request" && request.empty() && *argv[i])
-            request = argv[i];
-        else if (option == "--out" && out.empty() && *argv[i])
-            out = argv[i];
+        else if (option == "--project" && o.project.empty() && *argv[i])
+            o.project = argv[i];
+        else if (option == "--request" && o.request.empty() && *argv[i])
+            o.request = argv[i];
+        else if (option == "--out" && o.out.empty() && *argv[i])
+            o.out = argv[i];
         else
             throw std::invalid_argument("Invalid or duplicate option");
     }
+}
+
+// The options that cannot be used together, and the profile they select.
+void check_options(Options &o) {
 #ifdef GLYPHOMETRY_TYQ
-    if (restricted && (!project.empty() || !fonts.empty() || !publications.empty()))
+    if (o.restricted && (!o.project.empty() || !o.fonts.empty() || !o.publications.empty()))
         throw std::invalid_argument("Use a restricted preview without project, font or TYQ bindings");
 #endif
-    if (checked) {
-        if (profile != Profile::studio)
+    if (o.checked) {
+        if (o.profile != Profile::studio)
             throw std::invalid_argument("Use --require-preflight only with an editable studio");
-        profile = Profile::checked;
+        o.profile = Profile::checked;
     }
-    const auto active_tools = [&] {
-        auto tools = catalogue();
+}
+
+j::array active_tools(const Options &o) {
 #ifdef GLYPHOMETRY_TYQ
-        if (restricted)
-            return restricted->tools();
-        publications.advertise(tools);
+    if (o.restricted)
+        return o.restricted->tools();
 #endif
-        if (checked) {
-            for (auto it = tools.begin(); it != tools.end();) {
-                if (direct_export(string(it->as_object().at("name"))))
-                    it = tools.erase(it);
-                else
-                    ++it;
-            }
+    auto tools = catalogue();
+#ifdef GLYPHOMETRY_TYQ
+    o.publications.advertise(tools);
+#endif
+    if (o.checked) {
+        for (auto it = tools.begin(); it != tools.end();) {
+            if (direct_export(string(it->as_object().at("name"))))
+                it = tools.erase(it);
+            else
+                ++it;
         }
-        return tools;
-    };
-    if (describe) {
-        if (!request.empty() || !out.empty() || !project.empty())
-            throw std::invalid_argument("Use --describe without a project, request or output path");
-        std::cout << j::serialize(describe_server(active_tools(), profile)) << '\n';
+    }
+    return tools;
+}
+} // namespace
+
+int main(int argc, char **argv) try {
+    Options o;
+    parse_options(o, argc, argv);
+    if (o.help) {
+        std::cout << help;
         return 0;
     }
-    Studio studio(fonts);
+    check_options(o);
+    if (o.describe) {
+        if (!o.request.empty() || !o.out.empty() || !o.project.empty())
+            throw std::invalid_argument("Use --describe without a project, request or output path");
+        std::cout << j::serialize(describe_server(active_tools(o), o.profile)) << '\n';
+        return 0;
+    }
+    Studio studio(o.fonts);
     const auto dispatch = [&](std::string_view name, const j::object &args, std::stop_token stop) {
-        if (checked && direct_export(name))
+        if (o.checked && direct_export(name))
             throw std::invalid_argument("Use preflight_export and export_checked in this studio");
 #ifdef GLYPHOMETRY_TYQ
-        if (restricted)
-            return restricted->call(name, args);
-        if (auto report = publications.call(name, args))
+        if (o.restricted)
+            return o.restricted->call(name, args);
+        if (auto report = o.publications.call(name, args))
             return std::move(*report);
 #endif
         return studio.call(name, args, stop);
     };
-    if (!project.empty())
-        request_file(dispatch, project, true);
-    if (!request.empty() || !out.empty()) {
-        if (request.empty() || out.empty())
+    if (!o.project.empty())
+        request_file(dispatch, o.project, true);
+    if (!o.request.empty() || !o.out.empty()) {
+        if (o.request.empty() || o.out.empty())
             throw std::invalid_argument("Use --request and --out together");
-        export_report(request_file(dispatch, request, false), out);
+        export_report(request_file(dispatch, o.request, false), o.out);
         return 0;
     }
     std::cin.tie(nullptr);
-    return serve(std::cin, std::cout, active_tools(), [&](std::string_view name, const j::object &args, std::stop_token stop) {
+    return serve(std::cin, std::cout, active_tools(o), [&](std::string_view name, const j::object &args, std::stop_token stop) {
         return result(dispatch(name, args, stop));
-    }, profile);
+    }, o.profile);
 } catch (const std::exception &e) {
     std::cerr << "glyphometry-mcp: " << e.what() << '\n';
     return 1;

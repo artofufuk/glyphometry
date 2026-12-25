@@ -76,6 +76,67 @@ void usage() {
         "Guarded copy verification requires an expiring approval.\n"
         "TRUST is the lowercase tyq1 address optionally followed by @SHA256.\n";
 }
+
+void publish(int argc, char **argv, bool pipe) {
+    const auto project = load_json(argv[3], 1024 * 1024);
+    fields(project, {"name", "arguments"});
+    check(string(project.at("name")) == "open_design", "Expected a saved studio project");
+    const auto design = read_design(object(project.at("arguments")), true);
+    validate_design(design, {});
+    auto rules = program(argv[4]);
+    const auto encrypted = g::read_bytes(argv[2], g::key_record_size);
+    g::Bytes bytes;
+    g::PublicKey pub;
+    {
+        const g::SigningKey key(encrypted, g::Password{}.read(pipe, false));
+        pub = key.public_key();
+        std::optional<g::VerifiedFont> previous;
+        if (argc == 8)
+            previous.emplace(open_tyq(argv[7], g::address(pub)));
+        bytes = g::publish(design, std::move(rules), pub, [&](auto data) { return key.sign(data); },
+                           previous ? &*previous : nullptr);
+    }
+    const auto verified = g::VerifiedFont::open(bytes, pub);
+    g::save(argv[5], bytes.data(), bytes.size());
+    std::cout << j::serialize(describe(verified)) << '\n';
+}
+
+// stamp writes the record into the font, attest saves it beside the font.
+void sign_owner(char **argv, bool pipe) {
+    const auto source = g::read_bytes(argv[4], g::max_font_bytes);
+    const auto font = bytes_of(source);
+    g::PublicKey publisher;
+    g::Bytes record;
+    {
+        const auto encrypted = g::read_bytes(argv[2], g::key_record_size);
+        const g::SigningKey key(encrypted, g::Password{}.read(pipe, false));
+        publisher = key.public_key();
+        record = ownership::issue(font, argv[3], publisher, [&](auto data) { return key.sign(data); });
+    }
+    const auto trust = g::address(publisher);
+    const bool stamp = std::string_view(argv[1]) == "stamp";
+    if (stamp)
+        record = ownership::embed(font, record, publisher);
+    const auto report = stamp ? verify_owner(record, trust) : verify_owner(font, trust, record);
+    g::save(argv[5], record.data(), record.size());
+    std::cout << j::serialize(report) << '\n';
+}
+
+void check_chain(int argc, char **argv) {
+    check(argc <= 67, "Expected up to 64 linked publications");
+    const std::string_view trust(argv[2]);
+    const auto publisher = trust.substr(0, trust.find('@'));
+    auto last = open_tyq(argv[3], publisher);
+    check(last.parent_sha256().empty(), "The chain must begin with a root");
+    j::array path{last.sha256()};
+    for (int i = 4; i < argc; ++i) {
+        auto next = open_tyq(argv[i], i + 1 == argc ? trust : publisher);
+        check(next.follows(last), "Missing, reordered or unrelated publication");
+        path.emplace_back(next.sha256());
+        last = std::move(next);
+    }
+    std::cout << j::serialize(j::object{{"publisher", publisher}, {"chain", std::move(path)}}) << '\n';
+}
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -101,47 +162,11 @@ int main(int argc, char **argv) try {
         return 0;
     }
     if (command == "publish" && (argc == 6 || (argc == 8 && std::string_view(argv[6]) == "--previous"))) {
-        const auto project = load_json(argv[3], 1024 * 1024);
-        fields(project, {"name", "arguments"});
-        check(string(project.at("name")) == "open_design", "Expected a saved studio project");
-        const auto design = read_design(object(project.at("arguments")), true);
-        validate_design(design, {});
-        auto rules = program(argv[4]);
-        const auto encrypted = g::read_bytes(argv[2], g::key_record_size);
-        g::Bytes bytes;
-        g::PublicKey pub;
-        {
-            const g::SigningKey key(encrypted, g::Password{}.read(pipe, false));
-            pub = key.public_key();
-            std::optional<g::VerifiedFont> previous;
-            if (argc == 8)
-                previous.emplace(open_tyq(argv[7], g::address(pub)));
-            bytes = g::publish(design, std::move(rules), pub, [&](auto data) { return key.sign(data); },
-                               previous ? &*previous : nullptr);
-        }
-        const auto verified = g::VerifiedFont::open(bytes, pub);
-        g::save(argv[5], bytes.data(), bytes.size());
-        std::cout << j::serialize(describe(verified)) << '\n';
+        publish(argc, argv, pipe);
         return 0;
     }
     if ((command == "stamp" || command == "attest") && argc == 6) {
-        const auto source = g::read_bytes(argv[4], g::max_font_bytes);
-        const auto font = bytes_of(source);
-        g::PublicKey publisher;
-        g::Bytes record;
-        {
-            const auto encrypted = g::read_bytes(argv[2], g::key_record_size);
-            const g::SigningKey key(encrypted, g::Password{}.read(pipe, false));
-            publisher = key.public_key();
-            record = ownership::issue(font, argv[3], publisher, [&](auto data) { return key.sign(data); });
-        }
-        const auto trust = g::address(publisher);
-        const bool stamp = command == "stamp";
-        if (stamp)
-            record = ownership::embed(font, record, publisher);
-        const auto report = stamp ? verify_owner(record, trust) : verify_owner(font, trust, record);
-        g::save(argv[5], record.data(), record.size());
-        std::cout << j::serialize(report) << '\n';
+        sign_owner(argv, pipe);
         return 0;
     }
     check(!pipe, "This command does not accept password input");
@@ -152,19 +177,7 @@ int main(int argc, char **argv) try {
         return 0;
     }
     if (command == "chain" && argc >= 5) {
-        check(argc <= 67, "Expected up to 64 linked publications");
-        const std::string_view trust(argv[2]);
-        const auto publisher = trust.substr(0, trust.find('@'));
-        auto last = open_tyq(argv[3], publisher);
-        check(last.parent_sha256().empty(), "The chain must begin with a root");
-        j::array path{last.sha256()};
-        for (int i = 4; i < argc; ++i) {
-            auto next = open_tyq(argv[i], i + 1 == argc ? trust : publisher);
-            check(next.follows(last), "Missing, reordered or unrelated publication");
-            path.emplace_back(next.sha256());
-            last = std::move(next);
-        }
-        std::cout << j::serialize(j::object{{"publisher", publisher}, {"chain", std::move(path)}}) << '\n';
+        check_chain(argc, argv);
         return 0;
     }
     if (command == "verify" && argc == 4) {
