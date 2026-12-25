@@ -47,6 +47,8 @@ class ScriptShaper {
 const ScriptShaper &script_shaper(Tag script, Direction direction, std::string_view chosen_script);
 
 const ScriptShaper &default_shaper();
+// Leaves characters and marks to the font.
+const ScriptShaper &plain_shaper();
 const ScriptShaper &arabic_shaper();
 const ScriptShaper &hebrew_shaper();
 const ScriptShaper &thai_shaper();

@@ -242,6 +242,17 @@ const ScriptShaper &default_shaper() {
     return shaper;
 }
 
+const ScriptShaper &plain_shaper() {
+    static const auto shaper = [] {
+        ScriptShaper plain;
+        plain.zero_marks = ScriptShaper::ZeroMarks::never;
+        plain.places_marks = false;
+        plain.normalization = ScriptShaper::Normalization::none;
+        return plain;
+    }();
+    return shaper;
+}
+
 const ScriptShaper &hebrew_shaper() {
     static const HebrewShaper shaper;
     return shaper;

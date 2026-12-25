@@ -18,6 +18,9 @@ changes
   Glyphs that these tables draw are rejected one by one, and
   `Font::stored_outline` gives their outlines all the same. Fonts with black
   and white bitmaps besides their outlines are read as if they had none.
+- apply Apple's `morx` table in `Shaper`: rearrangement, contextual and other
+  substitutions, ligatures and insertion. Random texts in 14 test fonts of
+  Unicode and in two fonts with the table give the glyphs of HarfBuzz.
 - shape the scripts whose syllables are reordered: nine scripts of India,
   Khmer, Myanmar and more than 80 others that OpenType gives to one universal
   engine, such as Sinhala, Tibetan, Javanese and Mongolian. 200 random texts

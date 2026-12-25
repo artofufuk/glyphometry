@@ -1,6 +1,7 @@
 #include <glyphometry/shaper.hpp>
 
 #include "fallback.hpp"
+#include "morx.hpp"
 #include "plan.hpp"
 #include "positioning.hpp"
 #include "script_shaper.hpp"
@@ -129,12 +130,13 @@ void hide_ignorables(const ShapingContext &context, std::vector<Position> &posit
 
 Shaper::Shaper(Tables tables)
     : gdef_(tables.gdef.begin(), tables.gdef.end()), kern_(tables.kern.begin(), tables.kern.end()),
+      morx_(tables.morx.begin(), tables.morx.end()),
       font_(std::move(tables)) {
     if (!font_.gsub.empty())
         gsub_.emplace(font_.gsub, LayoutTable::Kind::substitution);
     if (!font_.gpos.empty())
         gpos_.emplace(font_.gpos, LayoutTable::Kind::positioning);
-    font_.gsub = font_.gpos = font_.gdef = font_.kern = {}; // the caller's bytes may go
+    font_.gsub = font_.gpos = font_.gdef = font_.kern = font_.morx = {}; // the caller's bytes may go
     if (!font_.advance)
         font_.advance = [](GlyphId) { return 0; };
 
@@ -146,6 +148,8 @@ Shaper::Shaper(Tables tables)
         deltas_ = std::make_shared<sfnt::StoreInstance>(*store_, font_.location);
     }
 }
+
+bool Shaper::uses_morx(Direction direction) const { return !morx_.empty() && (horizontal(direction) || !gsub_); }
 
 std::vector<std::pair<bool, std::size_t>> Shaper::plan(const ShapeOptions &options) const {
     const RunProperties run(options, {});
@@ -179,7 +183,7 @@ std::vector<ShapedGlyph> Shaper::shape(std::u32string_view text, const ShapeOpti
     }
     mark_fractions(context, direction);
     plan.script_shaper().set_masks(context);
-    return apply_plan(context, direction);
+    return apply_plan(context, direction, options);
 }
 
 std::vector<ShapedGlyph> Shaper::shape_glyphs(std::span<const GlyphId> glyphs, const ShapeOptions &options) const {
@@ -194,10 +198,11 @@ std::vector<ShapedGlyph> Shaper::shape_glyphs(std::span<const GlyphId> glyphs, c
     }
     GlyphRun run(gdef, std::move(items));
     ShapingContext context{plan, font_, run};
-    return apply_plan(context, properties.direction);
+    return apply_plan(context, properties.direction, options);
 }
 
-std::vector<ShapedGlyph> Shaper::apply_plan(ShapingContext &context, Direction direction) const {
+std::vector<ShapedGlyph> Shaper::apply_plan(ShapingContext &context, Direction direction,
+                                             const ShapeOptions &options) const {
     const auto &plan = context.plan;
     const auto &shaper = plan.script_shaper();
     auto &run = context.run;
@@ -211,7 +216,13 @@ std::vector<ShapedGlyph> Shaper::apply_plan(ShapingContext &context, Direction d
         layout::sort_by_place(run.items);
     if (!layout::Gdef{gdef_}.has_classes())
         run.guess_classes();
-    if (gsub_) {
+    if (uses_morx(direction)) {
+        std::vector<FeatureSetting> settings;
+        for (const auto &feature : options.features)
+            if (feature.start == 0 && feature.end == FeatureSetting::to_end)
+                settings.push_back(feature);
+        layout::Morx(morx_).apply(run, direction, settings);
+    } else if (gsub_) {
         layout::Substitution substitution(run, *gsub_);
         for (const auto &stage : plan.substitution()) {
             for (const auto &use : stage.lookups)

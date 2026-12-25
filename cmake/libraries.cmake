@@ -72,6 +72,7 @@ add_library(glyphometry STATIC
     src/shaping/lookalike_vowels.cpp
     src/shaping/lookup_engine.cpp
     src/shaping/myanmar.cpp
+    src/shaping/morx.cpp
     src/shaping/normalization.cpp
     src/shaping/plan.cpp
     src/shaping/positioning.cpp

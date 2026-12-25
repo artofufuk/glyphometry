@@ -80,6 +80,71 @@ std::vector<std::uint8_t> layout_table(const char (&tag)[5], const std::vector<W
     return out;
 }
 
+// Two subtables of Apple's morx, which name glyphs 5 and 6: a ligature of
+// both that is always on, and small capitals 7 and 8 that a setting turns on.
+void apple_layout() {
+    const Words lookup{8, 5, 2, 7, 8}; // glyphs 5 and 6 to 7 and 8
+    const Words classes{8, 5, 2, 4, 5};
+    Words states;
+    for (const std::uint16_t entry : {0, 0, 0, 0, 1, 0, /**/ 0, 0, 0, 0, 1, 0, /**/ 0, 0, 0, 0, 1, 2})
+        states.push_back(entry);
+    const Words entries{0, 0, 0, /**/ 2, 0x8000, 0, /**/ 0, 0xA000, 0};
+    // Glyph 6 takes component 0, then glyph 5 component 1 and the ligature.
+    const Words actions{0x3FFF, 0xFFFA, 0xBFFF, 0xFFFC}, components{0, 1}, ligatures{99, 30};
+    Words machine{0, 6};
+    std::size_t at = 28;
+    const std::initializer_list<const Words *> parts{&classes, &states, &entries, &actions, &components, &ligatures};
+    for (const auto *part : parts) {
+        machine.push_back(0);
+        machine.push_back(static_cast<std::uint16_t>(at));
+        at += part->size() * 2;
+    }
+    for (const auto *part : parts)
+        machine.insert(machine.end(), part->begin(), part->end());
+
+    Words words{2, 0, 0, 1}; // version and one chain
+    const auto subtable = [](std::uint16_t type, std::uint16_t flag, const Words &body) {
+        Words out{0, static_cast<std::uint16_t>(12 + body.size() * 2), 0x2000, type, 0, flag};
+        out.insert(out.end(), body.begin(), body.end());
+        return out;
+    };
+    const auto ligature = subtable(2, 1, machine), capitals = subtable(4, 2, lookup);
+    const auto length = static_cast<std::uint16_t>(16 + 12 + 2 * (ligature.size() + capitals.size()));
+    // On by default is flag 1. The lower case small capitals turn it off and flag 2 on.
+    for (const int word : {0, 1, 0, int{length}, 0, 1, 0, 2, 37, 1, 0, 2, 0xFFFF, 0xFFFE})
+        words.push_back(static_cast<std::uint16_t>(word));
+    words.insert(words.end(), ligature.begin(), ligature.end());
+    words.insert(words.end(), capitals.begin(), capitals.end());
+    std::vector<std::uint8_t> table;
+    for (const auto word : words) {
+        table.push_back(static_cast<std::uint8_t>(word >> 8));
+        table.push_back(static_cast<std::uint8_t>(word));
+    }
+
+    Shaper::Tables tables;
+    tables.morx = table;
+    tables.advance = [](GlyphId) { return 500; };
+    const auto shape = [&](const Glyphs &glyphs, const ShapeOptions &options = {}) {
+        std::vector<std::pair<GlyphId, std::size_t>> out;
+        for (const auto &g : Shaper(tables).shape_glyphs(glyphs, options))
+            out.emplace_back(g.glyph, g.cluster);
+        return out;
+    };
+    using Run = std::vector<std::pair<GlyphId, std::size_t>>;
+    check(shape({5, 6, 5, 5, 6, 9}) == Run{{30, 0}, {5, 2}, {30, 3}, {9, 5}}, "ligatures of morx");
+    check(shape({5, 6}, {.features = {{"smcp"}}}) == Run{{7, 0}, {8, 1}}, "a setting of morx");
+    for (std::size_t size = 0; size < table.size(); size += 2) {
+        Shaper::Tables cut = tables;
+        cut.morx = std::span(table).first(size);
+        try {
+            (void)Shaper(cut).shape_glyphs(Glyphs{5, 6});
+        } catch (const std::runtime_error &) {
+            continue;
+        }
+        check(size == 0, "a cut morx table was accepted");
+    }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -348,6 +413,7 @@ int main(int argc, char **argv) try {
         check(rejected > 0 && shaped > 0, "damaged tables: both outcomes expected");
     }
 
+    apple_layout();
     std::cout << "shaper: ok\n";
     return 0;
 } catch (const std::exception &e) {

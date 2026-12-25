@@ -54,6 +54,10 @@ filtering sets and ligature components. The glyphs come in visual order.
 Their clusters name the first character they came from; the characters of a
 grapheme always share one.
 
+A font with Apple's `morx` table gets its glyphs from there and not from GSUB,
+as on macOS, except down the page. Ligatures, small capitals, stylistic sets
+and other features that both kinds of fonts have keep their OpenType tags.
+
 A font without GPOS gets its kerning from the `kern` table, and its marks are
 placed over and under their base by their boxes. A font without GDEF classes
 gets them from Unicode. Spaces that the font lacks have their width.
@@ -90,7 +94,7 @@ Text can also run down the page, with vertical advances and origins.
 
 Not done: joining forms for Arabic fonts without GSUB, the stretching of the
 Syriac abbreviation mark (`stch`), the private characters of old Thai fonts,
-and the AAT tables `morx` and `kerx` of some of Apple's fonts.
+and the tables `kerx` and `trak` of some of Apple's fonts.
 
 ## robustness
 

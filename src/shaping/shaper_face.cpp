@@ -18,6 +18,7 @@ Shaper::Tables face_tables(const FontFace &face, const AxisLocation &location) {
     t.gpos = span("GPOS");
     t.gdef = span("GDEF");
     t.kern = span("kern");
+    t.morx = span("morx");
     auto coverage = std::make_shared<FontCoverage>(face.coverage());
     t.cmap = [coverage](std::uint32_t c) { return coverage->glyph_id(c); };
     t.variant = [coverage](std::uint32_t c, std::uint32_t selector) { return coverage->glyph_id(c, selector); };

@@ -92,6 +92,7 @@ public:
         std::span<const std::uint8_t> gpos;
         std::span<const std::uint8_t> gdef;
         std::span<const std::uint8_t> kern;
+        std::span<const std::uint8_t> morx; // changes glyphs in place of GSUB
         std::function<std::optional<GlyphId>(std::uint32_t)> cmap;
         // The glyph of a character before a variation selector.
         std::function<std::optional<GlyphId>(std::uint32_t, std::uint32_t)> variant;
@@ -118,13 +119,17 @@ public:
     [[nodiscard]] std::vector<std::pair<bool, std::size_t>> plan(const ShapeOptions &options) const;
 
 private:
-    std::vector<std::uint8_t> gdef_, kern_;
+    std::vector<std::uint8_t> gdef_, kern_, morx_;
     std::optional<LayoutTable> gsub_, gpos_;
     std::shared_ptr<const sfnt::VariationStore> store_; // GDEF
     std::shared_ptr<const sfnt::StoreInstance> deltas_; // at the location
     Tables font_;
 
-    [[nodiscard]] std::vector<ShapedGlyph> apply_plan(layout::ShapingContext &context, Direction direction) const;
+    [[nodiscard]] std::vector<ShapedGlyph> apply_plan(layout::ShapingContext &context, Direction direction,
+                                                     const ShapeOptions &options) const;
+    // Fonts of macOS with both tables are drawn with morx there, except down
+    // the page.
+    [[nodiscard]] bool uses_morx(Direction direction) const;
     friend class layout::ShapePlan;
 };
 
