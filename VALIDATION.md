@@ -1,6 +1,6 @@
 # glyphometry 0.37.0 development checks
 
-All 132 Release tests passed on macOS arm64 with Apple Clang 17,
+All 136 Release tests passed on macOS arm64 with Apple Clang 17,
 Boost 1.92 and OpenSSL 4.1.0, including the shared C API and experiments.
 Six installed SDK configurations passed seven consumer checks.
 A second build with Clang 22.1.8 and OpenSSL 3.6.3 passed 18 focused
@@ -67,6 +67,18 @@ fontTools could not parse the maxp of the other four sources; stored
 without transforms, they decoded to exactly the tables in the file. fontTools cannot
 write WOFF2 collections, so two collections were built from its files,
 sharing tables; each face matched the same font decoded alone.
+
+## Text shaping
+
+`Shaper` (`src/font/shaper.cpp`) was checked against HarfBuzz 11 on 982
+runs of Latin, Turkish and Vietnamese text across 88 fonts (fixtures and
+a Debian font set), matching glyphs, advances and offsets. `shaper_test`
+covers real-font runs (`DejaVuSans-2.35.ttf`, `Raleway.ttf`,
+`AtkinsonHyperlegible-Regular.ttf`), empty-feature and bare-table paths,
+300 randomly damaged copies of `GSUB`, `GPOS` and `GDEF`, and synthetic
+regression cases for nested contextual deletion/ligature index shifting
+and optional null `ClassDef` offsets under AddressSanitizer and
+UndefinedBehaviorSanitizer (Clang 22.1.8).
 
 4,200 files with damaged glyf, hmtx or other tables, compressed again,
 ran under AddressSanitizer and UndefinedBehaviorSanitizer without a

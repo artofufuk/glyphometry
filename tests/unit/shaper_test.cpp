@@ -77,6 +77,128 @@ int main(int argc, char **argv) try {
         check(run == std::vector<ShapedGlyph>{{65, 0, 165, 0, 0, 0}, {66, 1, 166, 0, 0, 0}}, "bare tables");
     }
 
+    // Regression cases for contextual nested substitutions and optional ClassDefs.
+    {
+        auto push16 = [](std::vector<std::uint8_t> &v, std::uint16_t x) {
+            v.push_back(static_cast<std::uint8_t>(x >> 8));
+            v.push_back(static_cast<std::uint8_t>(x & 0xFF));
+        };
+        auto push_tag = [](std::vector<std::uint8_t> &v, const char *s) {
+            for (int k = 0; k < 4; ++k) v.push_back(static_cast<std::uint8_t>(s[k]));
+        };
+        auto make_gsub = [&](const std::vector<std::pair<std::uint16_t, std::vector<std::uint8_t>>> &lookups,
+                             const std::vector<std::uint16_t> &feature_lookups) {
+            // Minimal GSUB v1.0 with DFLT/dflt -> liga -> feature_lookups.
+            std::vector<std::uint8_t> t;
+            push16(t, 1); push16(t, 0); // version 1.0
+            push16(t, 10);              // scriptListOffset
+            push16(t, 30);              // featureListOffset
+            const std::uint16_t lookup_list_off = static_cast<std::uint16_t>(42 + feature_lookups.size() * 2);
+            push16(t, lookup_list_off); // lookupListOffset
+            // ScriptList at 10 (20 bytes): 1 script "DFLT" -> Script at +8 -> DefaultLangSys at +4 -> feature 0
+            push16(t, 1); push_tag(t, "DFLT"); push16(t, 8);
+            push16(t, 4); push16(t, 0); // Script: DefaultLangSys=+4, langSysCount=0
+            push16(t, 0); push16(t, 0xFFFF); push16(t, 1); push16(t, 0); // LangSys: 1 feature (0)
+            // FeatureList at 30: 1 feature "liga" -> Feature at +8
+            push16(t, 1); push_tag(t, "liga"); push16(t, 8);
+            push16(t, 0); push16(t, static_cast<std::uint16_t>(feature_lookups.size()));
+            for (auto fl : feature_lookups) push16(t, fl);
+            // LookupList at lookup_list_off
+            const std::size_t n = lookups.size();
+            push16(t, static_cast<std::uint16_t>(n));
+            const std::size_t off_pos = t.size();
+            for (std::size_t k = 0; k < n; ++k) push16(t, 0);
+            for (std::size_t k = 0; k < n; ++k) {
+                const std::uint16_t rel = static_cast<std::uint16_t>(t.size() - lookup_list_off);
+                t[off_pos + k * 2] = static_cast<std::uint8_t>(rel >> 8);
+                t[off_pos + k * 2 + 1] = static_cast<std::uint8_t>(rel & 0xFF);
+                push16(t, lookups[k].first); // lookupType
+                push16(t, 0);                // lookupFlag
+                push16(t, 1);                // subTableCount
+                push16(t, 8);                // subtable offset
+                t.insert(t.end(), lookups[k].second.begin(), lookups[k].second.end());
+            }
+            return t;
+        };
+
+        // 1. Contextual lookup deleting the last glyph via MultipleSubst (0 glyphs) followed by a second record.
+        {
+            std::vector<std::uint8_t> del_sub; // MultipleSubst fmt 1: gid 1 -> []
+            push16(del_sub, 1); push16(del_sub, 8); push16(del_sub, 1); push16(del_sub, 14);
+            push16(del_sub, 1); push16(del_sub, 1); push16(del_sub, 1); // Coverage fmt 1: [1]
+            push16(del_sub, 0);                                         // Sequence: 0 glyphs
+
+            std::vector<std::uint8_t> single_sub; // SingleSubst fmt 1: gid 1 -> +1
+            push16(single_sub, 1); push16(single_sub, 6); push16(single_sub, 1);
+            push16(single_sub, 1); push16(single_sub, 1); push16(single_sub, 1);
+
+            std::vector<std::uint8_t> ctx_sub; // ContextSubst fmt 3: 1 input [1], 2 records (0->L0, 0->L1)
+            push16(ctx_sub, 3); push16(ctx_sub, 1); push16(ctx_sub, 2); push16(ctx_sub, 16);
+            push16(ctx_sub, 0); push16(ctx_sub, 0); // seq 0 -> lookup 0 (delete)
+            push16(ctx_sub, 0); push16(ctx_sub, 1); // seq 0 -> lookup 1 (must not read OOB)
+            push16(ctx_sub, 1); push16(ctx_sub, 1); push16(ctx_sub, 1); // Coverage at 16: [1]
+
+            const auto gsub = make_gsub({{2, del_sub}, {1, single_sub}, {5, ctx_sub}}, {2});
+            const Shaper shaper{Shaper::Tables{gsub, {}, {}, nullptr, [](GlyphId) { return 500u; }}};
+            const std::vector<GlyphId> in{1};
+            check(shaper.shape_glyphs(in).empty(), "contextual deletion of last glyph must not read out of bounds");
+        }
+
+        // 2. Contextual 1-glyph match invoking a 3-glyph ligature must not underflow end and skip the rest of the run.
+        {
+            std::vector<std::uint8_t> lig_sub; // LigatureSubst fmt 1: 1 + 2 + 3 -> 10
+            push16(lig_sub, 1); push16(lig_sub, 8); push16(lig_sub, 1); push16(lig_sub, 14);
+            push16(lig_sub, 1); push16(lig_sub, 1); push16(lig_sub, 1); // Coverage at 8: [1]
+            push16(lig_sub, 1); push16(lig_sub, 4);                     // LigatureSet at 14: 1 lig at +4
+            push16(lig_sub, 10); push16(lig_sub, 3); push16(lig_sub, 2); push16(lig_sub, 3);
+
+            std::vector<std::uint8_t> ctx_sub; // ContextSubst fmt 3: 1 input [1], 1 record (0->L0)
+            push16(ctx_sub, 3); push16(ctx_sub, 1); push16(ctx_sub, 1); push16(ctx_sub, 12);
+            push16(ctx_sub, 0); push16(ctx_sub, 0);
+            push16(ctx_sub, 1); push16(ctx_sub, 1); push16(ctx_sub, 1);
+
+            const auto gsub = make_gsub({{4, lig_sub}, {5, ctx_sub}}, {1});
+            const Shaper shaper{Shaper::Tables{gsub, {}, {}, nullptr, [](GlyphId) { return 500u; }}};
+            const std::vector<GlyphId> in{1, 2, 3, 1, 2, 3};
+            const auto out = shaper.shape_glyphs(in);
+            check(out.size() == 2 && out[0].glyph == 10 && out[1].glyph == 10,
+                  "contextual nested 3-glyph ligature must continue shaping the rest of the run");
+        }
+
+        // 3. ChainedContextSubst format 2 with null backtrackClassDefOffset and lookaheadClassDefOffset.
+        {
+            std::vector<std::uint8_t> single_sub; // SingleSubst fmt 1: gid 1 -> gid 2
+            push16(single_sub, 1); push16(single_sub, 6); push16(single_sub, 1);
+            push16(single_sub, 1); push16(single_sub, 1); push16(single_sub, 1);
+
+            std::vector<std::uint8_t> chain_sub; // ChainedContextSubst fmt 2
+            push16(chain_sub, 2);  // format 2
+            push16(chain_sub, 16); // coverageOffset
+            push16(chain_sub, 0);  // backtrackClassDefOffset (NULL allowed)
+            push16(chain_sub, 22); // inputClassDefOffset
+            push16(chain_sub, 0);  // lookaheadClassDefOffset (NULL allowed)
+            push16(chain_sub, 2);  // chainClassSetCount
+            push16(chain_sub, 0);  // class 0 -> null
+            push16(chain_sub, 30); // class 1 -> ChainClassSet at 30
+            // Coverage at 16 (6 bytes): [1]
+            push16(chain_sub, 1); push16(chain_sub, 1); push16(chain_sub, 1);
+            // InputClassDef fmt 1 at 22 (8 bytes): start=1, count=1, class=1
+            push16(chain_sub, 1); push16(chain_sub, 1); push16(chain_sub, 1); push16(chain_sub, 1);
+            // ChainClassSet at 30: 1 rule at +4
+            push16(chain_sub, 1); push16(chain_sub, 4);
+            // ChainClassRule: back=0, input=1, ahead=0, lookupCount=1, (seq=0, lookup=0)
+            push16(chain_sub, 0); push16(chain_sub, 1); push16(chain_sub, 0); push16(chain_sub, 1);
+            push16(chain_sub, 0); push16(chain_sub, 0);
+
+            const auto gsub = make_gsub({{1, single_sub}, {6, chain_sub}}, {1});
+            const Shaper shaper{Shaper::Tables{gsub, {}, {}, nullptr, [](GlyphId) { return 500u; }}};
+            const std::vector<GlyphId> in{1};
+            const auto out = shaper.shape_glyphs(in);
+            check(out.size() == 1 && out[0].glyph == 2,
+                  "chained contextual format 2 must allow null backtrack/lookahead ClassDef offsets");
+        }
+    }
+
     // Damaged GSUB, GPOS and GDEF: std::runtime_error or a result, never a crash.
     {
         const FontFace face{dejavu};

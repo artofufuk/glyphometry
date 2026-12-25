@@ -151,7 +151,9 @@ public:
         const auto at = *mark_sets_;
         if (b_.u16(at) != 1) invalid("unknown MarkGlyphSets format");
         if (set >= b_.u16(at + 2)) return false;
-        const std::size_t cov = at + std::size_t{b_.u32(at + 4 + set * 4)};
+        const std::uint32_t off = b_.u32(at + 4 + set * 4);
+        if (off == 0) invalid("missing MarkGlyphSet Coverage");
+        const std::size_t cov = at + std::size_t{off};
         b_.require(cov, 4);
         return covered(b_, cov, g).has_value();
     }
@@ -501,9 +503,9 @@ private:
             if (!covered(b, offset_at(b, st, st + 2, "Coverage"), glyph)) return false;
             std::size_t back_def = 0, input_def, ahead_def = 0, sets;
             if (chained) {
-                back_def = offset_at(b, st, st + 4, "ClassDef");
+                back_def = b.u16(st + 4) ? offset_at(b, st, st + 4, "ClassDef") : 0;
                 input_def = offset_at(b, st, st + 6, "ClassDef");
-                ahead_def = offset_at(b, st, st + 8, "ClassDef");
+                ahead_def = b.u16(st + 8) ? offset_at(b, st, st + 8, "ClassDef") : 0;
                 sets = st + 10;
             } else {
                 input_def = offset_at(b, st, st + 4, "ClassDef");
@@ -512,9 +514,9 @@ private:
             const auto cls = class_in(b, input_def, glyph);
             if (cls >= b.u16(sets)) return false;
             if (!b.u16(sets + 2 + cls * 2)) return false;
-            const Test in_back = [&](std::size_t v, GlyphId g) { return class_in(b, back_def, g) == v; };
+            const Test in_back = [&](std::size_t v, GlyphId g) { return (back_def ? class_in(b, back_def, g) : 0) == v; };
             const Test in_input = [&](std::size_t v, GlyphId g) { return class_in(b, input_def, g) == v; };
-            const Test in_ahead = [&](std::size_t v, GlyphId g) { return class_in(b, ahead_def, g) == v; };
+            const Test in_ahead = [&](std::size_t v, GlyphId g) { return (ahead_def ? class_in(b, ahead_def, g) : 0) == v; };
             found = rules(offset_at(b, st, sets + 2 + cls * 2, "class rule set"), in_back, in_input, in_ahead);
         } else if (format == 3) {
             const Test cov = [&](std::size_t v, GlyphId g) {
@@ -569,21 +571,33 @@ private:
             if (seq >= matched.size()) continue;
             const auto before = items_.size();
             const auto at = matched[seq];
+            if (at >= items_.size()) continue;
             const auto &t = table(current_gpos_);
             if (nested >= t.lookups().size()) invalid("nested lookup index out of range");
             if (ignored(t.lookups()[nested], items_[at])) continue;
             if (!apply(current_gpos_, nested, at, depth + 1)) continue;
             const auto delta = static_cast<std::ptrdiff_t>(items_.size()) - static_cast<std::ptrdiff_t>(before);
             if (delta == 0) continue;
-            end = static_cast<std::size_t>(static_cast<std::ptrdiff_t>(end) + delta);
+            const bool deleted = delta < 0 && next_ == at;
+            const auto min_end = deleted ? at : at + 1;
+            const auto new_end = static_cast<std::ptrdiff_t>(end) + delta;
+            end = new_end > static_cast<std::ptrdiff_t>(min_end) ? static_cast<std::size_t>(new_end) : min_end;
             // Later matched positions move with the glyphs inserted or removed.
             std::vector<std::size_t> moved;
             for (std::size_t k = 0; k < matched.size(); ++k) {
-                if (k <= seq) moved.push_back(matched[k]);
-                else {
+                if (k < seq) {
+                    moved.push_back(matched[k]);
+                } else if (k == seq) {
+                    if (!deleted && at < items_.size()) {
+                        moved.push_back(at);
+                        for (std::ptrdiff_t d = 1; d <= delta; ++d)
+                            if (at + static_cast<std::size_t>(d) < items_.size())
+                                moved.push_back(at + static_cast<std::size_t>(d));
+                    }
+                } else {
                     const auto shifted = static_cast<std::ptrdiff_t>(matched[k]) + delta;
-                    if (shifted > static_cast<std::ptrdiff_t>(at) &&
-                        shifted < static_cast<std::ptrdiff_t>(items_.size()))
+                    const auto min_pos = deleted ? static_cast<std::ptrdiff_t>(at) : static_cast<std::ptrdiff_t>(at) + 1;
+                    if (shifted >= min_pos && shifted < static_cast<std::ptrdiff_t>(items_.size()))
                         moved.push_back(static_cast<std::size_t>(shifted));
                 }
             }
