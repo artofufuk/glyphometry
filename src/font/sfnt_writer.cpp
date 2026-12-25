@@ -1,5 +1,6 @@
 #include "sfnt_writer.hpp"
 
+#include "cmap_writer.hpp"
 #include "glyf_writer.hpp"
 #include "pair_positioning.hpp"
 #include "sfnt_layout.hpp"
@@ -9,7 +10,6 @@
 
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -358,91 +358,6 @@ Bytes os2_table(unsigned upem, int ascent, int descent, const FontExtent &extent
     return t.take();
 }
 
-// Characters mapped to consecutive glyphs.
-struct CharacterRun {
-    std::uint32_t first, last, glyph;
-};
-
-void extend(std::vector<CharacterRun> &runs, std::uint32_t scalar, std::uint32_t glyph) {
-    if (!runs.empty() && runs.back().last + 1 == scalar)
-        runs.back().last = scalar;
-    else
-        runs.push_back({scalar, scalar, glyph});
-}
-
-Bytes cmap_format4(std::vector<CharacterRun> runs) {
-    runs.push_back({0xFFFF, 0xFFFF, 0}); // the required last segment
-    const auto count = static_cast<std::uint32_t>(runs.size());
-    const std::uint32_t power = std::bit_floor(count);
-    TableWriter t;
-    t.u16(4); // format
-    t.u16(16 + 8 * count); // length
-    t.u16(0); // language
-    t.u16(2 * count); // segCountX2
-    t.u16(2 * power); // searchRange
-    t.u16(static_cast<unsigned>(std::bit_width(power) - 1)); // entrySelector
-    t.u16(2 * (count - power)); // rangeShift
-    for (const auto &run : runs)
-        t.u16(run.last);
-    t.u16(0); // reservedPad
-    for (const auto &run : runs)
-        t.u16(run.first);
-    for (const auto &run : runs)
-        t.u16((run.glyph - run.first) & 0xFFFF); // idDelta
-    for (std::uint32_t i = 0; i < count; ++i)
-        t.u16(0); // idRangeOffset
-    return t.take();
-}
-
-Bytes cmap_format12(std::span<const CharacterRun> runs) {
-    TableWriter t;
-    t.u16(12); // format
-    t.u16(0); // reserved
-    t.u32(16 + 12 * runs.size()); // length
-    t.u32(0); // language
-    t.u32(runs.size());
-    for (const auto &run : runs) {
-        t.u32(run.first);
-        t.u32(run.last);
-        t.u32(run.glyph);
-    }
-    return t.take();
-}
-
-Bytes cmap_table(std::span<const GridLetter> letters) {
-    std::vector<CharacterRun> plane0, all;
-    for (std::size_t i = 0; i < letters.size(); ++i) {
-        const auto scalar = letters[i].scalar, glyph = static_cast<std::uint32_t>(i + 1);
-        if (scalar <= 0xFFFF)
-            extend(plane0, scalar, glyph);
-        extend(all, scalar, glyph);
-    }
-    const auto format4 = cmap_format4(std::move(plane0));
-
-    // Platform and encoding of each record in order, and whether it uses format 12.
-    struct Record {
-        unsigned platform, encoding;
-        bool full;
-    };
-    std::vector<Record> records{{0, 3, false}, {0, 4, true}, {3, 1, false}, {3, 10, true}};
-    if (all.empty())
-        std::erase_if(records, [](const Record &r) { return r.full; });
-    const std::size_t start = 4 + 8 * records.size();
-
-    TableWriter t;
-    t.u16(0); // version
-    t.u16(records.size());
-    for (const auto &record : records) {
-        t.u16(record.platform);
-        t.u16(record.encoding);
-        t.u32(record.full ? start + format4.size() : start);
-    }
-    t.bytes(format4);
-    if (!all.empty())
-        t.bytes(cmap_format12(all));
-    return t.take();
-}
-
 Bytes name_table(std::string_view family, std::string_view postscript) {
     const std::array<Bytes, 6> names{
         utf16be(family), // 1 family
@@ -532,7 +447,10 @@ Bytes write_truetype(const std::string &family, const std::string &postscript, u
     if (!pairs.empty())
         tables.push_back({"GPOS", pair_positioning(letters, pairs)});
     tables.push_back({"OS/2", os2_table(upem, ascent, descent, extent, letters, glyphs, !pairs.empty())});
-    tables.push_back({"cmap", cmap_table(letters)});
+    std::vector<CharacterMapping> characters;
+    for (std::size_t i = 0; i < letters.size(); ++i)
+        characters.push_back({letters[i].scalar, static_cast<std::uint32_t>(i + 1)});
+    tables.push_back({"cmap", write_cmap(characters)});
     tables.push_back({"glyf", glyf.take()});
     tables.push_back({"head", head_table(upem, extent)});
     tables.push_back({"hhea", hhea_table(ascent, descent, extent, glyphs.size())});

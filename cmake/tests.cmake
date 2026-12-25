@@ -261,6 +261,10 @@ if(TARGET glyphometry_ink)
         "-DFIXTURES=${fixtures}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/ink-cli" -P "${integration}/ink.cmake")
 endif()
 
+add_executable(subset_test tests/unit/subset_test.cpp)
+target_link_libraries(subset_test PRIVATE glyphometry)
+add_test(NAME subset COMMAND subset_test "${fixtures}/historical/DejaVuSans-2.35.ttf"
+    "${fixtures}/raleway/source/Raleway.ttf" "${fixtures}/production/source-code/SourceCodePro-Regular.otf")
 add_executable(color_test tests/unit/color_test.cpp)
 target_link_libraries(color_test PRIVATE glyphometry)
 target_include_directories(color_test PRIVATE src/font src/support)

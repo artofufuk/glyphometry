@@ -539,6 +539,9 @@ flags and limits, and `glyphometry-shape font text` for the command line.
 pictures and SVG documents of glyphs. see [color](color.md) and
 `glyphometry-color`.
 
+`subset_font` (`glyphometry/subset.hpp`) writes a font with some of its
+glyphs. see [subsets](subset.md) and `glyphometry-subset`.
+
 c api and font engine bindings
 
 `glyphometry/c_api.h` exposes a C11 ABI with opaque handles (`gm_font_t`,

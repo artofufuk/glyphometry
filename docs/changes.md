@@ -7,6 +7,11 @@ changes
   documents. `glyphometry-color` writes a glyph as SVG. The colored
   glyphs of 14 fonts equal what HarfBuzz and fontTools read, apart from two
   emoji whose last layers HarfBuzz leaves out. See [color](color.md).
+- write a font with some of its characters or glyphs with `subset_font` and
+  `glyphometry-subset`. Glyphs keep their numbers, so that features, colors
+  and axes go on working, or move together for a document. Random subsets of
+  231 font files draw, measure and shape like the full fonts in HarfBuzz. See
+  [subsets](subset.md).
 - read CFF fonts whose font matrix is one over the em rounded to a few
   digits, such as the OpenType files of Inter. They were rejected.
 - accept the outlines of fonts with COLR, CBDT or sbix, as before for SVG.

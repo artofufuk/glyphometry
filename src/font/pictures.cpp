@@ -1,5 +1,6 @@
 #include "color_tables.hpp"
 
+#include "table_writer.hpp"
 #include <glyphometry/font.hpp>
 
 #include <algorithm>
@@ -32,7 +33,7 @@ Pictures::Pictures(Bytes index, Bytes data, unsigned glyph_count)
     for (std::size_t i = 0; i < strikes; ++i) {
         const auto record = 8 + i * strike_size;
         const std::size_t ranges = index.u32(record), count = index.u32(record + 8);
-        Strike strike{index.u8(record + 45), {}, {}};
+        Strike strike{index.u8(record + 45), {}, {}, record};
         if (count > budget)
             invalid("CBLC subtables");
         budget -= count;
@@ -61,7 +62,7 @@ Pictures::Pictures(Bytes sbix, unsigned glyph_count) : index_(sbix), glyph_count
     for (std::size_t i = 0; i < count; ++i) {
         const auto strike = sbix.tail(sbix.u32(8 + 4 * i));
         strike.require(4, 4 * (std::size_t{glyph_count} + 1));
-        strikes_.push_back({strike.u16(0), strike, {}});
+        strikes_.push_back({strike.u16(0), strike, {}, 0});
     }
     std::stable_sort(strikes_.begin(), strikes_.end(),
                      [](const auto &a, const auto &b) { return a.pixels_per_em < b.pixels_per_em; });
@@ -197,6 +198,99 @@ std::optional<GlyphPicture> Pictures::find(GlyphId glyph, unsigned pixels_per_em
         if (auto picture = read(strikes_[i], glyph))
             return picture;
     return std::nullopt;
+}
+
+std::vector<std::uint8_t> Pictures::subset_sbix(const std::vector<bool> &glyphs) const {
+    detail::TableWriter out;
+    out.u16(1);
+    out.u16(index_.u16(2));
+    out.u32(strikes_.size());
+    std::size_t start = 8 + 4 * strikes_.size();
+    std::vector<std::vector<std::uint8_t>> written;
+    for (const auto &strike : strikes_) {
+        detail::TableWriter offsets, data;
+        offsets.u16(strike.glyphs.u16(0));
+        offsets.u16(strike.glyphs.u16(2));
+        const std::size_t first = 4 + 4 * (glyphs.size() + 1);
+        for (std::size_t glyph = 0; glyph < glyphs.size(); ++glyph) {
+            offsets.u32(first + data.size());
+            // Repeats are written out, as the glyph they repeat may be gone.
+            const auto picture =
+                glyphs[glyph] ? read_sbix(strike, static_cast<GlyphId>(glyph)) : std::optional<GlyphPicture>{};
+            if (!picture)
+                continue;
+            data.i16(picture->left);
+            data.i16(picture->bottom);
+            data.tag(picture->format);
+            data.bytes(picture->data);
+        }
+        offsets.u32(first + data.size());
+        offsets.bytes(data.take());
+        out.u32(start);
+        start += offsets.size();
+        written.push_back(offsets.take());
+    }
+    for (const auto &strike : written)
+        out.bytes(strike);
+    return out.take();
+}
+
+std::pair<std::vector<std::uint8_t>, std::vector<std::uint8_t>>
+Pictures::subset_bitmaps(const std::vector<bool> &glyphs) const {
+    detail::TableWriter index, data, tables;
+    index.bytes(index_.slice(0, 8).data);
+    data.bytes(data_.slice(0, 4).data);
+    const std::size_t start = 8 + strike_size * strikes_.size();
+    for (const auto &strike : strikes_) {
+        // Neighbors that are kept and store their picture alike form a range.
+        struct Range {
+            unsigned first, format;
+            std::vector<std::vector<std::uint8_t>> pictures;
+        };
+        std::vector<Range> ranges;
+        for (unsigned glyph = 0; glyph < glyphs.size(); ++glyph) {
+            const auto found = glyphs[glyph] ? entry(strike, static_cast<GlyphId>(glyph)) : std::optional<Entry>{};
+            if (!found)
+                continue;
+            (void)read(strike, static_cast<GlyphId>(glyph)); // checks the format and the metrics
+            detail::TableWriter picture;
+            // Metrics that glyphs shared in the index move to their pictures.
+            if (found->format == 19)
+                picture.bytes(index_.slice(found->metrics, big_metrics).data);
+            picture.bytes(data_.slice(found->offset, found->length).data);
+            const auto format = found->format == 17 ? 17u : 18u;
+            if (ranges.empty() || ranges.back().format != format ||
+                ranges.back().first + ranges.back().pictures.size() != glyph)
+                ranges.push_back({glyph, format, {}});
+            ranges.back().pictures.push_back(picture.take());
+        }
+        const auto list = start + tables.size();
+        detail::TableWriter subtables;
+        for (const auto &range : ranges) {
+            tables.u16(range.first);
+            tables.u16(range.first + range.pictures.size() - 1);
+            tables.u32(range_size * ranges.size() + subtables.size());
+            subtables.u16(1);
+            subtables.u16(range.format);
+            subtables.u32(data.size());
+            std::size_t offset = 0;
+            subtables.u32(offset);
+            for (const auto &picture : range.pictures) {
+                data.bytes(picture);
+                subtables.u32(offset += picture.size());
+            }
+        }
+        index.u32(list);
+        index.u32(range_size * ranges.size() + subtables.size());
+        index.u32(ranges.size());
+        index.bytes(index_.slice(strike.at + 12, 28).data);
+        index.u16(ranges.empty() ? 0 : ranges.front().first);
+        index.u16(ranges.empty() ? 0 : ranges.back().first + ranges.back().pictures.size() - 1);
+        index.bytes(index_.slice(strike.at + 44, 4).data);
+        tables.bytes(subtables.take());
+    }
+    index.bytes(tables.take());
+    return {index.take(), data.take()};
 }
 
 } // namespace glyphometry::sfnt

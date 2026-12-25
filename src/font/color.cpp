@@ -3,6 +3,7 @@
 #include "axes.hpp"
 #include "color_tables.hpp"
 #include "deflate.hpp"
+#include "table_writer.hpp"
 #include <glyphometry/font.hpp>
 
 #include <algorithm>
@@ -92,6 +93,31 @@ std::optional<std::string> SvgDocuments::document(GlyphId glyph) const {
         return std::string(stored.begin(), stored.end());
     }
     return std::nullopt;
+}
+
+std::vector<std::uint8_t> SvgDocuments::subset(const std::vector<bool> &glyphs) const {
+    std::vector<std::size_t> kept;
+    for (unsigned i = 0; i < count_; ++i) {
+        const auto first = glyphs.begin() + list_.u16(2 + 12 * i), last = glyphs.begin() + list_.u16(4 + 12 * i);
+        if (std::find(first, last + 1, true) != last + 1)
+            kept.push_back(2 + std::size_t{12} * i);
+    }
+    if (kept.empty())
+        return {};
+    detail::TableWriter out, documents;
+    out.u16(0);
+    out.u32(10);
+    out.u32(0);
+    out.u16(kept.size());
+    for (const auto record : kept) {
+        const auto document = list_.slice(list_.u32(record + 4), list_.u32(record + 8)).data;
+        out.bytes(list_.slice(record, 4).data);
+        out.u32(2 + 12 * kept.size() + documents.size());
+        out.u32(document.size());
+        documents.bytes(document);
+    }
+    out.bytes(documents.take());
+    return out.take();
 }
 
 } // namespace sfnt

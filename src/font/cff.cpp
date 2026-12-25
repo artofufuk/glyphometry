@@ -299,6 +299,8 @@ class CharString {
     std::array<std::optional<Rational>, 32> storage_{};
     std::size_t hints_ = 0, operations_ = 0, segments_ = 0;
     unsigned vsindex_ = 0;
+    SubroutineUse* use_ = nullptr; // where to note calls
+    unsigned font_ = 0;            // and for which Font DICT
 
     void count(bool ok) const {
         if (!ok) malformed("incorrect Type 2 operand count");
@@ -550,6 +552,7 @@ class CharString {
                 int bias = subrs.size() < 1240 ? 107 : subrs.size() < 33900 ? 1131 : 32768;
                 std::int64_t sub = std::int64_t(integer(pop())) + bias;
                 if (sub < 0 || static_cast<std::size_t>(sub) >= subrs.size()) malformed("bad subroutine index");
+                if (use_) (b == 10 ? use_->local[font_] : use_->global)[static_cast<std::size_t>(sub)] = true;
                 interpret(subrs[static_cast<std::size_t>(sub)], depth + 1);
                 if (finished_) return;
                 continue;
@@ -596,6 +599,11 @@ public:
         shape_.units_per_em = upem;
     }
     Outline read(Bytes code) { interpret(code, 0); return std::move(shape_); }
+    void trace(Bytes code, SubroutineUse& use, unsigned font) {
+        use_ = &use;
+        font_ = font;
+        interpret(code, 0);
+    }
 };
 // The Private DICT that a Top or Font DICT names, with its subroutines.
 struct Private {
@@ -618,6 +626,13 @@ Private read_private(Bytes table, const Dict& owner, const Cff2Dict* cff2 = null
     }
     out.vsindex = field(dictionary, 22, 0);
     return out;
+}
+
+void prepare(SubroutineUse& use, const Index& global, const std::vector<Private>& fonts) {
+    use.global.resize(global.size());
+    use.local.resize(fonts.size());
+    for (std::size_t i = 0; i < fonts.size(); ++i)
+        use.local[i].resize(fonts[i].subroutines.size());
 }
 
 // The combined FontMatrix has to map design units straight to the em.
@@ -650,6 +665,11 @@ void check_matrix(const Dict& top, const Dict* font, unsigned upem) {
     if (!plain) throw Unsupported("CFF font matrix outside the common design-unit frame");
 }
 } // namespace
+
+std::span<const std::uint16_t> predefined_charset(unsigned id) {
+    if (id == 1) return expert_sids;
+    return subset_sids;
+}
 
 struct Cff::Impl {
     std::vector<std::uint8_t> storage;
@@ -705,6 +725,12 @@ Outline Cff::outline(std::uint16_t gid) const {
     if (gid >= impl_->glyphs.size()) throw std::out_of_range("CFF glyph ID");
     const auto& font = impl_->fonts[impl_->select[gid]];
     return CharString(font.subroutines, impl_->global, impl_->upem).read(impl_->glyphs[gid]);
+}
+unsigned Cff::font_dict(std::uint16_t gid) const { return impl_->select[gid]; }
+void Cff::trace(std::uint16_t gid, SubroutineUse& use) const {
+    prepare(use, impl_->global, impl_->fonts);
+    const auto font = impl_->select[gid];
+    CharString(impl_->fonts[font].subroutines, impl_->global, impl_->upem).trace(impl_->glyphs.at(gid), use, font);
 }
 
 struct Cff2::Impl {
@@ -766,5 +792,14 @@ Outline Cff2::outline(std::uint16_t gid, std::span<const Rational> normalized) c
     const auto& font = impl_->fonts[impl_->select[gid]];
     const Blend blend{impl_->store ? &*impl_->store : nullptr, scalars, font.vsindex};
     return CharString(font.subroutines, impl_->global, impl_->upem, &blend).read(impl_->glyphs[gid]);
+}
+unsigned Cff2::font_dict(std::uint16_t gid) const { return impl_->select[gid]; }
+void Cff2::trace(std::uint16_t gid, SubroutineUse& use) const {
+    prepare(use, impl_->global, impl_->fonts);
+    const auto font = impl_->select[gid];
+    const std::vector<Rational> scalars(impl_->store ? impl_->store->region_count() : 0);
+    const Blend blend{impl_->store ? &*impl_->store : nullptr, scalars, impl_->fonts[font].vsindex};
+    CharString(impl_->fonts[font].subroutines, impl_->global, impl_->upem, &blend)
+        .trace(impl_->glyphs.at(gid), use, font);
 }
 } // namespace glyphometry::detail

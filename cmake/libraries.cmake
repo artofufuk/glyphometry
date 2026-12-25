@@ -57,6 +57,10 @@ add_library(glyphometry STATIC
     src/font/container.cpp
     src/font/color.cpp
     src/font/colr.cpp
+    src/font/subset.cpp
+    src/font/cff_subset.cpp
+    src/font/cmap_writer.cpp
+    src/font/glyph_closure.cpp
     src/font/pictures.cpp
     src/font/deflate.cpp
     src/font/sfnt_build.cpp

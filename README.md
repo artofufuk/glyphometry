@@ -16,6 +16,7 @@ For agent integrations start with the [task guide](docs/agents.md),
 - [Shape text](docs/shaping.md) of any script with the font's GSUB, GPOS and GDEF tables, checked against
   HarfBuzz.
 - [Read colors](docs/color.md): palettes, layers, gradients, pictures and SVG documents of glyphs.
+- [Make a font smaller](docs/subset.md) by keeping the characters that a page or document uses.
 - [Build a font](#build-a-font) from drawings or [edit a design and export UFO](docs/studio.md)
   through the local studio.
 - [Check an export](docs/studio.md#verify-an-export) against the reviewed revision and file digests.

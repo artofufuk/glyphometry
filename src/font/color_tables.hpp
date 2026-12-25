@@ -52,6 +52,11 @@ class Pictures {
     [[nodiscard]] std::vector<bool> coverage() const;
     [[nodiscard]] const std::vector<unsigned> &sizes() const { return sizes_; }
     [[nodiscard]] std::optional<GlyphPicture> find(GlyphId glyph, unsigned pixels_per_em) const;
+    // The tables with the pictures of the marked glyphs alone: sbix by itself,
+    // or CBLC and CBDT.
+    [[nodiscard]] std::vector<std::uint8_t> subset_sbix(const std::vector<bool> &glyphs) const;
+    [[nodiscard]] std::pair<std::vector<std::uint8_t>, std::vector<std::uint8_t>>
+    subset_bitmaps(const std::vector<bool> &glyphs) const;
 
   private:
     struct Entry {
@@ -68,6 +73,7 @@ class Pictures {
         unsigned pixels_per_em;
         Bytes glyphs;                    // sbix
         std::vector<Subtable> subtables; // CBLC
+        std::size_t at;                  // of its record in CBLC
     };
     std::optional<Entry> entry(const Strike &strike, GlyphId glyph) const;
     std::optional<GlyphPicture> read(const Strike &strike, GlyphId glyph) const;
@@ -87,6 +93,9 @@ class SvgDocuments {
 
     [[nodiscard]] std::vector<bool> coverage() const;
     [[nodiscard]] std::optional<std::string> document(GlyphId glyph) const;
+    // The table with the documents that draw any of the marked glyphs, or
+    // nothing when none does.
+    [[nodiscard]] std::vector<std::uint8_t> subset(const std::vector<bool> &glyphs) const;
 
   private:
     Bytes list_;
