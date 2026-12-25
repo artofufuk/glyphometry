@@ -302,8 +302,11 @@ struct VariableFont::Impl {
         if (tables.hvar)
             advances.emplace(*tables.hvar, static_cast<unsigned>(space.axes().size()));
         domains.reserve(space.axes().size());
+        // Cross-axis deltas can move an axis beyond the side of its user range.
         for (const auto &a : space.axes())
-            domains.push_back({a.minimum < a.default_value ? -1 : 0, a.default_value < a.maximum ? 1 : 0});
+            domains.push_back(!space.independent() ? Domain{-1, 1}
+                                                   : Domain{a.minimum < a.default_value ? -1 : 0,
+                                                            a.default_value < a.maximum ? 1 : 0});
     }
 
     void check_id(GlyphId id) const {
@@ -394,7 +397,9 @@ struct FixedFont::Impl {
         domains.reserve(records.axes.size());
         for (const auto &entry : records.axes) {
             const auto &a = entry.axis;
-            domains.push_back({a.minimum < a.default_value ? -1 : 0, a.default_value < a.maximum ? 1 : 0});
+            domains.push_back(records.cross_axis ? Domain{-1, 1}
+                                                 : Domain{a.minimum < a.default_value ? -1 : 0,
+                                                          a.default_value < a.maximum ? 1 : 0});
         }
     }
 };
@@ -408,13 +413,38 @@ std::size_t FixedFont::axis_count() const noexcept { return impl_->records.axes.
 const FixedAxis &FixedFont::axis(std::size_t index) const { return impl_->records.axes.at(index).axis; }
 
 std::int16_t FixedFont::normalize(std::size_t index, std::int32_t user) const {
-    return impl_->records.axes.at(index).normalize(user);
+    const auto &axis = impl_->records.axes.at(index);
+    if (impl_->records.cross_axis)
+        throw Unsupported("Cross-axis avar adjustments need the position of every axis");
+    return axis.normalize(user);
+}
+
+std::vector<std::int16_t> FixedFont::normalize(std::span<const std::int32_t> user) const {
+    const auto &records = impl_->records;
+    if (user.size() != records.axes.size())
+        throw std::invalid_argument("Expected one user coordinate per variation axis");
+    std::vector<std::int16_t> ticks;
+    ticks.reserve(user.size());
+    for (std::size_t i = 0; i < user.size(); ++i)
+        ticks.push_back(records.axes[i].normalize(user[i]));
+    if (!records.cross_axis)
+        return ticks;
+    std::vector<Rational> mapped;
+    mapped.reserve(ticks.size());
+    for (const auto tick : ticks)
+        mapped.emplace_back(tick, 16384);
+    const auto moved = records.cross_axis->apply(mapped, true);
+    for (std::size_t i = 0; i < ticks.size(); ++i)
+        ticks[i] = Rational(moved[i] * 16384).convert_to<std::int16_t>();
+    return ticks;
 }
 
 std::optional<FixedRange> FixedFont::preimage(std::size_t index, std::int16_t first, std::int16_t last) const {
     if (first > last || first < -16384 || last > 16384)
         throw std::invalid_argument("Invalid inclusive tick interval");
     const auto &item = impl_->records.axes.at(index);
+    if (impl_->records.cross_axis)
+        throw Unsupported("Cross-axis avar adjustments have no inverse for a single axis");
     // Monotonicity survives both rounding stages and flat avar pieces.
     // The one-past-end sentinel can be INT32_MAX + 1. Never evaluate it.
     const auto lower = [&](int tick) {

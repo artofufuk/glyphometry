@@ -10,6 +10,8 @@ AdvanceSweep::AdvanceSweep(const AxisSpace &space, const AdvanceFitOptions &opti
                            const detail::ComparisonBudget &budget)
     : space_(space), options_(options), budget_(budget) {
     const auto &axes = space.axes();
+    if (!space.independent())
+        throw Unsupported("User ranges need axes without cross-axis avar adjustments");
     const auto found = std::find_if(axes.begin(), axes.end(), [&](const auto &a) { return a.tag == options.axis; });
     if (found == axes.end() || options.fixed.contains(options.axis) || options.fixed.size() >= axes.size())
         throw std::invalid_argument("Expected a varying axis distinct from the fixed axes");

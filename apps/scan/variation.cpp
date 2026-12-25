@@ -328,6 +328,8 @@ DeviationOptions slice(const AxisSpace &space, const Options &options) {
     result.fixed = space.normalize_tags(options.fixed);
     result.threshold = options.threshold;
     const auto &axes = space.axes();
+    if (!options.intervals.empty() && !space.independent())
+        throw Unsupported("User ranges need axes without cross-axis avar adjustments");
     for (const auto &[tag, range] : options.intervals) {
         const auto it = std::find_if(axes.begin(), axes.end(), [&](const auto &a) { return a.tag == tag; });
         if (it == axes.end() || range.lower < it->minimum || range.upper > it->maximum || range.lower >= range.upper)

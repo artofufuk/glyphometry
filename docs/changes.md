@@ -2,6 +2,10 @@ changes
 
 0.37.0 (unreleased)
 
+- normalize locations with `avar` version 2, whose deltas move an axis by
+  the positions of the others. `AxisSpace::independent()` tells such fonts
+  apart; range queries, which need independent axes, reject them.
+  `FixedFont::normalize` takes a whole location.
 - read WOFF 1.0 fonts and Mac data fork suitcases (`.dfont`) wherever a font
   is opened, with a DEFLATE decoder of glyphometry's own. A WOFF2 file that
   transforms hmtx and stores glyf as it is opens too.

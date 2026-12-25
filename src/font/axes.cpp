@@ -72,16 +72,20 @@ std::vector<Rational> normalize_dense(const std::vector<VariationAxis> &axes, st
 } // namespace
 
 std::vector<Rational> AxisSpace::normalize(std::span<const Rational> coordinates) const {
-    return normalize_dense(axes_, coordinates, false);
+    auto result = normalize_dense(axes_, coordinates, false);
+    return cross_axis_ ? cross_axis_->apply(result, false) : result;
 }
 
 std::vector<Rational> AxisSpace::normalize_f2dot14(std::span<const Rational> coordinates) const {
-    return normalize_dense(axes_, coordinates, true);
+    auto result = normalize_dense(axes_, coordinates, true);
+    return cross_axis_ ? cross_axis_->apply(result, true) : result;
 }
 
 MeasureInterval AxisSpace::preimage(std::size_t axis, const Rational &normalized) const {
     if (axis >= axes_.size())
         throw std::invalid_argument("Invalid variation axis index");
+    if (!independent())
+        throw Unsupported("Cross-axis avar adjustments have no inverse for a single axis");
     const auto &a = axes_[axis];
     if (normalized < -1 || normalized > 1 || (normalized < 0 && a.minimum == a.default_value) ||
         (normalized > 0 && a.maximum == a.default_value))
@@ -107,7 +111,7 @@ std::vector<Rational> AxisSpace::normalize_tags(const std::map<std::string, Rati
     }
     if (seen != coordinates.size())
         throw std::invalid_argument("Unknown variation axis tag");
-    return result;
+    return cross_axis_ ? cross_axis_->apply(result, false) : result;
 }
 
 namespace sfnt {
@@ -207,7 +211,8 @@ void read_map(Cursor &cursor, EncodedAxis &axis, std::size_t &remaining) {
         invalid("missing avar identity anchor");
 }
 
-void read_maps(Bytes avar, std::vector<EncodedAxis> &axes) {
+// Returns where the segment maps end.
+std::size_t read_maps(Bytes avar, std::vector<EncodedAxis> &axes) {
     const auto major = avar.u16(0);
     if ((major != 1 && major != 2) || avar.u16(2) != 0)
         throw Unsupported("Unsupported avar version");
@@ -217,14 +222,33 @@ void read_maps(Bytes avar, std::vector<EncodedAxis> &axes) {
     Cursor cursor{avar, 8};
     for (auto &axis : axes)
         read_map(cursor, axis, remaining);
-    if (major == 2) {
-        avar.require(cursor.pos, 8);
-        if (avar.u32(cursor.pos) || avar.u32(cursor.pos + 4))
-            throw Unsupported("Cross-axis avar adjustments are unsupported");
-    }
+    return cursor.pos;
 }
 
 } // namespace
+
+CrossAxisMap::CrossAxisMap(Bytes avar, std::size_t tail, unsigned axes) : bytes_(avar.data.begin(), avar.data.end()) {
+    const Bytes own{bytes_};
+    const std::size_t map = own.u32(tail), store = own.u32(tail + 4);
+    if ((map && map < tail + 8) || store < tail + 8)
+        invalid("avar offsets overlap its header");
+    if (map)
+        map_.emplace(own.tail(map), "avar");
+    store_.emplace(own.tail(store), axes, "avar");
+}
+
+std::vector<Rational> CrossAxisMap::apply(std::span<const Rational> mapped, bool fixed) const {
+    std::vector<Rational> result;
+    result.reserve(mapped.size());
+    for (std::size_t i = 0; i < mapped.size(); ++i) {
+        const auto index = map_ ? map_->at(i) : DeltaIndex{0, static_cast<unsigned>(i)};
+        // Axes beyond the store keep their position.
+        const Rational delta = store_->contains(index) ? store_->delta(index, mapped) / 16384 : Rational(0);
+        const Rational moved = mapped[i] + delta;
+        result.push_back(std::clamp<Rational>(fixed ? on_grid(moved, 16384) : moved, -1, 1));
+    }
+    return result;
+}
 
 AxisRecords::AxisRecords(Bytes fvar, std::optional<Bytes> avar) {
     if (fvar.u32(0) != 0x00010000)
@@ -251,8 +275,15 @@ AxisRecords::AxisRecords(Bytes fvar, std::optional<Bytes> avar) {
         tags[i] = tag;
         axes.push_back({read_axis(record), {}});
     }
-    if (avar)
-        read_maps(*avar, axes);
+    if (avar) {
+        const auto tail = read_maps(*avar, axes);
+        // Version 2 adds an index map and a variation store, both optional.
+        if (avar->u16(0) == 2 && (avar->u32(tail + 4) || avar->u32(tail))) {
+            if (!avar->u32(tail + 4))
+                invalid("avar index map without a variation store");
+            cross_axis = std::make_shared<const CrossAxisMap>(*avar, tail, static_cast<unsigned>(n));
+        }
+    }
     instances = records.tail(n * axis_size);
     stride = size;
     for (std::size_t i = 0; i < count; ++i)
@@ -296,6 +327,7 @@ struct AxisReader {
         const AxisRecords records(fvar, avar);
         const auto n = records.axes.size();
         AxisSpace space;
+        space.cross_axis_ = records.cross_axis;
         auto &axes = space.axes_;
         axes.reserve(n);
 

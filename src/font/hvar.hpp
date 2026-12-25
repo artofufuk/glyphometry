@@ -1,33 +1,22 @@
 #pragma once
 
-#include "gvar.hpp"
-#include <functional>
-#include <mutex>
+#include "variation_store.hpp"
 
 namespace glyphometry::sfnt {
 
-// The font retains the checked HVAR bytes. Build rational supports
-// once, only when an advance query actually needs them.
+// The advance deltas of HVAR or VVAR, which start alike.
 class Hvar {
-public:
-    Hvar(Bytes table, unsigned axes);
+  public:
+    Hvar(Bytes table, unsigned axes, const std::string &name = "HVAR");
     [[nodiscard]] Rational advance_delta(unsigned gid, std::span<const Rational> normalized) const;
-    using Visitor = std::function<void(std::span<const TupleAxis>, std::int32_t)>;
-    void visit_deltas(unsigned gid, const Visitor &visit) const;
+    void visit_deltas(unsigned gid, const VariationStore::Visitor &visit) const;
+    [[nodiscard]] const VariationStore &store() const { return store_; }
+    // Glyphs without a map use the first subtable by their id.
+    [[nodiscard]] DeltaIndex index(unsigned gid) const { return map_ ? map_->at(gid) : DeltaIndex{0, gid}; }
 
-private:
-    struct Rows {
-        Bytes columns, data;
-        std::size_t row_size;
-        unsigned count, words;
-        bool long_words;
-    };
-    unsigned axes_, entry_size_{}, inner_bits_{};
-    Bytes mapping_;
-    Bytes coordinates_{};
-    mutable std::once_flag once_;
-    mutable std::vector<TupleAxis> regions_;
-    std::vector<std::optional<Rows>> sets_;
+  private:
+    VariationStore store_;
+    std::optional<DeltaIndexMap> map_;
 };
 
 } // namespace glyphometry::sfnt

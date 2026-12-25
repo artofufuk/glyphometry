@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <map>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -34,6 +35,7 @@ struct NamedInstance {
 
 namespace sfnt {
 struct AxisReader;
+class CrossAxisMap;
 }
 
 class AxisSpace {
@@ -43,6 +45,10 @@ public:
     // Stored records in order, followed by the default if no record defines it.
     [[nodiscard]] const std::vector<NamedInstance> &instances() const noexcept { return instances_; }
 
+    // False when avar version 2 moves an axis by the positions of others.
+    // A user range on one axis is then no box of normalized coordinates.
+    [[nodiscard]] bool independent() const noexcept { return !cross_axis_; }
+
     // Clamp each user value, normalize on its side of the default, then
     // apply avar. Exact rational output is in fvar order. The dense form
     // requires one coordinate per axis. Omitted tags use axis defaults.
@@ -51,18 +57,21 @@ public:
 
     // Full in-range user interval that normalizes exactly to this value.
     // Flat avar segments can give two distinct endpoints. Throws
-    // std::invalid_argument for an unreachable value or an invalid axis.
+    // std::invalid_argument for an unreachable value or an invalid axis
+    // and Unsupported unless the axes are independent.
     [[nodiscard]] MeasureInterval preimage(std::size_t axis, const Rational &normalized) const;
 
     // Evaluate the fixed-point alternative. Round the input, default
     // normalization magnitude and avar segment increment to 16.16. Round
     // the final value to 2.14. Ties at each rounding go toward +infinity.
+    // Cross-axis deltas apply to the 2.14 values and round once more.
     [[nodiscard]] std::vector<Rational> normalize_f2dot14(std::span<const Rational> coordinates) const;
 
 private:
     friend struct sfnt::AxisReader;
     std::vector<VariationAxis> axes_;
     std::vector<NamedInstance> instances_;
+    std::shared_ptr<const sfnt::CrossAxisMap> cross_axis_;
 };
 
 } // namespace glyphometry

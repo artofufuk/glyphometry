@@ -82,6 +82,13 @@ piecewise linear `avar` map. `preimage` returns the full in-range user
 interval of a post-map coordinate, including plateaus. For example,
 Raleway weight 500 maps to 3277/8192.
 
+`avar` version 2 can move an axis by the positions of the others, for
+example to drive hidden parametric axes. `normalize` and `normalize_tags`
+add those deltas exactly and clamp to -1 and 1. `independent()` is false
+for such a font. A user range on one axis is then no box of normalized
+coordinates, so `preimage`, advance fitting and the range queries throw
+`Unsupported`. Queries at one location work as usual.
+
 `normalize_f2dot14` is a separate fixed-point path for interoperability.
 It rounds the design value, normalization magnitude and interpolated
 map increment to 16.16, then rounds to 2.14. The continuous queries
@@ -416,9 +423,9 @@ An independent advance profile may require other positions.
 ## limits and output
 
 The reader accepts uncompressed TrueType with `fvar`, `glyf` and
-`gvar`. It accepts axis maps in `avar` 1.0 and 2.0 with both optional
-offsets zero. Cross-axis mapping, CFF2, VARC, color, SVG and bitmap
-variable fonts are unsupported. It does not execute hint programs.
+`gvar`. It accepts axis maps in `avar` 1.0 and 2.0, the latter with
+cross-axis deltas. CFF2, VARC, color, SVG and bitmap variable fonts are
+unsupported. It does not execute hint programs.
 
 The continuous and sampled grids grow as products of knot counts. Defaults limit each query
 to 4096 vertices and 262144 stored corner controls. Plans default to

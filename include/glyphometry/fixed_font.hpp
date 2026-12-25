@@ -37,7 +37,10 @@ public:
     [[nodiscard]] const FontFace &face() const noexcept;
     [[nodiscard]] std::size_t axis_count() const noexcept;
     [[nodiscard]] const FixedAxis &axis(std::size_t index) const;
+    // The single-axis forms throw Unsupported when avar version 2 moves axes
+    // by the positions of others. Give the whole location then.
     [[nodiscard]] std::int16_t normalize(std::size_t axis, std::int32_t user) const;
+    [[nodiscard]] std::vector<std::int16_t> normalize(std::span<const std::int32_t> user) const;
     // Largest closed interval of representable in-range user values
     // whose normalized ticks fall in [first, last]. Empty if unreachable.
     [[nodiscard]] std::optional<FixedRange> preimage(std::size_t axis, std::int16_t first,

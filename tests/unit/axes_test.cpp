@@ -1,4 +1,5 @@
 #include "axes.hpp"
+#include <glyphometry/font.hpp>
 
 #include <cstdint>
 #include <stdexcept>
@@ -241,7 +242,48 @@ void invalid_tables() {
     v2.resize(v2.size() + 8);
     check(read_axes(Bytes{data}, Bytes{v2}).axes()[0].avar.size() == 6, "empty avar 2 tail");
     v2.back() = 1;
-    rejects<std::runtime_error>([&] { (void)read_axes(Bytes{data}, Bytes{v2}); }, "cross-axis avar");
+    rejects<std::runtime_error>([&] { (void)read_axes(Bytes{data}, Bytes{v2}); }, "avar store inside its header");
+}
+
+// avar version 2: the weight moves the second axis, which moves the weight
+// back by half as much in turn. Both deltas start from the mapped positions.
+Buffer cross_axis(bool with_map) {
+    auto data = mapping();
+    put(data, 0, 2);
+    // The offsets count from the start of the table.
+    const auto map = static_cast<int>(data.size()) + 8;
+    for (int field : {0, with_map ? map : 0, 0, map + 6})
+        word(data, field);
+    for (int field : {2, 2, 0x0100}) // two one-byte entries with one inner bit: items 1 and 0
+        word(data, field);
+    for (int field : {1, 0, 12, 1, 0, 40})
+        word(data, field);
+    for (int field : {2, 2, 0, 16384, 16384, 0, 0, 0, 0, 0, 0, -16384, -16384, 0})
+        word(data, field);
+    // Item 0 follows the weight, item 1 the negative side of the other axis.
+    for (int field : {2, 2, 2, 0, 1, -20000, 0, 0, 8192})
+        word(data, field);
+    return data;
+}
+
+void cross_axis_maps() {
+    const auto data = font(), swapped = cross_axis(true), direct = cross_axis(false);
+    const auto space = read_axes(Bytes{data}, Bytes{swapped});
+    check(!space.independent() && read_axes(Bytes{data}).independent(), "axes that depend on each other");
+    // Weight 700 maps to 3/4 + 1/20; the other axis at its minimum to -1.
+    const Values low{700, Rational(-5, 4)};
+    check(space.normalize(low) == Values{1, -1}, "both deltas, clamped");
+    check(space.normalize_tags({{"wght", 700}}) == Values{Rational(4, 5), Rational(-20000, 16384) * Rational(4, 5)},
+          "default of the other axis moves");
+    check(space.normalize_f2dot14(Values{700, Rational(-1, 2)}) == Values{Rational(13107, 16384), Rational(-16000, 16384)},
+          "rounded before and after the deltas");
+    check(space.normalize_tags({}) == Values{0, 0}, "default location");
+    // Without the index map item i belongs to axis i.
+    check(read_axes(Bytes{data}, Bytes{direct}).normalize(Values{700, Rational(-1, 2)}) ==
+              Values{Rational(4, 5) - Rational(20000, 16384) * Rational(4, 5), 0}, "implicit items");
+    rejects<Unsupported>([&] { (void)space.preimage(0, 0); }, "inverse of one axis");
+    for (std::size_t n = mapping().size(); n < swapped.size(); ++n)
+        rejects<std::runtime_error>([&] { (void)read_axes(Bytes{data}, Bytes{swapped}.slice(0, n)); }, "cut avar 2");
 }
 
 } // namespace
@@ -252,4 +294,5 @@ int main() {
     inverse_endpoints();
     grid_rounding();
     invalid_tables();
+    cross_axis_maps();
 }

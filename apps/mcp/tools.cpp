@@ -393,6 +393,7 @@ Report join(const Fonts &fonts, const j::object &args, std::stop_token stop) {
         user_box[axis.tag] = j::array{lo.back().str(), hi.back().str()};
     }
     check(used == request.size(), "Unknown axis");
+    check(space.independent(), "User ranges need axes without cross-axis avar adjustments");
     const auto a = space.normalize(lo), b = space.normalize(hi);
     std::vector<MeasureInterval> box;
     for (std::size_t i = 0; i < a.size(); ++i)

@@ -342,6 +342,8 @@ int gm_font_check_join(const gm_font_t *font, uint32_t gid, size_t contour, size
         const auto &axes = space.axes();
         if (axes.empty() || count != axes.size())
             return set_error("expected one user interval per axis", 0);
+        if (!space.independent())
+            return set_error("user ranges need axes without cross-axis avar adjustments", 0);
         if (overlaps(out, 1, witness, count) || overlaps(out, 1, reference, count) ||
             overlaps(witness, count, reference, count))
             return set_error("join outputs must be disjoint", 0);
