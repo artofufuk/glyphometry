@@ -154,6 +154,40 @@ owning `Font` from those bytes. Its SHA-256 identifies the standalone
 file. To identify the original collection, retain its own digest and
 the selected index.
 
+## read names and metrics
+
+`FontNames` (`glyphometry/names.hpp`) decodes the name table. `find` takes
+a name ID and a language and falls back to English. `FontMetrics` and
+`GlyphMetrics` (`glyphometry/metrics.hpp`) give the measures of a font and
+of its glyphs, at a location of a variable font if one is given.
+
+```cpp
+#include <glyphometry/font.hpp>
+#include <glyphometry/metrics.hpp>
+#include <glyphometry/names.hpp>
+#include <iostream>
+
+int main(int argc, char **argv) {
+    if (argc != 2)
+        return 2;
+    const glyphometry::FontFace face(argv[1]);
+    const glyphometry::FontNames names(face);
+    std::cout << names.find(glyphometry::NameId::family, "tr").value_or("?") << '\n';
+    const glyphometry::AxisLocation bold{{"wght", 700}};
+    const glyphometry::FontMetrics font(face, bold);
+    std::cout << font.line.ascender << ' ' << font.line.descender << '\n';
+    const glyphometry::GlyphMetrics glyphs(face, bold);
+    std::cout << glyphs.advance(1) << ' ' << glyphs.vertical_origin(1) << '\n';
+    return 0;
+}
+```
+
+Font-wide values follow MVAR exactly. `line` holds the ascender, descender
+and gap to set lines with: the typographic ones when OS/2 asks for them,
+else those of hhea. Glyph advances use HVAR and VVAR, or the phantom points
+of gvar without them, and round to design units. Vertical origins come from
+VORG, then from the top bearing, then from the box of the glyph.
+
 ## map a stream of characters
 
 For repeated nominal lookup, compile a page index once per font.

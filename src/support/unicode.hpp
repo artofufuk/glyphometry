@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <string_view>
 
 namespace glyphometry::detail {
@@ -46,6 +47,19 @@ constexpr Decoded decode_utf8(std::string_view text, std::size_t &at) {
         return {0, "UTF-8 code point exceeds U+10FFFF"};
     at += length;
     return {c};
+}
+
+inline void append_utf8(std::string &out, std::uint32_t c) {
+    const auto put = [&](std::uint32_t byte) { out.push_back(static_cast<char>(byte)); };
+    if (c < 0x80) {
+        put(c);
+        return;
+    }
+    const int following = c < 0x800 ? 1 : c < 0x10000 ? 2 : 3;
+    constexpr std::uint32_t lead[] = {0, 0xC0, 0xE0, 0xF0};
+    put(lead[following] | c >> (6 * following));
+    for (int k = following; k-- > 0;)
+        put(0x80 | ((c >> (6 * k)) & 0x3F));
 }
 
 } // namespace glyphometry::detail

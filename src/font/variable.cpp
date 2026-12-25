@@ -542,18 +542,28 @@ void check_location(std::span<const Domain> domains, std::span<const Rational> n
 
 // Only one chain of USE_MY_METRICS components can supply the advance.
 // Phantom deltas are independent of interpolation on the real points.
-template <class Visitor>
-Rational phantom_advance(const Font &font, GlyphId id, const Program &program, const Visitor &visit) {
+struct MetricsSource {
+    GlyphId id;
+    const Program *program;
+};
+
+MetricsSource metrics_source(GlyphId id, const Program &program) {
     for (std::size_t i = program.components.size(); i > 0; --i) {
         const auto &part = program.components[i - 1];
         if (part.flags & 0x200)
-            return phantom_advance(font, part.id, program.children[i - 1], visit);
+            return metrics_source(part.id, program.children[i - 1]);
     }
-    for (const auto &tuple : program.tuples) {
+    return {id, &program};
+}
+
+template <class Visitor>
+Rational phantom_advance(const Font &font, GlyphId id, const Program &program, const Visitor &visit) {
+    const auto source = metrics_source(id, program);
+    for (const auto &tuple : source.program->tuples) {
         const auto left = tuple.deltas.size() - 4;
         visit(tuple.support, tuple.deltas[left + 1].x - tuple.deltas[left].x);
     }
-    return font.default_advance(id);
+    return font.default_advance(source.id);
 }
 
 } // namespace
@@ -583,6 +593,27 @@ Rational VariableFont::advance_at(GlyphId id, std::span<const Rational> normaliz
             throw Unsupported("Variation advance exceeds precision budget");
     });
     return base + delta;
+}
+
+std::array<Point, 4> VariableFont::phantom_deltas(GlyphId id, std::span<const Rational> normalized) const {
+    check_location(impl_->domains, normalized);
+    impl_->check_id(id);
+    std::array<Point, 4> sums{};
+    if (impl_->cff2)
+        return sums;
+    const auto compiled = glyph(id);
+    for (const auto &tuple : metrics_source(id, compiled.impl_->root).program->tuples) {
+        const auto scalar = sfnt::tuple_scalar(tuple.support, normalized);
+        if (scalar == 0)
+            continue;
+        const auto first = tuple.deltas.size() - 4;
+        for (std::size_t i = 0; i < sums.size(); ++i) {
+            sums[i].x += scalar * tuple.deltas[first + i].x;
+            sums[i].y += scalar * tuple.deltas[first + i].y;
+            check_precision(sums[i]);
+        }
+    }
+    return sums;
 }
 
 AdvanceFitResult VariableFont::fit_advances(std::span<const GlyphId> run, const AdvanceFitOptions &options,

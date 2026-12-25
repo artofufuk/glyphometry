@@ -361,6 +361,9 @@ target_include_directories(web_font_test PRIVATE src/font)
 target_link_libraries(web_font_test PRIVATE glyphometry)
 add_test(NAME web_font COMMAND web_font_test "${fixtures}/bangers/Bangers-2.000.ttf"
     "${fixtures}/bangers/Bangers-2.100.ttf")
+add_executable(metrics_test tests/unit/metrics_test.cpp)
+target_link_libraries(metrics_test PRIVATE glyphometry)
+add_test(NAME metrics COMMAND metrics_test "${fixtures}/raleway/source/Raleway.ttf")
 add_executable(shaper_test tests/unit/shaper_test.cpp)
 target_link_libraries(shaper_test PRIVATE glyphometry)
 add_test(NAME shaper COMMAND shaper_test "${fixtures}/historical/DejaVuSans-2.35.ttf"

@@ -2,6 +2,11 @@ changes
 
 0.37.0 (unreleased)
 
+- read names with `FontNames`, in a language with a fallback, and metrics
+  with `FontMetrics` and `GlyphMetrics`, at any location of a variable font:
+  line metrics, x-height, underline (MVAR), horizontal and vertical advances
+  (HVAR, VVAR), vertical origins (VORG) and glyph boxes. They equal those of
+  HarfBuzz on nine font files, up to one unit of rounding in vertical origins.
 - draw glyphs of CID-keyed CFF fonts, such as the CJK fonts of Adobe and
   Google, and of CFF2 fonts, static or at a location of a variable font.
 - normalize locations with `avar` version 2, whose deltas move an axis by

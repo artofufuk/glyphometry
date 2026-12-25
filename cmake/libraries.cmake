@@ -40,6 +40,9 @@ add_library(glyphometry STATIC
     src/font/gvar.cpp
     src/font/variation_store.cpp
     src/font/hvar.cpp
+    src/font/names.cpp
+    src/font/font_metrics.cpp
+    src/font/glyph_metrics.cpp
     src/font/variable.cpp
     src/font/fixed.cpp
     src/font/drawing.cpp

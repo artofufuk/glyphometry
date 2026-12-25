@@ -4,6 +4,8 @@
 #include <glyphometry/font.hpp>
 #include <glyphometry/representation.hpp>
 
+#include <array>
+
 namespace glyphometry {
 namespace sfnt { struct GridGlyph; }
 
@@ -138,6 +140,9 @@ public:
     // Horizontal advance from HVAR if present, otherwise from gvar phantom points.
     [[nodiscard]] Rational advance(GlyphId id, const std::map<std::string, Rational> &coordinates = {}) const;
     [[nodiscard]] Rational advance_at(GlyphId id, std::span<const Rational> normalized) const;
+    // How far a location moves the phantom points of a gvar glyph: left, right,
+    // top and bottom. Zero for CFF2 outlines, which have none.
+    [[nodiscard]] std::array<Point, 4> phantom_deltas(GlyphId id, std::span<const Rational> normalized) const;
 
     // Solve for every axis position at which the sum of unpositioned
     // advances is in target. Glyph IDs remain fixed. No shaping or GPOS.
