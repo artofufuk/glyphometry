@@ -436,40 +436,149 @@ struct ProjectedLeaf {
   Rational lower;
 };
 
-// A minimizer in a leaf has gap at least its lower bound and at most the
-// global upper bound. The complementary open gaps can therefore be excluded.
-std::vector<std::size_t> locate_leaves(
-    const std::vector<EnvelopeCell> &cells, const std::vector<ProjectedLeaf> &projections,
-    const Rational &upper, const std::optional<Rational> &target, unsigned depth,
-    ClearanceLocationResult &result) {
-  std::vector<const ProjectedLeaf *> candidates;
-  for (const auto &p : projections)
-    if (cells[p.cell].split == '.' && p.lower <= upper)
-      candidates.push_back(&p);
-  std::sort(candidates.begin(), candidates.end(), [](const auto *a, const auto *b) {
-    return a->x.lower != b->x.lower ? a->x.lower < b->x.lower : a->cell < b->cell;
-  });
-  result.possible_x.clear();
-  if (target) result.x_tolerance_met = true;
-  std::vector<std::size_t> refine;
-  for (std::size_t i = 0; i < candidates.size();) {
-    const auto begin = i;
-    GapInterval range = candidates[i++]->x;
-    while (i < candidates.size() && candidates[i]->x.lower <= range.upper) {
-      range.upper = std::max(range.upper, candidates[i]->x.upper);
-      ++i;
+// Branch and bound over pairs of arcs that face each other.
+class EnvelopeSearch {
+ public:
+  // The widths of the possible locations are only tracked for a location.
+  EnvelopeSearch(const Contour &body, const Contour &mark, Work &work, bool track_location)
+      : work_(work), track_location_(track_location) {
+    if (body.size() > (work.cap() - work.visited) / mark.size())
+      throw Stop{GapStatus::node_limit};
+    for (const auto &base : body)
+      for (const auto &dot : mark) {
+        work.poll();
+        add({base, dot});
+      }
+    roots_ = cells_.size();
+  }
+
+  // The lower bound of the best open pair and the upper bound of all of them.
+  GapInterval bounds() const { return {active_.top().lower, *upper_}; }
+
+  GapStatus narrow_bounds() {
+    for (;;) {
+      const auto first = active_.top();
+      if (work_.limits.cancel.stop_requested())
+        return GapStatus::cancelled;
+      if (first.lower == *upper_)
+        return GapStatus::exact;
+      if (*upper_ - first.lower <= work_.limits.vertical_tolerance)
+        return GapStatus::bounded;
+      if (!room_to_split())
+        return GapStatus::node_limit;
+      if (cells_[first.cell].depth >= max_depth())
+        return GapStatus::depth_limit;
+      active_.pop();
+      split(first.cell);
     }
-    if (target && range.upper - range.lower > *target) {
-      result.x_tolerance_met = false;
-      for (auto j = begin; j < i; ++j) {
-        const auto id = candidates[j]->cell;
-        if (cells[id].depth < depth) refine.push_back(id);
+  }
+
+  // Each pass refines all remaining candidates in overly wide components.
+  // Child projections are nested and upper bounds only decrease, so a
+  // component that meets the target cannot join an overly wide one later.
+  void narrow_location(const std::optional<Rational> &tolerance, ClearanceLocationResult &result) {
+    for (;;) {
+      const auto refine = locate_leaves(tolerance, result);
+      if (work_.limits.cancel.stop_requested()) {
+        result.location_status = GapStatus::cancelled;
+        break;
+      }
+      if (!tolerance || *result.x_tolerance_met) {
+        result.location_status = GapStatus::bounded;
+        break;
+      }
+      if (refine.empty() || !room_to_split()) {
+        result.location_status = refine.empty() ? GapStatus::depth_limit : GapStatus::node_limit;
+        break;
+      }
+      for (const auto id : refine) {
+        if (work_.limits.cancel.stop_requested() || !room_to_split()) break;
+        split(id);
       }
     }
-    result.possible_x.push_back(std::move(range));
+    // This may have split a leaf other than the head of the queue.
+    while (cells_[active_.top().cell].split != '.') active_.pop();
   }
-  return refine;
-}
+
+  void write_partitions(std::vector<std::string> &out) const {
+    out.resize(roots_);
+    for (std::size_t i = 0; i < roots_; ++i)
+      write_partition(cells_, i, out[i]);
+  }
+
+ private:
+  Work &work_;
+  bool track_location_;
+  std::size_t roots_{};
+  std::vector<EnvelopeCell> cells_;
+  std::vector<ProjectedLeaf> projections_;
+  std::priority_queue<Entry, std::vector<Entry>, Earlier> active_;
+  std::optional<Rational> upper_;
+
+  unsigned max_depth() const { return std::min(work_.limits.max_depth, hard_depth); }
+  bool room_to_split() const { return work_.cap() - work_.visited >= 2; }
+
+  void add(EnvelopeCell cell) {
+    ++work_.visited; // Both child slots are reserved before a split.
+    const auto x = intersection(projection(cell.body), projection(cell.mark));
+    if (x.lower <= x.upper) {
+      const auto base = height_range(cell.body, x, true);
+      const auto dot = height_range(cell.mark, x, false);
+      const Rational upper = dot.upper - base.lower, lower = dot.lower - base.upper;
+      if (!upper_ || upper < *upper_)
+        upper_ = upper;
+      active_.push({lower, cells_.size()});
+      if (track_location_) projections_.push_back({cells_.size(), x, lower});
+      cell.split_body = base.upper - base.lower >= dot.upper - dot.lower;
+    }
+    cells_.push_back(std::move(cell));
+  }
+
+  void split(std::size_t id) {
+    auto &parent = cells_[id];
+    const bool split_body = parent.split_body;
+    parent.split = split_body ? 'a' : 'b';
+    parent.child = cells_.size();
+    EnvelopeCell child{parent.body, parent.mark, parent.depth + 1};
+    auto &arc = split_body ? child.body : child.mark;
+    auto [first_half, second_half] = halves(arc);
+    arc = std::move(first_half);
+    add(child);
+    arc = std::move(second_half);
+    add(std::move(child));
+  }
+
+  // A minimizer in a leaf has gap at least its lower bound and at most the
+  // global upper bound. The complementary open gaps can therefore be excluded.
+  // Returns the leaves to split when a range is wider than the target.
+  std::vector<std::size_t> locate_leaves(const std::optional<Rational> &target, ClearanceLocationResult &result) const {
+    std::vector<const ProjectedLeaf *> candidates;
+    for (const auto &p : projections_)
+      if (cells_[p.cell].split == '.' && p.lower <= *upper_)
+        candidates.push_back(&p);
+    std::sort(candidates.begin(), candidates.end(), [](const auto *a, const auto *b) {
+      return a->x.lower != b->x.lower ? a->x.lower < b->x.lower : a->cell < b->cell;
+    });
+    result.possible_x.clear();
+    if (target) result.x_tolerance_met = true;
+    std::vector<std::size_t> refine;
+    for (std::size_t i = 0; i < candidates.size();) {
+      const auto begin = i;
+      GapInterval range = candidates[i++]->x;
+      while (i < candidates.size() && candidates[i]->x.lower <= range.upper) {
+        range.upper = std::max(range.upper, candidates[i]->x.upper);
+        ++i;
+      }
+      if (target && range.upper - range.lower > *target) {
+        result.x_tolerance_met = false;
+        for (auto j = begin; j < i; ++j)
+          if (const auto id = candidates[j]->cell; cells_[id].depth < max_depth()) refine.push_back(id);
+      }
+      result.possible_x.push_back(std::move(range));
+    }
+    return refine;
+  }
+};
 
 VerticalGapResult curve_clearance(const Outline &body, const Outline &mark,
                                   Work &work, ClearanceLocationResult *location,
@@ -478,111 +587,18 @@ VerticalGapResult curve_clearance(const Outline &body, const Outline &mark,
   CurveEnvelopeCertificate proof{a.index, b.index, intersection(a.x, b.x), {}, {}};
   if (proof.common_x.lower > proof.common_x.upper)
     throw Stop{GapStatus::no_common_x};
-  const auto &bases = body.contours[a.index], &marks = mark.contours[b.index];
-  if (bases.size() > (work.cap() - work.visited) / marks.size())
-    throw Stop{GapStatus::node_limit};
-  std::vector<EnvelopeCell> cells;
-  std::vector<ProjectedLeaf> projections;
-  std::priority_queue<Entry, std::vector<Entry>, Earlier> active;
-  std::optional<Rational> upper;
-  auto add = [&](EnvelopeCell cell) {
-    ++work.visited; // Both child slots are reserved before a split.
-    const auto x = intersection(projection(cell.body), projection(cell.mark));
-    if (x.lower <= x.upper) {
-      const auto base = height_range(cell.body, x, true);
-      const auto dot = height_range(cell.mark, x, false);
-      const Rational leaf_upper = dot.upper - base.lower;
-      if (!upper || leaf_upper < *upper)
-        upper = leaf_upper;
-      const Rational lower = dot.lower - base.upper;
-      active.push({lower, cells.size()});
-      if (location) projections.push_back({cells.size(), x, lower});
-      cell.split_body = base.upper - base.lower >= dot.upper - dot.lower;
-    }
-    cells.push_back(std::move(cell));
-  };
-  for (const auto &base : bases)
-    for (const auto &dot : marks) {
-      work.poll();
-      add({base, dot});
-    }
-  const auto roots = cells.size();
-  auto split_cell = [&](std::size_t id) {
-    auto &parent = cells[id];
-    const bool split_body = parent.split_body;
-    parent.split = split_body ? 'a' : 'b';
-    parent.child = cells.size();
-    EnvelopeCell child{parent.body, parent.mark, parent.depth + 1};
-    auto &arc = split_body ? child.body : child.mark;
-    auto [first_half, second_half] = halves(arc);
-    arc = std::move(first_half);
-    add(child);
-    arc = std::move(second_half);
-    add(std::move(child));
-  };
+  EnvelopeSearch search(body.contours[a.index], mark.contours[b.index], work, location != nullptr);
   VerticalGapResult result;
-  for (;;) {
-    const auto first = active.top();
-    proof.signed_bounds = {first.lower, *upper};
-    if (work.limits.cancel.stop_requested()) {
-      result.status = GapStatus::cancelled;
-      break;
-    }
-    if (first.lower == *upper) {
-      result.status = GapStatus::exact;
-      break;
-    }
-    if (*upper - first.lower <= work.limits.vertical_tolerance) {
-      result.status = GapStatus::bounded;
-      break;
-    }
-    if (work.cap() - work.visited < 2) {
-      result.status = GapStatus::node_limit;
-      break;
-    }
-    if (cells[first.cell].depth >= std::min(work.limits.max_depth, hard_depth)) {
-      result.status = GapStatus::depth_limit;
-      break;
-    }
-    active.pop();
-    split_cell(first.cell);
-  }
+  result.status = search.narrow_bounds();
+  proof.signed_bounds = search.bounds();
   if (location) {
-    const unsigned depth = std::min(work.limits.max_depth, hard_depth);
-    // Each pass refines all remaining candidates in overly wide components.
-    // Child projections are nested and upper bounds only decrease, so a
-    // component that meets the target cannot join an overly wide one later.
-    for (;;) {
-      auto refine = locate_leaves(cells, projections, *upper, x_tolerance, depth, *location);
-      if (work.limits.cancel.stop_requested()) {
-        location->location_status = GapStatus::cancelled;
-        break;
-      }
-      if (!x_tolerance || *location->x_tolerance_met) {
-        location->location_status = GapStatus::bounded;
-        break;
-      }
-      if (refine.empty() || work.cap() - work.visited < 2) {
-        location->location_status = refine.empty() ? GapStatus::depth_limit : GapStatus::node_limit;
-        break;
-      }
-      for (const auto id : refine) {
-        if (work.limits.cancel.stop_requested() || work.cap() - work.visited < 2) break;
-        split_cell(id);
-      }
-    }
-    // The location pass may split a leaf other than the scalar queue's head.
-    while (cells[active.top().cell].split != '.') active.pop();
-    proof.signed_bounds = {active.top().lower, *upper};
-    if (result.status != GapStatus::cancelled) {
-      if (proof.signed_bounds.lower == *upper) result.status = GapStatus::exact;
-      else if (*upper - proof.signed_bounds.lower <= work.limits.vertical_tolerance)
-        result.status = GapStatus::bounded;
-    }
+    search.narrow_location(x_tolerance, *location);
+    proof.signed_bounds = search.bounds();
+    const auto &[lower, upper] = proof.signed_bounds;
+    if (result.status != GapStatus::cancelled && upper - lower <= work.limits.vertical_tolerance)
+      result.status = lower == upper ? GapStatus::exact : GapStatus::bounded;
   }
-  proof.partitions.resize(roots);
-  for (std::size_t i = 0; i < roots; ++i)
-    write_partition(cells, i, proof.partitions[i]);
+  search.write_partitions(proof.partitions);
   result.bounds = proof.signed_bounds;
   result.certificate = VerticalGapCertificate{{}, std::move(proof)};
   return result;

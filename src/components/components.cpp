@@ -1,4 +1,5 @@
 #include <glyphometry/components.hpp>
+#include <glyphometry/glyph_math.hpp>
 #include <glyphometry/verifier.hpp>
 #include <algorithm>
 #include <set>
@@ -224,6 +225,111 @@ SourceRelation compare_component_sources(const SourcedOutline &a, const std::vec
     return left->source_gid == right->source_gid ? SourceRelation::same_file_same_gid
                                                  : SourceRelation::same_file_distinct_gid;
 }
+namespace {
+
+// Marks every contour of the parts as used and says whether none is left out.
+// A mapping with repeated roles, contours or large translations is invalid.
+MappingStatus check_parts(const SourcedOutline &a, const SourcedOutline &b, const ComponentManifest &m,
+                          const ComparisonLimits &limits) {
+    std::set<PartRole> roles;
+    std::vector<bool> used_a(a.outline.contours.size()), used_b(b.outline.contours.size());
+    for (const auto &part : m.parts)
+        if (!roles.insert(part.role).second || !assign(part.before, used_a) || !assign(part.after, used_b) ||
+            !bounded(part.translation.x, limits.max_coordinate_bits) ||
+            !bounded(part.translation.y, limits.max_coordinate_bits) ||
+            (part.role == PartRole::body && part.translation != Point{}))
+            return MappingStatus::invalid;
+    const auto all = [](const std::vector<bool> &used) {
+        return std::find(used.begin(), used.end(), false) == used.end();
+    };
+    return all(used_a) && all(used_b) ? MappingStatus::complete : MappingStatus::incomplete;
+}
+
+PartChange compare_part(const SourcedOutline &a, const SourcedOutline &b, const PartMapping &p,
+                          const ComparisonLimits &limits, std::stop_token stop) {
+    const auto from = select_contours(a.outline, p.before), to = select_contours(b.outline, p.after);
+    const auto moved = transformed(from, {1, 0, 0, 1, p.translation.x, p.translation.y});
+    auto raw = compare_region(from, to, limits, stop);
+    auto aligned = p.translation == Point{} ? raw : compare_region(moved, to, limits, stop);
+    // Exact directed records also preserve winding and multiplicity under recomposition.
+    const bool records = aligned.decision == Decision::proved_equal && moved.contours == to.contours;
+    return {p.role, std::move(raw), std::move(aligned), p.translation, records,
+            compare_component_sources(a, p.before, b, p.after), compare_local(a, b, p, limits, stop)};
+}
+
+const PartMapping *find_part(const ComponentManifest &m, PartRole role) {
+    const auto found = std::find_if(m.parts.begin(), m.parts.end(), [&](const auto &p) { return p.role == role; });
+    return found == m.parts.end() ? nullptr : &*found;
+}
+
+// Compares the two dots with each other in both fonts.
+void compare_dots(Explanation &out, const SourcedOutline &a, const SourcedOutline &b, const PartMapping &left,
+                  const PartMapping &right, const ComparisonLimits &limits, std::stop_token stop) {
+    out.before_dot_pair = dot_pair(a, left.before, right.before, limits, stop);
+    out.after_dot_pair = dot_pair(b, left.after, right.after, limits, stop);
+    out.before_dot_sources = compare_component_sources(a, left.before, a, right.before);
+    out.after_dot_sources = compare_component_sources(b, left.after, b, right.after);
+    const bool match = std::all_of(out.parts.begin(), out.parts.end(), [](const auto &p) {
+        return p.directed_records_match || (p.role != PartRole::left_dot && p.role != PartRole::right_dot);
+    });
+    if (match)
+        out.right_minus_left_translation =
+            Point{right.translation.x - left.translation.x, right.translation.y - left.translation.y};
+}
+
+// Source-local shape and stored poses are independently observable when each
+// mark selects an entire nonsingular stored component. Flattened marks give
+// no attribution.
+Attribution attribute_to_components(const std::vector<PartChange> &parts) {
+    bool all_fixed_pose = true, any_local_difference = false, all_local_records = true, any_pose_change = false;
+    for (const auto &part : parts) {
+        if (part.role == PartRole::body)
+            continue;
+        if (!part.stored)
+            return Attribution::partial;
+        const auto &record = *part.stored;
+        const bool different = record.local_shape.decision == Decision::proved_different;
+        const bool same_pose = record.pose_change == PoseChange::identical;
+        all_fixed_pose &= same_pose && (different || record.identical_local_records);
+        any_local_difference |= different;
+        all_local_records &= record.identical_local_records;
+        any_pose_change |= !same_pose;
+    }
+    if (all_local_records && any_pose_change)
+        return Attribution::only_mark_component_transform;
+    return all_fixed_pose && any_local_difference ? Attribution::only_mark_source_shape : Attribution::partial;
+}
+
+// What the change of the whole glyph comes from, when the parts prove it.
+Attribution attribute(const Explanation &evidence) {
+    bool body_identical = false, body_changed = false, marks_identical = true, translated = false, has_mark = false;
+    for (const auto &part : evidence.parts) {
+        if (part.role == PartRole::body) {
+            body_identical = part.directed_records_match;
+            body_changed = part.raw.decision == Decision::proved_different;
+        } else {
+            has_mark = true;
+            marks_identical &= part.directed_records_match;
+            translated |= part.translation != Point{};
+        }
+    }
+    const auto whole = evidence.whole.decision;
+    if (!has_mark)
+        return Attribution::partial;
+    if (whole == Decision::proved_different) {
+        if (marks_identical && body_changed && !translated)
+            return Attribution::only_body_change;
+        if (marks_identical && body_identical && translated)
+            return Attribution::only_mark_translation;
+        return body_identical ? attribute_to_components(evidence.parts) : Attribution::partial;
+    }
+    return whole == Decision::proved_equal && marks_identical && body_identical && !translated
+               ? Attribution::unchanged
+               : Attribution::partial;
+}
+
+} // namespace
+
 Explanation explain_components(const SourcedOutline &a, const SourcedOutline &b, const ComponentManifest &m,
                                const ComparisonLimits &limits, std::stop_token stop) {
     Explanation evidence;
@@ -234,106 +340,20 @@ Explanation explain_components(const SourcedOutline &a, const SourcedOutline &b,
     }
     if (m.parts.empty())
         return evidence;
-    const PartMapping *left = nullptr;
-    const PartMapping *right = nullptr;
-    std::set<PartRole> roles;
-    std::vector<bool> used_a(a.outline.contours.size()), used_b(b.outline.contours.size());
-    for (const auto &part : m.parts) {
-        if (!roles.insert(part.role).second || !assign(part.before, used_a) || !assign(part.after, used_b) ||
-            !bounded(part.translation.x, limits.max_coordinate_bits) ||
-            !bounded(part.translation.y, limits.max_coordinate_bits) ||
-            (part.role == PartRole::body && part.translation != Point{})) {
-            evidence.mapping = MappingStatus::invalid;
-            return evidence;
-        }
-        if (part.role == PartRole::left_dot)
-            left = &part;
-        if (part.role == PartRole::right_dot)
-            right = &part;
-    }
-    const bool complete = std::find(used_a.begin(), used_a.end(), false) == used_a.end() &&
-                          std::find(used_b.begin(), used_b.end(), false) == used_b.end();
-    evidence.mapping = complete ? MappingStatus::complete : MappingStatus::incomplete;
-    bool body_identical = false, body_changed = false, all_marks_identical = true;
-    bool translated = false, has_mark = false, dots_match = true;
-    for (const auto &p : m.parts) {
-        Outline from = select_contours(a.outline, p.before), to = select_contours(b.outline, p.after);
-        auto raw = compare_region(from, to, limits, stop);
-        auto aligned = raw;
-        if (p.translation != Point{}) {
-            for (auto &c : from.contours)
-                for (auto &s : c)
-                    for (auto &pt : s) {
-                        pt.x += p.translation.x;
-                        pt.y += p.translation.y;
-                    }
-            aligned = compare_region(from, to, limits, stop);
-        }
-        // Exact directed records also preserve winding and multiplicity under recomposition.
-        bool records = aligned.decision == Decision::proved_equal && from.contours == to.contours;
-        if (p.role == PartRole::body) {
-            body_identical = records;
-            body_changed = raw.decision == Decision::proved_different;
-        } else {
-            has_mark = true;
-            all_marks_identical &= records;
-            translated |= p.translation != Point{};
-            if (p.role == PartRole::left_dot || p.role == PartRole::right_dot)
-                dots_match &= records;
-        }
-        evidence.parts.push_back({p.role, std::move(raw), std::move(aligned), p.translation, records,
-                                  compare_component_sources(a, p.before, b, p.after),
-                                  compare_local(a, b, p, limits, stop)});
-    }
-    if (left && right) {
-        evidence.before_dot_pair = dot_pair(a, left->before, right->before, limits, stop);
-        evidence.after_dot_pair = dot_pair(b, left->after, right->after, limits, stop);
-        evidence.before_dot_sources = compare_component_sources(a, left->before, a, right->before);
-        evidence.after_dot_sources = compare_component_sources(b, left->after, b, right->after);
-        if (dots_match)
-            evidence.right_minus_left_translation =
-                Point{right->translation.x - left->translation.x, right->translation.y - left->translation.y};
-    }
+    evidence.mapping = check_parts(a, b, m, limits);
+    if (evidence.mapping == MappingStatus::invalid)
+        return evidence;
+    for (const auto &p : m.parts)
+        evidence.parts.push_back(compare_part(a, b, p, limits, stop));
+    const auto *left = find_part(m, PartRole::left_dot), *right = find_part(m, PartRole::right_dot);
+    if (left && right)
+        compare_dots(evidence, a, b, *left, *right, limits, stop);
+
     const bool explicit_roles = std::all_of(m.parts.begin(), m.parts.end(), [](const auto &p) {
         return p.evidence == RoleEvidence::user_mapping;
     });
-    if (!complete || !explicit_roles || !has_mark || stop.stop_requested())
-        return evidence;
-    // Source-local shape and stored poses are independently observable when each mark
-    // selects an entire nonsingular stored component. Leave flattened marks unresolved.
-    if (body_identical && evidence.whole.decision == Decision::proved_different) {
-        bool all_fixed_pose = true, any_local_difference = false, all_local_records = true,
-             any_pose_change = false;
-        for (const auto &part : evidence.parts) {
-            if (part.role == PartRole::body)
-                continue;
-            if (!part.stored) {
-                all_fixed_pose = false;
-                all_local_records = false;
-                continue;
-            }
-            const auto &record = *part.stored;
-            const bool different = record.local_shape.decision == Decision::proved_different;
-            all_fixed_pose &=
-                record.pose_change == PoseChange::identical && (different || record.identical_local_records);
-            any_local_difference |= different;
-            all_local_records &= record.identical_local_records;
-            any_pose_change |= record.pose_change != PoseChange::identical;
-        }
-        if (all_fixed_pose && any_local_difference)
-            evidence.attribution = Attribution::only_mark_source_shape;
-        if (all_local_records && any_pose_change)
-            evidence.attribution = Attribution::only_mark_component_transform;
-    }
-    if (!all_marks_identical)
-        return evidence;
-    if (evidence.whole.decision == Decision::proved_different) {
-        if (body_identical && translated)
-            evidence.attribution = Attribution::only_mark_translation;
-        if (body_changed && !translated)
-            evidence.attribution = Attribution::only_body_change;
-    } else if (body_identical && !translated && evidence.whole.decision == Decision::proved_equal)
-        evidence.attribution = Attribution::unchanged;
+    if (evidence.mapping == MappingStatus::complete && explicit_roles && !stop.stop_requested())
+        evidence.attribution = attribute(evidence);
     return evidence;
 }
 } // namespace glyphometry
