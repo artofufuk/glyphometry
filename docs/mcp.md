@@ -220,7 +220,7 @@ For the related minimum-area problem see
 
 A rectangle of height 400 shifted horizontally by 1/4 unit has
 unchanged signed area. The two strips together measure 200 square
-units. The [regression test](../tests/unit/typeface_test.cpp) recovers
+units. The [regression test](../tests/unit/transfer_integral_test.cpp) recovers
 this value and checks the mean squared error of a cubic independently
 by seven-node quadrature.
 

@@ -114,7 +114,7 @@ endif()
 add_test(NAME c_api COMMAND c_api_test "${fixtures}/historical/DejaVuSans-2.35.ttf" "${variable_fixture}")
 set_tests_properties(c_api PROPERTIES FIXTURES_REQUIRED variable_font_data)
 add_test(NAME winding_moments COMMAND winding_moments_test "${fixtures}/historical/DejaVuSans-2.35.ttf")
-add_executable(natural_moments_test tests/integration/natural_moments.cpp)
+add_executable(natural_moments_test tests/integration/natural_moments_test.cpp)
 target_link_libraries(natural_moments_test PRIVATE glyphometry)
 add_test(NAME natural_moments COMMAND natural_moments_test "${fixtures}/historical/DejaVuSans-2.35.ttf")
 add_executable(natural_location_test tests/integration/natural_location_test.cpp)
@@ -159,7 +159,7 @@ if(TARGET glyphometry_verifier)
 endif()
 
 if(GLYPHOMETRY_BUILD_CLI)
-    add_executable(native_audit tests/integration/native_audit.cpp)
+    add_executable(native_audit tests/integration/native_audit_test.cpp)
     target_link_libraries(native_audit PRIVATE glyphometry glyphometry_json)
     add_test(NAME native_audit COMMAND native_audit "${fixtures}")
     add_custom_target(check_reports
@@ -185,7 +185,7 @@ if(GLYPHOMETRY_BUILD_CLI)
         "-DSOURCE=${fixtures}/components" "-DSCRATCH=${CMAKE_CURRENT_BINARY_DIR}/component-cli"
         -P "${integration}/component_cli.cmake")
 
-    add_executable(profile_test tests/integration/profile/check.cpp)
+    add_executable(profile_test tests/integration/profile/profile_test.cpp)
     target_link_libraries(profile_test PRIVATE glyphometry glyphometry_json)
     add_test(NAME turkish_profile COMMAND "${CMAKE_COMMAND}"
         "-DPROFILE=$<TARGET_FILE:glyphometry_profile>" "-DCHECK=$<TARGET_FILE:profile_test>"
@@ -206,7 +206,7 @@ if(TARGET glyphometry_verify)
         "-DVERIFY=$<TARGET_FILE:glyphometry_verify>"
         "-DCASES=${CMAKE_CURRENT_SOURCE_DIR}/evidence/deep/representation" "-DSCRATCH=${CMAKE_CURRENT_BINARY_DIR}"
         -P "${integration}/verifier_cli.cmake")
-    add_executable(component_evidence_audit tests/integration/component_evidence.cpp)
+    add_executable(component_evidence_audit tests/integration/component_evidence_test.cpp)
     target_link_libraries(component_evidence_audit PRIVATE glyphometry glyphometry::verifier)
     add_test(NAME component_evidence_replay COMMAND "${CMAKE_COMMAND}"
         "-DEXPLAIN=$<TARGET_FILE:glyphometry_explain>" "-DAUDIT=$<TARGET_FILE:component_evidence_audit>"
@@ -268,7 +268,7 @@ add_test(NAME svg_coverage COMMAND svg_coverage_test
     "${fixtures}/production/source-code/SourceCodePro-Regular.otf"
     "${fixtures}/production/source-code/SourceCodePro-Regular.ttf")
 if(TARGET glyphometry_verifier)
-    glyphometry_cpp_test(ink_properties ink_properties tests/unit/ink_properties.cpp glyphometry glyphometry::verifier)
+    glyphometry_cpp_test(ink_properties ink_properties tests/unit/ink_properties_test.cpp glyphometry glyphometry::verifier)
 endif()
 
 add_executable(shape_test tests/unit/shape_test.cpp)
@@ -334,10 +334,10 @@ if(TARGET glyphometry_cli)
 endif()
 glyphometry_cpp_test(axis_plan axis_plan_test tests/unit/axis_plan_test.cpp glyphometry)
 
-add_executable(variable_inventory_test tests/integration/variable_inventory.cpp)
+add_executable(variable_inventory_test tests/integration/variable_inventory_test.cpp)
 target_link_libraries(variable_inventory_test PRIVATE glyphometry)
 add_test(NAME variable_inventory COMMAND variable_inventory_test "${fixtures}/raleway/source/Raleway.ttf")
-glyphometry_cpp_test(transfer_integral transfer_integral_test tests/unit/typeface_test.cpp glyphometry)
+glyphometry_cpp_test(transfer_integral transfer_integral_test tests/unit/transfer_integral_test.cpp glyphometry)
 glyphometry_cpp_test(sfnt_writer sfnt_writer_test tests/unit/sfnt_writer_test.cpp glyphometry)
 if(TARGET glyphometry_mcp)
     glyphometry_cpp_test(mcp_transport mcp_transport_test tests/unit/mcp_transport_test.cpp glyphometry_mcp_transport)

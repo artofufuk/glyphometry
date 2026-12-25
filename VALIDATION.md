@@ -428,7 +428,7 @@ mean squared distance     1261/6720
 fill change upper bound  1338713/1920
 ```
 
-The [transfer tests](tests/unit/typeface_test.cpp) use de Casteljau
+The [transfer tests](tests/unit/transfer_integral_test.cpp) use de Casteljau
 evaluation and closed Newton-Cotes quadrature to check a separate
 cubic. A translated rectangle checks a tight swept-area bound when
 the signed area change vanishes. See the [derivation](docs/mcp.md#interpret-a-transfer-report)
