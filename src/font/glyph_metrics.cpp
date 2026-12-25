@@ -187,7 +187,7 @@ struct GlyphMetrics::Impl {
         const auto outline = moved ? variations().outline_at(glyph, normalized)
                              : outlines().is_variable()
                                  ? variations().outline_at(glyph, normalized)
-                                 : outlines().outline(glyph);
+                                 : outlines().stored_outline(glyph);
         const Point *first = nullptr;
         Point low, high;
         for (const auto &contour : outline.contours)

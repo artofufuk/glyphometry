@@ -85,7 +85,13 @@ public:
     bool is_variable() const noexcept;
     const std::string& limitation() const;
     const std::string& sha256() const;
+    // Whether COLR, a picture or an SVG document draws the glyph in place of
+    // its outline, see ColorFont.
+    bool has_color(GlyphId glyph) const;
+    // Rejects glyphs with color, whose outline is not what a reader sees.
     Outline outline(GlyphId glyph) const;
+    // The outline as the font stores it. Color layers are made of these.
+    Outline stored_outline(GlyphId glyph) const;
     SourcedOutline sourced_outline(GlyphId glyph, SelectionContext selection = {}) const;
 private:
     friend struct sfnt::VariableReader;

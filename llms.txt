@@ -20,6 +20,7 @@ Use the task guide and the JSON catalogue to plan a job. Inspect the running ser
 - [C++ and C API](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/library.md) maps public interfaces to operations.
 - [Font access](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/font-access.md) covers supported containers, coverage and lifetime.
 - [Shaping](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/shaping.md) lays out text with GSUB, GPOS and GDEF and lists what is and is not applied.
+- [Color](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/color.md) reads palettes, COLR layers and paints, bitmap pictures and SVG documents.
 - [Variable fonts](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/variable.md) explains axes, instances, fitting and interpolation error.
 - [Geometry limits](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/geometry.md) describes supported inputs and numerical guarantees.
 - [Native plugins](https://raw.githubusercontent.com/artofufuk/glyphometry/main/docs/native-plugins.md) documents the C11 host interface.

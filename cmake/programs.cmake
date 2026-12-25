@@ -16,6 +16,8 @@ glyphometry_program(glyphometry_layout_info glyphometry-layout-info examples/lay
 target_link_libraries(glyphometry_layout_info PRIVATE glyphometry)
 glyphometry_program(glyphometry_shape glyphometry-shape examples/shape/main.cpp)
 target_link_libraries(glyphometry_shape PRIVATE glyphometry)
+glyphometry_program(glyphometry_color glyphometry-color examples/color/main.cpp)
+target_link_libraries(glyphometry_color PRIVATE glyphometry)
 
 glyphometry_program(glyphometry_profile glyphometry-profile apps/profile/main.cpp)
 target_include_directories(glyphometry_profile PRIVATE src/support)

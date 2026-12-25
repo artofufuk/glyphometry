@@ -2,6 +2,15 @@ changes
 
 0.37.0 (unreleased)
 
+- read the colors of fonts with `ColorFont`: palettes, COLR layers and paints
+  at any location of a variable font, pictures of CBDT and sbix, and SVG
+  documents. `glyphometry-color` writes a glyph as SVG. The colored
+  glyphs of 14 fonts equal what HarfBuzz and fontTools read, apart from two
+  emoji whose last layers HarfBuzz leaves out. See [color](color.md).
+- accept the outlines of fonts with COLR, CBDT or sbix, as before for SVG.
+  Glyphs that these tables draw are rejected one by one, and
+  `Font::stored_outline` gives their outlines all the same. Fonts with black
+  and white bitmaps besides their outlines are read as if they had none.
 - shape the scripts whose syllables are reordered: nine scripts of India,
   Khmer, Myanmar and more than 80 others that OpenType gives to one universal
   engine, such as Sinhala, Tibetan, Javanese and Mongolian. 200 random texts

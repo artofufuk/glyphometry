@@ -55,6 +55,9 @@ add_library(glyphometry STATIC
     src/font/woff.cpp
     src/font/data_fork.cpp
     src/font/container.cpp
+    src/font/color.cpp
+    src/font/colr.cpp
+    src/font/pictures.cpp
     src/font/deflate.cpp
     src/font/sfnt_build.cpp
     src/shaping/arabic.cpp

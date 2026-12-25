@@ -136,6 +136,8 @@ public:
     // User coordinates by axis tag. Missing axes take their defaults.
     [[nodiscard]] Outline outline(GlyphId id, const std::map<std::string, Rational> &coordinates = {}) const;
     // At normalized, post-avar coordinates in fvar order. Exact for gvar and CFF2.
+    // As the font stores it, also for a glyph that has color. The others that
+    // give outlines reject such glyphs, as Font does.
     [[nodiscard]] Outline outline_at(GlyphId id, std::span<const Rational> normalized) const;
     // Horizontal advance from HVAR if present, otherwise from gvar phantom points.
     [[nodiscard]] Rational advance(GlyphId id, const std::map<std::string, Rational> &coordinates = {}) const;
@@ -151,6 +153,7 @@ public:
 
 private:
     struct Impl;
+    VariableGlyph compile(GlyphId id) const;
     std::shared_ptr<const Impl> impl_;
 };
 

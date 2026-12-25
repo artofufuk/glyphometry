@@ -74,11 +74,11 @@ handle belongs to the session that opened the design.
   For a saved project launch with `--project`, then use `list_designs`.
 - For spacing, use `audit_design`, `inspect_glyph`, `space_text` and
   `proof_text`. Review the grid result alongside the source geometry.
-  For left-to-right GSUB, GPOS and GDEF shaping (ligatures, kerning,
-  contextual rules and mark attachment), use [`Shaper`](shaping.md) or
-  `glyphometry-shape` (and `glyphometry-layout-info` to inspect tables).
-  Use an external shaping engine for bidirectional, RTL or complex
-  script shaping (such as Arabic or Indic).
+  For a run of text in one script and direction, Arabic and Indic ones too,
+  use [`Shaper`](shaping.md) or `glyphometry-shape` (and
+  `glyphometry-layout-info` to inspect tables). Splitting mixed text into
+  such runs takes an external implementation of the bidirectional algorithm.
+- For color fonts, use [`ColorFont`](color.md) or `glyphometry-color`.
 - For an edit, call `read_design`, then `preview_edits` with the returned
   project and revision. Inspect `review_edits` with that project,
   revision and proposal. Use `discard_edits` to withdraw a proposal.

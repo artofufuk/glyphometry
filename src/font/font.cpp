@@ -1,5 +1,6 @@
 #include <glyphometry/font.hpp>
 #include "cff.hpp"
+#include "color_tables.hpp"
 #include "glyf.hpp"
 #include "variable_tables.hpp"
 #include "sfnt_cmap.hpp"
@@ -22,31 +23,6 @@ namespace {
 using sfnt::Bytes;
 using sfnt::Cursor;
 using sfnt::invalid;
-
-// An SVG table can cover a small subset of an otherwise ordinary face.
-// Validate only the index. Never parse or decompress document contents.
-std::vector<bool> svg_coverage(Bytes table, unsigned glyph_count) {
-    if (table.u16(0) != 0) throw Unsupported("Unsupported SVG table version");
-    const auto offset = table.u32(2);
-    if (offset < 10 || table.u32(6) != 0) invalid("SVG table header");
-    const auto list = table.tail(offset);
-    const unsigned count = list.u16(0);
-    if (!count) invalid("empty SVG document list");
-    list.require(2, 12 * count);
-    std::vector<bool> covered(glyph_count);
-    unsigned next = 0;
-    for (unsigned i = 0; i < count; ++i) {
-        const auto record = 2 + 12 * i;
-        const unsigned first = list.u16(record), last = list.u16(record + 2);
-        const auto start = list.u32(record + 4), length = list.u32(record + 8);
-        if (first < next || first > last || last >= glyph_count) invalid("SVG glyph range");
-        if (start < 2 + 12 * count || !length) invalid("SVG document extent");
-        list.require(start, length);
-        next = last + 1;
-        std::fill(covered.begin() + first, covered.begin() + next, true);
-    }
-    return covered;
-}
 
 std::string fallback_name(unsigned gid) {
     if (!gid) return ".notdef";
@@ -200,10 +176,17 @@ sfnt::VariableTables variation_tables(const Find &find, const GlyphLayout &layou
     const auto fvar = find("fvar"), gvar = find("gvar"), glyf = find("glyf");
     if (!fvar || !glyf || !gvar)
         throw Unsupported("Expected a variable TrueType font with fvar, glyf and gvar");
-    for (const auto *tag : {"COLR", "CBDT", "EBDT", "sbix", "SVG ", "VARC"})
-        if (find(tag))
-            throw Unsupported("Color, bitmap, SVG and VARC variable fonts are unsupported");
-    return {*fvar, *gvar, *glyf, find("avar"), find("HVAR"), layout.offsets, layout.bearings};
+    if (find("VARC"))
+        throw Unsupported("VARC variable fonts are unsupported");
+    const auto glyphs = static_cast<unsigned>(layout.bearings.count);
+    return {*fvar,
+            *gvar,
+            *glyf,
+            find("avar"),
+            find("HVAR"),
+            layout.offsets,
+            layout.bearings,
+            sfnt::color_coverage(find, glyphs)};
 }
 
 constexpr std::size_t max_component_depth = 32;
@@ -304,12 +287,14 @@ struct Font::Impl {
     std::optional<detail::Cff2> cff2;
     sfnt::GlyphOffsets offsets;
     sfnt::Bearings bearings;
-    std::vector<bool> svg;
+    std::vector<bool> colored;
+
+    bool has_color(GlyphId id) const { return !colored.empty() && colored[id]; }
 
     void check_glyph(GlyphId id) const {
         if (id >= count) throw std::out_of_range("Glyph ID is outside the font inventory");
         if (!limited.empty()) throw Unsupported(limited);
-        if (!svg.empty() && svg[id]) throw Unsupported("Glyph has an SVG description");
+        if (has_color(id)) throw Unsupported("Glyph is drawn by a color table; use stored_outline for its outline");
     }
 
     // Outlines at the default location, which CFF tables hold for all glyphs.
@@ -333,6 +318,11 @@ struct Font::Impl {
         read();
     }
 
+    std::optional<Bytes> find(std::string_view tag) const {
+        const auto *record = tables.find(tag);
+        return record ? std::optional(bytes.slice(record->offset, record->length)) : std::nullopt;
+    }
+
     void read() {
         auto head = table("head");
         count = table("maxp").u16(4);
@@ -345,13 +335,11 @@ struct Font::Impl {
             variable = fvar.size() < 16 || fvar.u32(0) != 0x00010000 || fvar.u16(8) != 0;
         }
         if (variable) limited = "Supply a static instance with fixed axes";
-        else if (tables.contains("COLR") ||
-                 tables.contains("sbix") || tables.contains("CBDT") || tables.contains("EBDT"))
-            limited = "Color, bitmap and layered fonts are unsupported";
-        else if (tables.contains("SVG ")) {
-            try {
-                svg = svg_coverage(table("SVG "), count);
-            } catch (const Unsupported& e) { limited = e.what(); }
+        // Such a table can cover a small subset of an otherwise ordinary font.
+        try {
+            colored = sfnt::color_coverage([this](auto tag) { return find(tag); }, count);
+        } catch (const Unsupported& e) {
+            if (limited.empty()) limited = e.what();
         }
         if (tables.contains("glyf")) {
             const auto layout = read_layout([this](auto tag) { return table(tag); }, count);
@@ -468,10 +456,7 @@ struct Font::Impl {
 };
 
 std::optional<Bytes> sfnt::VariableReader::table(const Font &font, std::string_view tag) {
-    const auto &source = *font.impl_;
-    if (const auto *entry = source.tables.find(tag))
-        return source.bytes.slice(entry->offset, entry->length);
-    return std::nullopt;
+    return font.impl_->find(tag);
 }
 
 sfnt::VariableTables sfnt::VariableReader::open(const Font &font) {
@@ -535,8 +520,22 @@ const std::string& Font::sha256() const {
     return impl_->digest;
 }
 
+bool Font::has_color(GlyphId id) const {
+    if (id >= glyph_count())
+        throw std::out_of_range("Glyph ID is outside the font inventory");
+    return impl_->has_color(id);
+}
+
 Outline Font::outline(GlyphId id) const {
     impl_->check_glyph(id);
+    return stored_outline(id);
+}
+
+Outline Font::stored_outline(GlyphId id) const {
+    if (id >= glyph_count())
+        throw std::out_of_range("Glyph ID is outside the font inventory");
+    if (!impl_->limited.empty())
+        throw Unsupported(impl_->limited);
     if (auto outline = impl_->cff_outline(id)) return std::move(*outline);
     return impl_->glyf_outline(id);
 }

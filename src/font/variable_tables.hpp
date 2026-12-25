@@ -4,6 +4,7 @@
 #include <glyphometry/font.hpp>
 
 #include <string_view>
+#include <vector>
 
 namespace glyphometry::sfnt {
 
@@ -22,6 +23,9 @@ struct VariableTables {
     std::optional<Bytes> avar, hvar;
     GlyphOffsets offsets;
     Bearings bearings;
+    std::vector<bool> colored; // glyphs that color tables draw
+
+    bool has_color(GlyphId id) const { return !colored.empty() && colored[id]; }
 };
 
 struct VariableReader {

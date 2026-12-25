@@ -333,6 +333,11 @@ struct VariableFont::Impl {
             throw std::out_of_range("Glyph ID is outside the font inventory");
     }
 
+    void check_outline(GlyphId id) const {
+        if (source.has_color(id))
+            throw Unsupported("Glyph is drawn by a color table; use outline_at for its outline");
+    }
+
     // Tuple programs exist for gvar alone; CFF2 blends operands instead.
     const TrueType &programs() const {
         if (!truetype)
@@ -361,6 +366,11 @@ const Font &VariableFont::font() const noexcept { return impl_->source; }
 const AxisSpace &VariableFont::space() const noexcept { return impl_->space; }
 
 VariableGlyph VariableFont::glyph(GlyphId id) const {
+    impl_->check_outline(id);
+    return compile(id);
+}
+
+VariableGlyph VariableFont::compile(GlyphId id) const {
     impl_->check_id(id);
     const auto &source = impl_->programs();
     Compiler<Program> compiler{source.tables, source.gvar};
@@ -378,6 +388,8 @@ namespace {
 void check_grid_request(const sfnt::VariableTables &tables, unsigned upem, GlyphId id, unsigned ppem_scale) {
     if (id >= tables.bearings.size())
         throw std::out_of_range("Glyph ID is outside the font inventory");
+    if (tables.has_color(id))
+        throw Unsupported("Glyph is drawn by a color table");
     if (!ppem_scale || ppem_scale > 65535u / upem)
         throw std::invalid_argument("Invalid ppem scale for units per em");
 }
@@ -517,6 +529,7 @@ void FixedFont::trace_boxes(std::span<const GlyphId> ids, std::span<const std::i
 }
 
 Outline VariableFont::outline(GlyphId id, const std::map<std::string, Rational> &coordinates) const {
+    impl_->check_outline(id);
     return outline_at(id, space().normalize_tags(coordinates));
 }
 
@@ -570,7 +583,7 @@ Rational phantom_advance(const Font &font, GlyphId id, const Program &program, c
 
 Outline VariableFont::outline_at(GlyphId id, std::span<const Rational> normalized) const {
     if (!impl_->cff2)
-        return glyph(id).at(normalized);
+        return compile(id).at(normalized);
     impl_->check_id(id);
     check_location(impl_->domains, normalized);
     return impl_->cff2->outline(id, normalized);
@@ -587,7 +600,7 @@ Rational VariableFont::advance_at(GlyphId id, std::span<const Rational> normaliz
     if (impl_->cff2) // without phantom points only HVAR can vary an advance
         return font().default_advance(id);
     Rational delta = 0;
-    const auto base = phantom_advance(font(), id, glyph(id).impl_->root, [&](const auto &support, const Rational &d) {
+    const auto base = phantom_advance(font(), id, compile(id).impl_->root, [&](const auto &support, const Rational &d) {
         delta += sfnt::tuple_scalar(support, normalized) * d;
         if (detail::bit_size(delta) > 16384)
             throw Unsupported("Variation advance exceeds precision budget");
@@ -601,7 +614,7 @@ std::array<Point, 4> VariableFont::phantom_deltas(GlyphId id, std::span<const Ra
     std::array<Point, 4> sums{};
     if (impl_->cff2)
         return sums;
-    const auto compiled = glyph(id);
+    const auto compiled = compile(id);
     for (const auto &tuple : metrics_source(id, compiled.impl_->root).program->tuples) {
         const auto scalar = sfnt::tuple_scalar(tuple.support, normalized);
         if (scalar == 0)
@@ -640,7 +653,7 @@ AdvanceFitResult VariableFont::fit_advances(std::span<const GlyphId> run, const 
                 if (impl_->advances)
                     impl_->advances->visit_deltas(id, add);
             } else {
-                const auto compiled = glyph(id);
+                const auto compiled = compile(id);
                 budget.visit(compiled.evaluation_work());
                 sweep.baseline(phantom_advance(font(), id, compiled.impl_->root, add) * count);
             }

@@ -535,6 +535,10 @@ to a run of text and returns glyphs, clusters, advances and offsets, as a
 text engine would draw them. see [shaping](shaping.md) for the lookup types,
 flags and limits, and `glyphometry-shape font text` for the command line.
 
+`ColorFont` (`glyphometry/color.hpp`) reads palettes, layers, gradients,
+pictures and SVG documents of glyphs. see [color](color.md) and
+`glyphometry-color`.
+
 c api and font engine bindings
 
 `glyphometry/c_api.h` exposes a C11 ABI with opaque handles (`gm_font_t`,

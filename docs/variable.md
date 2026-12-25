@@ -426,8 +426,9 @@ The reader accepts TrueType with `fvar`, `glyf` and `gvar`, and
 OpenType with `fvar` and `CFF2`. For CFF2 `outline`, `outline_at` and the
 advances work, exactly. Glyph programs (`glyph`, `fixed_glyph` and the
 queries built on them) need `gvar`. It accepts axis maps in `avar` 1.0 and 2.0, the latter with
-cross-axis deltas. VARC, color, SVG and bitmap variable fonts are
-unsupported. It does not execute hint programs.
+cross-axis deltas. VARC fonts are unsupported. Glyphs that a [color
+table](color.md) draws are rejected except by `outline_at`. It does not
+execute hint programs.
 
 The continuous and sampled grids grow as products of knot counts. Defaults limit each query
 to 4096 vertices and 262144 stored corner controls. Plans default to

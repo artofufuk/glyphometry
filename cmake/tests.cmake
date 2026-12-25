@@ -261,6 +261,11 @@ if(TARGET glyphometry_ink)
         "-DFIXTURES=${fixtures}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/ink-cli" -P "${integration}/ink.cmake")
 endif()
 
+add_executable(color_test tests/unit/color_test.cpp)
+target_link_libraries(color_test PRIVATE glyphometry)
+target_include_directories(color_test PRIVATE src/font src/support)
+add_test(NAME color COMMAND color_test "${fixtures}/atkinson/AtkinsonHyperlegible-Regular.ttf"
+    "${fixtures}/production/source-code/SourceCodePro-Regular.otf")
 add_executable(svg_coverage_test tests/unit/svg_coverage_test.cpp)
 target_link_libraries(svg_coverage_test PRIVATE glyphometry)
 target_include_directories(svg_coverage_test PRIVATE src/font)

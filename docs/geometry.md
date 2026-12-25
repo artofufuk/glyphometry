@@ -10,16 +10,16 @@ conversion or affine transform before comparing differently prepared inputs.
 
 ## inputs and component evidence
 
-the file reader accepts one uncompressed sfnt of up to 128 mebibytes with
-upm from 16 to 16,384. the static interface expands truetype outlines
-and a subset of non-cid cff1 type 2 outlines with a upm-compatible
-font matrix. [variablefont](variable.md) reads variable truetype outlines.
-both readers support attachment between stored points. layered color, bitmap, cff2 and
-legacy cff composite `endchar` are unsupported.
-for a version zero [svg table](https://learn.microsoft.com/en-us/typography/opentype/spec/svg)
-the reader checks the document list, offsets and ordered glyph ranges.
-it rejects individual glyphs in those ranges and leaves other outlines
-available. it never opens the svg documents.
+the file reader accepts one sfnt of up to 128 mebibytes, also inside woff,
+with upm from 16 to 16,384. the static interface expands truetype, cff2 and
+cff1 type 2 outlines, cid-keyed ones too, with a upm-compatible font matrix.
+[variablefont](variable.md) reads variable truetype and cff2 outlines.
+both readers support attachment between stored points. bitmaps without
+outlines and the legacy cff composite `endchar` are unsupported.
+glyphs that colr, cbdt, sbix or an [svg
+table](https://learn.microsoft.com/en-us/typography/opentype/spec/svg) draws
+in color are rejected one by one, which leaves other outlines available. see
+[color](color.md) for what those tables hold.
 truetype expansion allows 4,096 glyph visits including the root, 32 child
 levels and 200,000 stored points. cff expansion limits each glyph to 32,768
 segments, 100,000 operations and ten nested subroutine calls.

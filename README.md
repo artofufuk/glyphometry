@@ -11,10 +11,11 @@ For agent integrations start with the [task guide](docs/agents.md),
 [stdio configuration](examples/mcp/stdio.json) and
 [machine-readable tool catalogue](docs/mcp-tools.json).
 
-- [Read fonts](docs/font-access.md) including WOFF 2.0 and select faces in TTC and OTC collections.
-  The reader supports static and variable TrueType and a subset of static CFF1.
-- [Shape text](docs/shaping.md) with the font's GSUB, GPOS and GDEF tables:
-  ligatures, kerning, contextual rules and mark attachment, checked against HarfBuzz.
+- [Read fonts](docs/font-access.md) including WOFF and WOFF 2.0 and select faces in TTC and OTC collections.
+  The reader supports static and variable TrueType, CFF and CFF2.
+- [Shape text](docs/shaping.md) of any script with the font's GSUB, GPOS and GDEF tables, checked against
+  HarfBuzz.
+- [Read colors](docs/color.md): palettes, layers, gradients, pictures and SVG documents of glyphs.
 - [Build a font](#build-a-font) from drawings or [edit a design and export UFO](docs/studio.md)
   through the local studio.
 - [Check an export](docs/studio.md#verify-an-export) against the reviewed revision and file digests.
