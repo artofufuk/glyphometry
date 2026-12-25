@@ -54,6 +54,11 @@ add_library(glyphometry STATIC
     src/font/shaper_face.cpp
     src/font/brotli.cpp
     src/font/woff2.cpp
+    src/font/woff.cpp
+    src/font/data_fork.cpp
+    src/font/container.cpp
+    src/font/deflate.cpp
+    src/font/sfnt_build.cpp
     src/geometry/gaps.cpp
     src/geometry/paired_clearance.cpp
     src/geometry/geometry.cpp

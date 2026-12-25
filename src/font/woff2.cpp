@@ -2,6 +2,7 @@
 
 #include "brotli.hpp"
 #include "glyf_writer.hpp"
+#include "sfnt_build.hpp"
 #include "sfnt_file.hpp"
 #include "sfnt_layout.hpp"
 
@@ -303,8 +304,8 @@ private:
 // Section 5.4: advances are stored, side bearings may be left out where
 // they equal the glyph's smallest x.
 std::vector<std::uint8_t> reconstruct_hmtx(std::span<const std::uint8_t> data, std::uint32_t orig_length,
-                                           const Glyphs &glyphs, unsigned metrics) {
-    const auto count = glyphs.x_min.size();
+                                           std::span<const std::int16_t> x_min, unsigned metrics) {
+    const auto count = x_min.size();
     if (!metrics || metrics > count) bad("hhea numberOfHMetrics outside the glyph count");
     if (orig_length != 4 * metrics + 2 * (count - metrics)) bad("hmtx length does not match the glyph count");
     Reader in(data, "hmtx transform");
@@ -313,8 +314,8 @@ std::vector<std::uint8_t> reconstruct_hmtx(std::span<const std::uint8_t> data, s
     std::vector<std::uint16_t> advances(metrics);
     for (auto &a : advances) a = in.u16();
     std::vector<std::int16_t> bearings(count);
-    for (std::size_t g = 0; g < metrics; ++g) bearings[g] = (flags & 1) ? glyphs.x_min[g] : in.i16();
-    for (std::size_t g = metrics; g < count; ++g) bearings[g] = (flags & 2) ? glyphs.x_min[g] : in.i16();
+    for (std::size_t g = 0; g < metrics; ++g) bearings[g] = (flags & 1) ? x_min[g] : in.i16();
+    for (std::size_t g = metrics; g < count; ++g) bearings[g] = (flags & 2) ? x_min[g] : in.i16();
     if (in.left()) bad("hmtx transform longer than its data");
     std::vector<std::uint8_t> out;
     out.reserve(orig_length);
@@ -322,6 +323,17 @@ std::vector<std::uint8_t> reconstruct_hmtx(std::span<const std::uint8_t> data, s
         if (g < metrics) append_u16(out, advances[g]);
         append_u16(out, static_cast<std::uint16_t>(bearings[g]));
     }
+    return out;
+}
+
+// The smallest x of every glyph of a glyf table that is stored as it is.
+std::vector<std::int16_t> stored_x_min(std::span<const std::uint8_t> glyf, std::span<const std::uint8_t> loca,
+                                       unsigned index_format, std::size_t count) {
+    if (index_format > 1) bad("head index format");
+    const GlyphOffsets offsets({loca}, count + 1, index_format != 0, glyf.size());
+    std::vector<std::int16_t> out(count);
+    for (std::size_t g = 0; g < count; ++g)
+        if (offsets[g + 1] > offsets[g]) out[g] = static_cast<std::int16_t>(get16(glyf, offsets[g] + 2));
     return out;
 }
 
@@ -449,47 +461,55 @@ private:
 
     void build_tables() {
         for (const auto &face : faces_) {
-            const auto glyf = find(face, kGlyf), loca = find(face, kLoca);
+            const auto glyf = find(face, kGlyf), loca = find(face, kLoca), hmtx = find(face, kHmtx);
+            const bool rebuild_metrics = hmtx && entries_[*hmtx].transformed && !rebuilt_.count(*hmtx);
             if (glyf.has_value() != loca.has_value()) bad("glyf without loca or loca without glyf");
             if (!glyf) {
-                if (const auto hmtx = find(face, kHmtx); hmtx && entries_[*hmtx].transformed)
-                    bad("transformed hmtx without glyf");
+                if (rebuild_metrics) bad("transformed hmtx without glyf");
                 continue;
             }
-            const auto &g = entries_[*glyf];
-            const auto &l = entries_[*loca];
-            if (g.transformed != l.transformed) bad("glyf and loca with different transforms");
-            if (!g.transformed) {
-                if (const auto hmtx = find(face, kHmtx); hmtx && entries_[*hmtx].transformed)
-                    bad("transformed hmtx without a transformed glyf");
-                continue;
-            }
-            auto it = glyphs_.find(*glyf);
-            if (it == glyphs_.end()) {
-                auto built = GlyfTransform(stored(g)).rebuild(l.orig_length);
-                if (const auto done = rebuilt_.find(*loca); done != rebuilt_.end() && done->second != built.loca)
-                    bad("loca shared by different glyf tables");
-                rebuilt_[*glyf] = built.glyf;
-                rebuilt_[*loca] = built.loca;
-                it = glyphs_.emplace(*glyf, std::move(built)).first;
-            } else if (rebuilt_[*loca] != it->second.loca) {
-                bad("glyf paired with different loca tables");
-            }
-            const auto &glyphs = it->second;
+            if (entries_[*glyf].transformed != entries_[*loca].transformed)
+                bad("glyf and loca with different transforms");
+            if (!entries_[*glyf].transformed && !rebuild_metrics) continue;
             const auto head = find(face, kHead), maxp = find(face, kMaxp);
             if (!head || !maxp) bad("glyf font without head or maxp");
-            if (get16(table(*maxp), 4) != glyphs.x_min.size()) bad("glyf transform glyph count does not match maxp");
-            if (get16(table(*head), 50) != glyphs.index_format) bad("glyf transform index format does not match head");
-            if (const auto hmtx = find(face, kHmtx); hmtx && entries_[*hmtx].transformed && !rebuilt_.count(*hmtx)) {
+            const unsigned count = get16(table(*maxp), 4), index_format = get16(table(*head), 50);
+            std::vector<std::int16_t> stored_bearings;
+            std::span<const std::int16_t> x_min;
+            if (entries_[*glyf].transformed) {
+                const auto &glyphs = rebuild_glyphs(*glyf, *loca);
+                if (count != glyphs.x_min.size()) bad("glyf transform glyph count does not match maxp");
+                if (index_format != glyphs.index_format) bad("glyf transform index format does not match head");
+                x_min = glyphs.x_min;
+            } else {
+                stored_bearings = stored_x_min(table(*glyf), table(*loca), index_format, count);
+                x_min = stored_bearings;
+            }
+            if (rebuild_metrics) {
                 const auto hhea = find(face, kHhea);
                 if (!hhea) bad("hmtx without hhea");
-                rebuilt_[*hmtx] =
-                    reconstruct_hmtx(stored(entries_[*hmtx]), entries_[*hmtx].orig_length, glyphs, get16(table(*hhea), 34));
+                const auto &e = entries_[*hmtx];
+                rebuilt_[*hmtx] = reconstruct_hmtx(stored(e), e.orig_length, x_min, get16(table(*hhea), 34));
             }
         }
         for (std::size_t i = 0; i < entries_.size(); ++i)
             if (entries_[i].transformed && !rebuilt_.count(i) && entries_[i].tag != kLoca)
                 bad("transformed table that no font uses");
+    }
+
+    // Fonts of a collection may share the tables, which are rebuilt once.
+    const Glyphs &rebuild_glyphs(std::size_t glyf, std::size_t loca) {
+        const auto known = glyphs_.find(glyf);
+        if (known != glyphs_.end()) {
+            if (rebuilt_[loca] != known->second.loca) bad("glyf paired with different loca tables");
+            return known->second;
+        }
+        auto built = GlyfTransform(stored(entries_[glyf])).rebuild(entries_[loca].orig_length);
+        if (const auto done = rebuilt_.find(loca); done != rebuilt_.end() && done->second != built.loca)
+            bad("loca shared by different glyf tables");
+        rebuilt_[glyf] = built.glyf;
+        rebuilt_[loca] = built.loca;
+        return glyphs_.emplace(glyf, std::move(built)).first->second;
     }
 
     std::vector<std::size_t> sorted(const Face &face) const {
@@ -528,19 +548,9 @@ private:
     }
 
     std::vector<std::uint8_t> write_font() const {
-        const auto &face = faces_.front();
-        const auto order = sorted(face);
-        const std::size_t header = sfnt_header_size + sfnt_record_size * order.size();
-        std::vector<std::uint8_t> out(header, 0);
-        std::map<std::size_t, std::uint32_t> where;
-        append_tables(out, order, where);
-        // head.checkSumAdjustment makes the whole font sum to 0xB1B0AFBA.
-        const auto head = find(face, kHead);
-        const bool adjust = head && table(*head).size() >= 12;
-        if (adjust) store_u32(out, where.at(*head) + 8, 0);
-        write_directory(out, 0, face, order, where);
-        if (adjust) store_u32(out, where.at(*head) + 8, sfnt_checksum_target - sfnt_checksum(out));
-        return out;
+        std::vector<TableBytes> tables;
+        for (const auto i : sorted(faces_.front())) tables.push_back({entries_[i].tag, table(i)});
+        return build_sfnt(faces_.front().flavor, std::move(tables));
     }
 
     std::vector<std::uint8_t> write_collection() const {

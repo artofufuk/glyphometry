@@ -1,8 +1,8 @@
 #include <glyphometry/font.hpp>
+#include "container.hpp"
 #include "sfnt_cmap.hpp"
 #include "sfnt_file.hpp"
 #include "sfnt_layout.hpp"
-#include "woff2.hpp"
 
 #include <algorithm>
 #include <mutex>
@@ -101,16 +101,16 @@ FontFace::FontFace(std::span<const std::uint8_t> data, std::size_t index) {
 }
 
 FontFace FontFace::adopt(std::vector<std::uint8_t> &&data, std::size_t index) {
-    if (sfnt::is_woff2(data))
-        data = sfnt::decode_woff2(data);
+    if (sfnt::is_wrapped(data))
+        data = sfnt::unwrap(data);
     auto owner = std::make_shared<const std::vector<std::uint8_t>>(std::move(data));
     return FontFace(std::make_shared<Impl>(owner, Bytes{*owner}, index));
 }
 
 FontFace FontFace::borrow(std::span<const std::uint8_t> data, std::size_t index) {
-    // A WOFF2 file holds no sfnt to borrow; the face owns the decoded copy.
-    if (sfnt::is_woff2(data))
-        return adopt(sfnt::decode_woff2(data), index);
+    // A web font or suitcase holds no plain sfnt to borrow; the face owns a copy.
+    if (sfnt::is_wrapped(data))
+        return adopt(sfnt::unwrap(data), index);
     return FontFace(std::make_shared<Impl>(nullptr, Bytes{data}, index));
 }
 
@@ -135,8 +135,8 @@ FontFace FontFace::map_immutable(const std::filesystem::path &path, std::size_t 
         throw std::runtime_error("Cannot map font: " + path.string());
     auto owner = std::shared_ptr<void>(address, [size](void *p) { ::munmap(p, size); });
     const Bytes data{{static_cast<const std::uint8_t *>(address), size}};
-    if (sfnt::is_woff2(data.data))
-        return adopt(sfnt::decode_woff2(data.data), index);
+    if (sfnt::is_wrapped(data.data))
+        return adopt(sfnt::unwrap(data.data), index);
     return FontFace(std::make_shared<Impl>(std::move(owner), data, index));
 #else
     return FontFace(path, index);

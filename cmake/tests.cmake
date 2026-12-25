@@ -356,6 +356,11 @@ add_executable(woff2_test tests/unit/woff2_test.cpp)
 target_link_libraries(woff2_test PRIVATE glyphometry)
 target_compile_definitions(woff2_test PRIVATE GLYPHOMETRY_FIXTURES="${fixtures}")
 add_test(NAME woff2 COMMAND woff2_test)
+add_executable(web_font_test tests/unit/web_font_test.cpp)
+target_include_directories(web_font_test PRIVATE src/font)
+target_link_libraries(web_font_test PRIVATE glyphometry)
+add_test(NAME web_font COMMAND web_font_test "${fixtures}/bangers/Bangers-2.000.ttf"
+    "${fixtures}/bangers/Bangers-2.100.ttf")
 add_executable(shaper_test tests/unit/shaper_test.cpp)
 target_link_libraries(shaper_test PRIVATE glyphometry)
 add_test(NAME shaper COMMAND shaper_test "${fixtures}/historical/DejaVuSans-2.35.ttf"

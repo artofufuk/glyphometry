@@ -1,6 +1,6 @@
 #include "sfnt_file.hpp"
+#include "container.hpp"
 #include "sfnt_cmap.hpp"
-#include "woff2.hpp"
 
 #include <algorithm>
 #include <array>
@@ -181,8 +181,8 @@ Snapshot snapshot(const std::vector<std::uint8_t> &font) {
 
 Snapshot copy_font(std::span<const std::uint8_t> bytes) {
     check_size(bytes.size());
-    if (is_woff2(bytes))
-        return snapshot(decode_woff2(bytes));
+    if (is_wrapped(bytes))
+        return snapshot(unwrap(bytes));
     auto data = std::make_unique_for_overwrite<std::uint8_t[]>(bytes.size());
     std::copy(bytes.begin(), bytes.end(), data.get());
     return {std::move(data), bytes.size()};
@@ -192,14 +192,14 @@ Snapshot load_font(const std::filesystem::path &path) {
     File file(path);
     auto data = std::make_unique_for_overwrite<std::uint8_t[]>(file.size());
     file.read(0, {data.get(), file.size()});
-    if (is_woff2({data.get(), file.size()}))
-        return snapshot(decode_woff2({data.get(), file.size()}));
+    if (is_wrapped({data.get(), file.size()}))
+        return snapshot(unwrap({data.get(), file.size()}));
     return {std::move(data), file.size()};
 }
 
 CmapIndex coverage(Bytes font) {
-    if (is_woff2(font.data)) {
-        const auto decoded = decode_woff2(font.data);
+    if (is_wrapped(font.data)) {
+        const auto decoded = unwrap(font.data);
         return coverage(Bytes{decoded});
     }
     const Directory tables(font, font.size());
@@ -214,7 +214,7 @@ CmapIndex coverage(const std::filesystem::path &path) {
     File file(path);
     std::array<std::uint8_t, 12> header;
     file.read(0, header);
-    if (is_woff2(header)) {
+    if (is_wrapped(header)) {
         const auto font = load_font(path);
         return coverage(font.bytes());
     }

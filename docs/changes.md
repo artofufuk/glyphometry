@@ -2,6 +2,9 @@ changes
 
 0.37.0 (unreleased)
 
+- read WOFF 1.0 fonts and Mac data fork suitcases (`.dfont`) wherever a font
+  is opened, with a DEFLATE decoder of glyphometry's own. A WOFF2 file that
+  transforms hmtx and stores glyf as it is opens too.
 - fix five wrong results. `curve_distance` and `fill_distance` could stop
   with a lower bound above the distance, so that crossing outlines were
   reported as separate. Boolean operations placed crossings up to 0.3 units

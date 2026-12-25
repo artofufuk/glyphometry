@@ -460,6 +460,16 @@ void transforms() {
     const auto stored = *face.table("hmtx");
     check(Bytes(stored.begin(), stored.end()) == hmtx, "hmtx side bearings from glyf");
 
+    // hmtx may be transformed alone, with glyf and loca as they are.
+    const auto plain = [&](std::span<const std::uint8_t> data) { return Bytes(data.begin(), data.end()); };
+    auto metrics_only = t.entries;
+    metrics_only[3] = {"glyf", plain(glyf)};
+    metrics_only[4] = {"loca", plain(loca)};
+    const FontFace alone(woff2(0x00010000, metrics_only));
+    check(plain(*alone.table("hmtx")) == hmtx && plain(*alone.table("glyf")) == plain(glyf), "only hmtx transformed");
+    metrics_only[4].data.pop_back();
+    rejects([&] { (void)FontFace(woff2(0x00010000, metrics_only)); }, "short loca under a transformed hmtx");
+
     rejects([&] { (void)FontFace(woff2(0x00010000, transformed(-2).entries)); }, "contour count -2");
     rejects([&] { (void)FontFace(woff2(0x00010000, transformed(-1, true).entries)); }, "box for an empty glyph");
     rejects([&] { (void)FontFace(woff2(0x00010000, transformed(-1, false, 1).entries)); }, "head index format");
