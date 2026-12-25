@@ -77,6 +77,38 @@ of installed packages, FreeType outlines, shapes, ink and production cases
 pass in the release build. The two TTS tests need OpenSSL 3.2 and were not
 run, and neither was macOS.
 
+## Layout, color and subsets against other engines
+
+Checked on Linux x86-64 with GCC 13 against HarfBuzz 12.1 (uharfbuzz 0.53),
+fontTools 4.69.1 and fontkit 3.1.1, on 25 December 2026:
+
+- 1,380 random sequences of common letters and marks in 23 fonts of 16
+  scripts: `Shaper` gave the glyphs and positions of HarfBuzz for all,
+  fontkit for 1,321. On 181 real words the counts are 181 and 180. A line of
+  64 Latin glyphs took 31 microseconds, against 454 in fontkit and 4 in
+  HarfBuzz.
+- 200 random texts in each of 188 Noto fonts gave the results of HarfBuzz,
+  but for two Syriac texts with an abbreviation mark. 1,200 more in each,
+  with random features, differed in nine texts outside Syriac: joiners
+  beside features set by hand, or marks before any letter.
+- 400 random texts in each of 16 fonts with `morx`, 14 of them tests of
+  Unicode, gave the results of HarfBuzz.
+- Palettes, layers and paints of 10 fonts, some at several locations of
+  their axes, and 7,507 emoji pictures of two fonts equal those HarfBuzz
+  reads. Two emoji differ, since HarfBuzz stops after 2,048 paints. Negative
+  radii of gradients are zero here and negative there. SVG documents equal
+  those fontTools reads.
+- Four random subsets of each of 231 font files gave the outlines, advances
+  and shaped text of the full font in HarfBuzz, at random locations of
+  variable fonts, and could be read by fontTools.
+- 45,850 calls on 8,750 copies of 18 fonts with random damage to their
+  tables ran under AddressSanitizer and UndefinedBehaviorSanitizer with
+  Clang 18 without a finding. The fuzz targets for fonts, which now read
+  colors too, and for shaping ran 1,609,399 inputs without one.
+
+HarfBuzz 15.0 places some stacked marks elsewhere than versions 8.3 to 12.1
+do; the shaper follows the older ones. macOS was not tried.
+
 ## Brotli decoding
 
 The [Brotli decoder](src/font/brotli.cpp) was checked on Linux x86-64
@@ -118,7 +150,7 @@ including process start, against 470 ms for fontTools in Python.
 
 ## Text shaping
 
-`Shaper` (`src/font/shaper.cpp`) was checked against HarfBuzz 11 on 982
+`Shaper` (`src/shaping/shaper.cpp`) was checked against HarfBuzz 11 on 982
 runs of Latin, Turkish and Vietnamese text across 88 fonts (fixtures and
 a Debian font set), matching glyphs, advances and offsets. `shaper_test`
 covers real-font runs (`DejaVuSans-2.35.ttf`, `Raleway.ttf`,
