@@ -92,11 +92,10 @@ if(TEST_MODE STREQUAL "full")
        (CMAKE_CXX_LINK_LIBRARY_USING_WHOLE_ARCHIVE_SUPPORTED OR CMAKE_LINK_LIBRARY_USING_WHOLE_ARCHIVE_SUPPORTED))
         add_executable(force_load "${SMOKE_SOURCE}")
         target_compile_definitions(force_load PRIVATE GLYPHOMETRY_CHECK_MOTION_WEIGHTS)
-        target_link_libraries(force_load PRIVATE
-            "$<LINK_LIBRARY:WHOLE_ARCHIVE,glyphometry::glyphometry,glyphometry::verifier>"
-            glyphometry::motion_weights)
-        # motion_weights also requests the verifier transitively.
-        set_property(TARGET force_load PROPERTY LINK_LIBRARY_OVERRIDE "WHOLE_ARCHIVE,glyphometry::verifier")
+        target_link_libraries(force_load PRIVATE glyphometry::glyphometry glyphometry::motion_weights)
+        # The verifier comes with motion_weights. Naming it here as well would load it twice.
+        set_property(TARGET force_load PROPERTY
+            LINK_LIBRARY_OVERRIDE "WHOLE_ARCHIVE,glyphometry::glyphometry,glyphometry::verifier")
         add_test(NAME installed_core_verifier_whole_archive COMMAND force_load)
         message(STATUS "Enabled the core and verifier whole-archive link test")
     else()
