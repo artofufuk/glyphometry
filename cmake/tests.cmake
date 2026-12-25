@@ -449,3 +449,15 @@ if(TARGET glyphometry_tts)
         set_tests_properties(tts_cli PROPERTIES RUN_SERIAL TRUE)
     endif()
 endif()
+
+# With sanitizers, C programs that load a shared library are linked as C++:
+# Clang gives C programs only a part of the runtime that the library needs.
+string(TOUPPER "CMAKE_CXX_FLAGS_${CMAKE_BUILD_TYPE}" build_flags)
+if("${CMAKE_CXX_FLAGS} ${${build_flags}}" MATCHES "-fsanitize=")
+    foreach(program IN ITEMS shared_variation_join_test shared_anchors_test shared_editor_test
+                             shared_grid_test shared_typeface_test shared_api_test studio_test glyphometry-host)
+        if(TARGET ${program})
+            set_target_properties(${program} PROPERTIES LINKER_LANGUAGE CXX)
+        endif()
+    endforeach()
+endif()
