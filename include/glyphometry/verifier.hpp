@@ -17,7 +17,7 @@ namespace glyphometry::verification {
 // (xx*x + xy*y + dx, yx*x + yy*y + dy) in the common frame.
 struct Selection {
     Outline raw;
-    std::string source_sha256;  // Empty selects the canonical raw snapshot digest.
+    std::string source_sha256{};  // Empty selects the canonical raw snapshot digest.
     std::string glyph = "selected-outline";
     std::string script = "unspecified";
     std::string language = "unspecified";
