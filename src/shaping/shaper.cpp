@@ -1,6 +1,7 @@
 #include <glyphometry/shaper.hpp>
 
 #include "fallback.hpp"
+#include "kerx.hpp"
 #include "morx.hpp"
 #include "plan.hpp"
 #include "positioning.hpp"
@@ -130,13 +131,14 @@ void hide_ignorables(const ShapingContext &context, std::vector<Position> &posit
 
 Shaper::Shaper(Tables tables)
     : gdef_(tables.gdef.begin(), tables.gdef.end()), kern_(tables.kern.begin(), tables.kern.end()),
-      morx_(tables.morx.begin(), tables.morx.end()),
+      morx_(tables.morx.begin(), tables.morx.end()), kerx_(tables.kerx.begin(), tables.kerx.end()),
+      ankr_(tables.ankr.begin(), tables.ankr.end()),
       font_(std::move(tables)) {
     if (!font_.gsub.empty())
         gsub_.emplace(font_.gsub, LayoutTable::Kind::substitution);
     if (!font_.gpos.empty())
         gpos_.emplace(font_.gpos, LayoutTable::Kind::positioning);
-    font_.gsub = font_.gpos = font_.gdef = font_.kern = font_.morx = {}; // the caller's bytes may go
+    font_.gsub = font_.gpos = font_.gdef = font_.kern = font_.morx = font_.kerx = font_.ankr = {}; // the caller's bytes may go
     if (!font_.advance)
         font_.advance = [](GlyphId) { return 0; };
 
@@ -204,14 +206,18 @@ std::vector<ShapedGlyph> Shaper::shape_glyphs(std::span<const GlyphId> glyphs, c
 std::vector<ShapedGlyph> Shaper::apply_plan(ShapingContext &context, Direction direction,
                                              const ShapeOptions &options) const {
     const auto &plan = context.plan;
-    const auto &shaper = plan.script_shaper();
+    const auto &shaper = plan.mark_rules();
     auto &run = context.run;
     plan.apply_settings(run.items);
 
-    const bool gpos_applies = gpos_ && plan.uses_positioning();
-    const layout::KernTable kern{!gpos_applies || !plan.has_positioning("kern") ? std::span<const std::uint8_t>(kern_)
-                                                                                : std::span<const std::uint8_t>{}};
-    const bool places_marks = !gpos_applies && shaper.places_marks;
+    // GPOS goes with GSUB, and kerx with morx where a font has them all.
+    const bool gsub_applies = gsub_ && !uses_morx(direction);
+    const bool gpos_applies = gpos_ && plan.uses_positioning() && (kerx_.empty() || gsub_applies);
+    const bool needs_kerning = !gpos_applies || !plan.has_positioning("kern");
+    const bool kerx_applies = needs_kerning && !kerx_.empty();
+    const layout::KernTable kern{needs_kerning && !kerx_applies ? std::span<const std::uint8_t>(kern_)
+                                                                : std::span<const std::uint8_t>{}};
+    const bool places_marks = !gpos_applies && !kerx_applies && !kern.places_across() && shaper.places_marks;
     if (places_marks)
         layout::sort_by_place(run.items);
     if (!layout::Gdef{gdef_}.has_classes())
@@ -255,16 +261,20 @@ std::vector<ShapedGlyph> Shaper::apply_plan(ShapingContext &context, Direction d
     // a backward run it does so by itself once the run is reversed.
     const bool shift_marks = !gpos_applies && !backward(direction);
     using ZeroMarks = ScriptShaper::ZeroMarks;
-    if (shaper.zero_marks == ZeroMarks::before_positioning)
+    // Those tables say for themselves what a mark takes
+    const auto zero_marks = kerx_applies || kern.has_machine() ? ZeroMarks::never : shaper.zero_marks;
+    if (zero_marks == ZeroMarks::before_positioning)
         drop_mark_advances(run, shift_marks, positions);
     if (gpos_applies) {
         layout::Positioning positioning(run, *gpos_, direction, deltas_.get(), positions);
         for (const auto &use : plan.positioning().front().lookups)
             positioning.apply_lookup(use);
     }
+    if (kerx_applies)
+        layout::Kerx(kerx_, ankr_).apply(run, plan.mask("kern"), direction, positions);
     if (!kern.empty())
         kern.apply(run, plan.mask("kern"), direction, positions);
-    if (shaper.zero_marks == ZeroMarks::after_positioning)
+    if (zero_marks == ZeroMarks::after_positioning)
         drop_mark_advances(run, shift_marks, positions);
     drop_ignorable_advances(run, direction, positions);
     layout::place_attachments(positions, direction);

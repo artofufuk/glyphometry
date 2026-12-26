@@ -93,6 +93,8 @@ public:
         std::span<const std::uint8_t> gdef;
         std::span<const std::uint8_t> kern;
         std::span<const std::uint8_t> morx; // changes glyphs in place of GSUB
+        std::span<const std::uint8_t> kerx; // places glyphs in place of GPOS
+        std::span<const std::uint8_t> ankr; // the anchors that kerx names
         std::function<std::optional<GlyphId>(std::uint32_t)> cmap;
         // The glyph of a character before a variation selector.
         std::function<std::optional<GlyphId>(std::uint32_t, std::uint32_t)> variant;
@@ -119,7 +121,7 @@ public:
     [[nodiscard]] std::vector<std::pair<bool, std::size_t>> plan(const ShapeOptions &options) const;
 
 private:
-    std::vector<std::uint8_t> gdef_, kern_, morx_;
+    std::vector<std::uint8_t> gdef_, kern_, morx_, kerx_, ankr_;
     std::optional<LayoutTable> gsub_, gpos_;
     std::shared_ptr<const sfnt::VariationStore> store_; // GDEF
     std::shared_ptr<const sfnt::StoreInstance> deltas_; // at the location

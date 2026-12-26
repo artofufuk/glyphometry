@@ -72,6 +72,8 @@ KernTable::KernTable(std::span<const std::uint8_t> bytes) {
             if (i + 1 == count || (s.format == 0 && length < 14 + std::size_t{b.u16(at + 6)} * 6))
                 length = b.size() - at;
         }
+        places_across_ = places_across_ || s.cross_stream;
+        has_machine_ = has_machine_ || (apple && s.format == 1);
         if (applies && (s.format == 0 || s.format == 2 || s.format == 3))
             subtables_.push_back(s);
         if (length < s.header)

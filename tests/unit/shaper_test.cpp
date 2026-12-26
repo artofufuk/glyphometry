@@ -5,6 +5,7 @@
 #include <glyphometry/shaper.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -78,6 +79,59 @@ std::vector<std::uint8_t> layout_table(const char (&tag)[5], const std::vector<W
         out.push_back(static_cast<std::uint8_t>(w));
     }
     return out;
+}
+
+// Apple's kerx: a pair of glyphs 5 and 6, and glyph 8 on the glyph before it.
+void apple_positions() {
+    const auto bytes = [](const Words &words) {
+        std::vector<std::uint8_t> out;
+        for (const auto word : words) {
+            out.push_back(static_cast<std::uint8_t>(word >> 8));
+            out.push_back(static_cast<std::uint8_t>(word));
+        }
+        return out;
+    };
+    const auto subtable = [](std::uint16_t type, const Words &body) {
+        Words out{0, static_cast<std::uint16_t>(12 + body.size() * 2), 0, type, 0, 0};
+        out.insert(out.end(), body.begin(), body.end());
+        return out;
+    };
+    const auto down = [](int value) { return static_cast<std::uint16_t>(value); };
+    const auto pairs = subtable(0, {0, 1, 0, 0, 0, 0, 0, 0, 5, 6, down(-41)});
+    // Classes 4 for glyph 5 and 5 for glyph 8. A base is marked, and in the
+    // second state the mark goes from (30, 40) of itself to (200, 700).
+    const auto marks = subtable(4, {0, 6, 0, 20, 0, 34, 0, 58, 0x8000, 76, // machine, coordinates at 76
+                                    8, 5, 4, 4, 1, 1, 5,                  // classes of glyphs 5 to 8
+                                    0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 2,   // two states
+                                    0, 0, 0xFFFF, 1, 0x8000, 0xFFFF, 1, 0, 0, // entries
+                                    200, 700, 30, 40});
+    Words words{4, 0, 0, 2};
+    words.insert(words.end(), pairs.begin(), pairs.end());
+    words.insert(words.end(), marks.begin(), marks.end());
+    const auto table = bytes(words);
+
+    Shaper::Tables tables;
+    tables.kerx = table;
+    tables.advance = [](GlyphId glyph) { return glyph == 8 ? 0 : 500; };
+    using Place = std::array<std::int32_t, 3>;
+    const auto shape = [&](const Glyphs &glyphs, const ShapeOptions &options = {}) {
+        std::vector<Place> out;
+        for (const auto &g : Shaper(tables).shape_glyphs(glyphs, options))
+            out.push_back({g.x_advance, g.x_offset, g.y_offset});
+        return out;
+    };
+    using Places = std::vector<Place>;
+    check(shape({5, 6, 5}) == Places{{479, 0, 0}, {480, -20, 0}, {500, 0, 0}}, "a pair of kerx");
+    check(shape({5, 6}, {.features = {{"kern", 0}}}) == Places{{500, 0, 0}, {500, 0, 0}}, "kerx without kerning");
+    check(shape({5, 8, 6}) == Places{{500, 0, 0}, {0, -330, 660}, {500, 0, 0}}, "a mark of kerx");
+    for (std::size_t size = 0; size < table.size(); size += 2) {
+        Shaper::Tables cut = tables;
+        cut.kerx = std::span(table).first(size);
+        try {
+            (void)Shaper(cut).shape_glyphs(Glyphs{5, 8, 6});
+        } catch (const std::runtime_error &) {
+        }
+    }
 }
 
 // Two subtables of Apple's morx, which name glyphs 5 and 6: a ligature of
@@ -414,6 +468,7 @@ int main(int argc, char **argv) try {
     }
 
     apple_layout();
+    apple_positions();
     std::cout << "shaper: ok\n";
     return 0;
 } catch (const std::exception &e) {
