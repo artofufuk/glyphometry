@@ -23,12 +23,12 @@ the proposal. The client decoded each resource and independently
 recomputed SHA-256 over the bytes and both manifest representations.
 Both runs had identical content and distinct session manifests.
 
-~~~text
+```text
 font.ttf       1612 bytes
 project.json   2416 bytes
 source.ufoz   11035 bytes
 contentSha256 305078d00001784529ec710ae488bc8f04c8730590391bcf7e118ba2631da04b
-~~~
+```
 
 The same client saw STALE_REVISION before commit, STALE_PROPOSAL for
 an unknown proposal and MANIFEST_MISMATCH for a changed or previous
@@ -168,10 +168,10 @@ enabled. With Clang 22.1.8 and OpenSSL 3.6.3, 14 focused tests passed
 under AddressSanitizer and UndefinedBehaviorSanitizer with leak detection
 disabled. Five installed client configurations exercised the SDK.
 
-~~~sh
+```sh
 ctest --test-dir build --output-on-failure \
   -R '^(approval|approval_cli|ownership|ownership_vector|tts|tts_cli|tts_vector|tyq|tyq_crypto|tyq_cli|mcp_transport|mcp_describe|design_workflow|docs)$'
-~~~
+```
 
 The [approval tests](tests/unit/approval_test.cpp) check all proof
 positions for tree sizes 1 through 9, 15 through 17 and 31 through 33.
@@ -202,10 +202,10 @@ enabled. A second build with Clang 22.1.8 and OpenSSL 3.6.3 passed 12
 focused tests under AddressSanitizer and UndefinedBehaviorSanitizer
 with leak detection disabled.
 
-~~~sh
+```sh
 ctest --test-dir build --output-on-failure \
   -R '^(ownership|ownership_vector|tts|tts_cli|tts_vector|tyq|tyq_crypto|tyq_cli|mcp_transport|mcp_describe|design_workflow|docs)$'
-~~~
+```
 
 The [ownership test](tests/unit/ownership_test.cpp) changes one bit
 per byte in the 240-byte detached record and the 1,384-byte stamped
@@ -244,10 +244,10 @@ enabled. A second build used Clang 22.1.8 and OpenSSL 3.6.3. Eight
 focused tests passed under AddressSanitizer and UndefinedBehaviorSanitizer
 with leak detection disabled. Run the focused selection with
 
-~~~sh
+```sh
 ctest --test-dir build --output-on-failure \
   -R '^(tts|tts_cli|tts_vector|tyq|tyq_crypto|tyq_cli|mcp_describe|docs)$'
-~~~
+```
 
 The [delivery tests](tests/unit/tts_test.cpp) seal the same design twice
 and for two recipients, then change an advance by one unit. They check
@@ -327,11 +327,11 @@ used Release settings on the same Mac. Nine trials per build alternated
 the order of each pair. Each trial ran 16 sweeps of all 5377 sizes
 from 12 to 96 ppem. Each TTF was 1612 bytes.
 
-~~~text
+```text
 version    median ns/render      min       max
 0.33.0              1357.22  1325.09   1529.54
 0.33.1               170.52   163.82    207.88
-~~~
+```
 
 The 7.96x ratio applies to this workload. The two complete streams
 matched byte for byte. The SHA-256 of the 8667724 bytes was
@@ -341,7 +341,7 @@ To repeat the comparison, [publish the example](docs/tyq.md#publish-a-design)
 once, then use the same file and trusted publisher for both installations.
 Set `old` and `new` to their absolute install prefixes.
 
-~~~sh
+```sh
 cmake -S experiments/benchmark/tyq -B out/old -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$old"
 cmake -S experiments/benchmark/tyq -B out/new -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$new"
 cmake --build out/old
@@ -352,7 +352,7 @@ do
     "$build/tyq-render" "$pub" trial.tyq --bytes > "$build/instances.bin"
 done
 cmp out/old/instances.bin out/new/instances.bin
-~~~
+```
 
 # glyphometry 0.33.0 development checks
 
@@ -387,13 +387,13 @@ client using MCP SDK 1.32.2 listed 21 tools with the publication bound.
 It reproduced each CLI font byte for byte. HarfBuzz returned the
 following first-glyph advances for the text AVA TO with kerning enabled.
 
-~~~text
+```text
 ppem             AV     VA     TO
   12            630    635    574
   24            613    621    566
   54            564    572    543
   96            540    550    532
-~~~
+```
 
 The 12 ppem instance matched the starting font exactly. The all-size
 horizontal lower bounds were 112 for AV, 120 for VA and 7533283/115888
@@ -410,23 +410,23 @@ directory. The [export test](tests/cli/studio.cmake) compares the font,
 editable source, saved project and Markdown report after reopening the
 project. It also checks the embedded SHA-256 values against the files.
 
-~~~sh
+```sh
 build/glyphometry-mcp --request examples/typeface/studio.json --out trial
 hb-shape trial/font.ttf 'AVA TO İZ' --features=kern
 hb-shape trial/font.ttf 'AVA TO İZ' --features=-kern
-~~~
+```
 
 The installed macOS arm64 build produced 11 mappings plus GID 0.
 HarfBuzz returned the following first-glyph advances in design units.
 
-~~~text
+```text
 pair             AV     VA     TO
 kern disabled   700    700    604
 kern enabled    630    635    574
 
 font.ttf      343ee5da3f3813ceff39045818f07a2897ac062bea1852d9c043e2d88f2aa4bb
 source.ufoz   c04a9d91d5ec9a1b24c1dabd7038c9f9a2b3edd2dcc1b6744d586e6b3c07c848
-~~~
+```
 
 The independent norad 0.16.1 reader opened the extracted UFO 3
 directory. It found 11 glyphs and three kerning rows. U+0130 had two

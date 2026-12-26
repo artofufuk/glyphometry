@@ -267,7 +267,7 @@ fixed-point axis conversion in C++, use `normalize_f2dot14` first.
 
 Both modes scale explicit deltas before inferring missing ones.
 Rounding a completed exact outline would lose the component boundaries
-and can give a different result. The [reference tests](../VALIDATION.md)
+and can give a different result. The [reference tests](validation.md)
 exercise specific engine builds. Other engine versions, hinting, drawing
 scales and arithmetic choices can change the result.
 
@@ -447,7 +447,7 @@ For `deviation --all --json`, check the exit status and require the final
 `glyphometry.deviation-summary/1` line before consuming an inventory.
 With `--ci`, deviation returns 1 for a strict violation. Equality
 passes. Errors return 2. These reports have no standalone certificate
-verifier. See [validation](../VALIDATION.md) for independent checks.
+verifier. See [validation](validation.md) for independent checks.
 
 ## references
 

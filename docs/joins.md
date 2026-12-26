@@ -139,7 +139,7 @@ changes before applying the model. For variable TrueType outlines,
 [`VariableGlyph::partition`](variable.md) gives these cuts in normalized
 coordinates. Check each resulting cell separately. Exclusions at a
 cell corner still apply at interior knots.
-The [font inventory](../VALIDATION.md)
+The [font inventory](validation.md)
 compares a model witness with a separate FreeType instance.
 
 - Adobe, [Designing Multiple Master Typefaces](https://adobe-type-tools.github.io/font-tech-notes/pdfs/5091.Design_MM_Fonts.pdf#page=20),

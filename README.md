@@ -7,10 +7,6 @@ editable UFO 3 sources or static TrueType fonts. The C11 interface and
 command line tools use the same geometry engine. A separate verifier
 replays geometric certificates.
 
-To drive it from another program start with the [task guide](docs/mcp-guide.md),
-[stdio configuration](examples/mcp/stdio.json) and
-[machine-readable tool catalogue](docs/mcp-tools.json).
-
 - [Read fonts](docs/font-access.md) including WOFF and WOFF 2.0 and select faces in TTC and OTC collections.
   The reader supports static and variable TrueType, CFF and CFF2.
 - [Shape text](docs/shaping.md) of any script with the font's GSUB, GPOS and GDEF tables, checked against
@@ -57,16 +53,17 @@ Review the source changes and preflight the intended output format.
 returning the font or source. Use `--require-preflight` to disable
 direct exports. This leaves 20 tools for editing and checked delivery.
 
-~~~sh
+```sh
 build/glyphometry-mcp --describe
 build/glyphometry-mcp --request examples/typeface/studio.json --out trial
 build/glyphometry-mcp --require-preflight --project trial/project.json
-~~~
+```
 
-The first command prints the default workflows and schemas as JSON.
-The last starts the checked studio. Discover its active tools with
-`tools/list` or run `--require-preflight --describe` separately.
-For in-process calls, enable
+See the [MCP guide](docs/mcp-guide.md), [stdio configuration](examples/mcp/stdio.json)
+and [tool schema](docs/mcp-tools.json) for client setup. The first command
+prints the default workflows and schemas as JSON. The last starts the
+checked studio. Discover its active tools with `tools/list` or run
+`--require-preflight --describe` separately. For in-process calls, enable
 both the CLI and shared C API and link the [C11 client](examples/studio-client)
 with `glyphometry::studio`.
 
@@ -109,11 +106,11 @@ for a recipient's X25519 key. Every delivery gets a fresh HPKE context
 and an Ed25519 signature. The receipt identifies the exact font bytes
 and one encrypted file. Supply the trusted publisher address separately.
 
-~~~sh
+```sh
 cmake -S . -B build -DGLYPHOMETRY_BUILD_TYQ=ON -DGLYPHOMETRY_BUILD_TTS=ON
 cmake --build build --target glyphometry_tyq_cli glyphometry_tts_cli --parallel 2
 build/glyphometry-tts --help
-~~~
+```
 
 Requires OpenSSL 3.2 or later with HPKE. Follow the [delivery example](docs/tts.md#send-and-open)
 to create keys outside the checkout. Only the recipient needs to unlock
@@ -252,6 +249,6 @@ Use `--all` in place of the glyph ID to check the entire font. Supply
 - [Area, overlap and ink changes](docs/ink.md)
 - [Font comparisons and mark placement](docs/examples.md)
 - [Supported geometry and limits](docs/geometry.md)
-- [Experiments](docs/experiments.md) and [validation](VALIDATION.md)
+- [Experiments](docs/experiments.md) and [validation](docs/validation.md)
 - [Contributing](CONTRIBUTING.md) and [security reporting](SECURITY.md)
 - [Changes](docs/changes.md) and [MIT license](LICENSE)

@@ -73,7 +73,7 @@ both functions return zero and preserve the destination.
 ## a measured example
 
 Consider contour 0 of the Roboto capital theta, U+0398. In the
-[four-snapshot experiment](../VALIDATION.md#roboto), the corner areas
+[four-snapshot experiment](validation.md#roboto), the corner areas
 range from -81585 to -57239. On the full-width edge v = 1, the exact
 area is
 

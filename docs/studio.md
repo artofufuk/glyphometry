@@ -146,33 +146,33 @@ requests. Use the actual handle from `list_designs` in place of
 `P`, the proposal from `preview_edits` in place of `Q`, and the exact
 `manifestSha256` from `preflight_export` in place of `H`.
 
-~~~json
+```json
 {"name":"list_designs","arguments":{}}
 {"name":"read_design","arguments":{"project":"P","codepoints":[65,86,78]}}
 {"name":"space_text","arguments":{"project":"P","text":"AV","reference":"NN","minimum":36,"grid":true}}
-~~~
+```
 
 On the unmodified sample, `space_text` returns one edit. Check the
 lower bound and use that edit with the revision from `read_design`.
 Skip preview when the edit list is empty.
 
-~~~json
+```json
 {"name":"preview_edits","arguments":{"project":"P","revision":1,"edits":[{"op":"kern","left":65,"right":86,"adjustment":-160}]}}
 {"name":"review_edits","arguments":{"project":"P","revision":1,"proposal":"Q"}}
 {"name":"preflight_export","arguments":{"project":"P","revision":1,"proposal":"Q","format":"all"}}
 {"name":"proof_text","arguments":{"project":"P","text":"AV","ppem":24,"grid":true,"guides":false}}
 {"name":"proof_text","arguments":{"project":"P","proposal":"Q","text":"AV","ppem":24,"grid":true,"guides":false}}
-~~~
+```
 
 Repeat both proofs at 128 ppem. The total advance changes from 1330
 to 1240 design units. Compare the inner white space with nearby letters
 in context before applying the adjustment. The two proof calls leave
 the current design intact. To keep an approved change, send
 
-~~~json
+```json
 {"name":"commit_edits","arguments":{"project":"P","revision":1,"proposal":"Q"}}
 {"name":"export_checked","arguments":{"project":"P","revision":2,"format":"all","expectedManifestSha256":"H"}}
-~~~
+```
 
 ## edit vocabulary
 

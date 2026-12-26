@@ -99,5 +99,5 @@ build/reader_grid_roundtrip build/fonts/*-Regular.otf fixtures/historical/DejaVu
 The three [pinned CFF fonts](../experiments/variation/nominal-fonts.txt)
 and DejaVu Sans 2.36 yielded 11,763 glyphs and 27,040 contours. The
 second export matched all 370,077 stored points and the totals for
-88,952 implied nodes. The [separate curve replay](../VALIDATION.md#rounding-outlines)
+88,952 implied nodes. The [separate curve replay](validation.md#rounding-outlines)
 checks the distance to the original over each full parameter interval.

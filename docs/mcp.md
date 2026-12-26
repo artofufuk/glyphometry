@@ -1,7 +1,7 @@
 # font production and measurement
 
 A host can send original drawings to `glyphometry-mcp` and receive a
-static TrueType font, a machine-readable report and a Markdown report.
+static TrueType font, plus JSON and Markdown reports.
 The same compiler runs in process through the [C++20](../include/glyphometry/typeface.hpp)
 and [C11](../include/glyphometry/typeface.h) interfaces. The server links the same
 Boost.JSON implementation as the other command line tools.
@@ -28,7 +28,7 @@ to require a signed expiry and a separately retained minimum checkpoint.
 
 For offline discovery, run `glyphometry-mcp --describe`. The
 [checked-in JSON](mcp-tools.json) covers the unbound server. See the
-[task guide](mcp-guide.md) for tool selection, error handling and the
+[MCP guide](mcp-guide.md) for tool selection, error handling and the
 boundary between local key operations and the client.
 
 ## build and try a font

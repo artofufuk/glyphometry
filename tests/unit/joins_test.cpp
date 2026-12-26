@@ -135,7 +135,7 @@ void regularity() {
     check(d(turn.location.u.lower) * d(turn.location.u.upper) <= 0, "right angle bracket");
 }
 
-// Endpoint derivatives measured at the four Archivo corners in VALIDATION.md.
+// Endpoint derivatives measured at the four Archivo corners in docs/validation.md.
 // Common positive degree factors cancel. Embed the vectors in single joins.
 void archivo() {
     const Masters won{loop({46, -334}, {8, -56}), loop({29, -314}, {2, -20}),

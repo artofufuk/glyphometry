@@ -116,5 +116,5 @@ decides equality using rational arithmetic without a sampling step.
   [glyf](https://learn.microsoft.com/en-us/typography/opentype/spec/glyf)
   field widths, deltas and point references before encoding.
 
-See the [independent replay](../VALIDATION.md#rounding-outlines) on
+See the [independent replay](validation.md#rounding-outlines) on
 three static CFF fonts and a TrueType font.

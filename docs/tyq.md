@@ -20,10 +20,10 @@ CLI builds enable it when found. Set the option explicitly to fail
 configuration if the provider is missing, or set it to OFF for a build
 without the component.
 
-~~~sh
+```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DGLYPHOMETRY_BUILD_TYQ=ON
 cmake --build build --target glyphometry_tyq_cli glyphometry_mcp --parallel 2
-~~~
+```
 
 For an installed SDK, request `find_package(glyphometry 0.37 CONFIG
 REQUIRED COMPONENTS tyq)` and link `glyphometry::tyq`.
@@ -38,7 +38,7 @@ Use a private local directory outside the checkout for the key. Back up
 the encrypted key separately. The command prints a checksummed
 TYQ publisher address. Keep an authenticated copy of it.
 
-~~~sh
+```sh
 umask 077
 mkdir -m 700 "$HOME/tyq-keys"
 key="$HOME/tyq-keys/foundry.tyqkey"
@@ -50,7 +50,7 @@ build/glyphometry-mcp --request examples/typeface/studio.json --out trial
 "$cli" verify "$pub" trial.tyq
 "$cli" render "$pub" trial.tyq 3456 trial-54.ttf
 "$cli" check "$pub" trial.tyq 3456 trial-54.ttf
-~~~
+```
 
 Use `public KEY.tyqkey` to recover the public key with the password.
 The interactive prompt disables echo. For unattended signing, the
@@ -97,10 +97,10 @@ To sign an update, pass a verified predecessor from the same key.
 The publisher may change the drawings or the optical program. Keep
 both files for an independent history check.
 
-~~~sh
+```sh
 "$cli" publish "$key" trial/project.json revised.json next.tyq --previous trial.tyq
 "$cli" chain "$pub" trial.tyq next.tyq
-~~~
+```
 
 `chain` accepts 2 to 64 files in oldest-first order. It checks a root,
 every signature, the publisher and each link to the complete preceding
@@ -145,17 +145,17 @@ Generic font editors and operating systems consume the rendered TTF.
 Only the local operator can bind a signed publication. Start the
 server with up to four distinct publication aliases.
 
-~~~sh
+```sh
 build/glyphometry-mcp --tyq iz=trial.tyq "$pub"
-~~~
+```
 
 The extra tools are visible only when a publication was verified at
 startup. No tool can supply a key, load a path, sign or install a font.
 
-~~~json
+```json
 {"name":"list_tyq","arguments":{}}
 {"name":"render_tyq","arguments":{"publication":"iz","ppem64":3456}}
-~~~
+```
 
 Read the first and last ppem from the catalogue. Both tools report the
 publication alias, publisher, release digest and signed parent digest.
@@ -169,10 +169,10 @@ report and embedded `font/ttf` resource. The local
 
 For a signed interval [a,b] and size s, let t = (s-a)/(b-a). Define
 
-~~~text
+```text
 q(t) = c0 (1-t)^3 + 3 c1 t (1-t)^2 + 3 c2 t^2 (1-t) + c3 t^3
 k(t) = floor(q(t) + 1/2)
-~~~
+```
 
 The controls are absolute adjustments in design units. The decoder
 evaluates the rational parameter using integer arithmetic. The
@@ -186,9 +186,9 @@ For q = A t³ + B t² + C t + D and nonzero A, put E = B² - 3AC.
 If E is positive the candidate roots are (-B ± √E)/(3A). At each
 interior root the ordinate is
 
-~~~text
+```text
 (2B³ - 9ABC + 27A²D ∓ 2E√E) / (27A²).
-~~~
+```
 
 The sign of x + y√E is immediate when the terms agree. When they
 disagree, compare x² and y²E and use the sign of x. This permits
@@ -200,10 +200,10 @@ Let H be a rational lower bound on the minimum of right x minus left
 x over common contour heights of the decoded outlines. The reader
 requires the following for every listed pair.
 
-~~~text
+```text
 advance + min k > 0
 H + advance + min k >= minimumGap
-~~~
+```
 
 An unresolved common height or an insufficient lower bound rejects
 the publication. A conservative enclosure can reject a valid design.
@@ -225,7 +225,7 @@ All integers are big endian. A file is one fixed header, N records,
 one TTF payload and one signature. No padding or trailing data occurs
 between these sections.
 
-~~~text
+```text
 offset   bytes   field
      0       8   54 59 51 46 4e 54 0d 0a
      8       2   version 1
@@ -247,7 +247,7 @@ record   bytes   field
      4       4   left Unicode scalar
      8       4   right Unicode scalar
     12       8   four signed 16-bit controls
-~~~
+```
 
 Scalars below U+0020 and surrogate values are rejected. The embedded
 TTF has 11 tables in the [writer's layout](../src/font/sfnt_writer.cpp)

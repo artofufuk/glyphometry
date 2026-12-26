@@ -119,7 +119,7 @@ minimality on the requested grid.
 
 The [independent check](../experiments/variation/box_check.cpp) tests
 the sign of each boundary polynomial over the whole parameter interval
-without computing its stationary point. See the [validation results](../VALIDATION.md).
+without computing its stationary point. See the [validation results](validation.md).
 
 ## scope
 

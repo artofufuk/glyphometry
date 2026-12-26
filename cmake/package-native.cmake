@@ -44,11 +44,11 @@ if(EXISTS "${PREFIX}/include/glyphometry/studio.h")
     file(COPY "${root}/examples/studio-client/CMakeLists.txt" "${root}/examples/studio-client/main.c"
         DESTINATION "${stage}/${name}/examples/studio-client")
 endif()
-file(COPY "${root}/LICENSE" "${root}/VALIDATION.md" "${root}/SECURITY.md" "${root}/codemeta.json"
+file(COPY "${root}/LICENSE" "${root}/SECURITY.md" "${root}/codemeta.json"
     DESTINATION "${stage}/${name}")
 file(COPY "${root}/docs/ink.md" "${root}/docs/shapes.md" "${root}/docs/sweep.md"
     "${root}/docs/contact.md" "${root}/docs/area.md" "${root}/docs/joins.md"
-    "${root}/docs/variable.md" "${root}/docs/font-access.md"
+    "${root}/docs/variable.md" "${root}/docs/font-access.md" "${root}/docs/validation.md"
     "${root}/docs/grid-bounds.md" "${root}/docs/support.md" "${root}/docs/mcp.md" "${root}/docs/studio.md" "${root}/docs/tyq.md"
     "${root}/docs/tts.md" "${root}/docs/ownership.md" "${root}/docs/approval.md" "${root}/docs/mcp-guide.md" "${root}/docs/index.md" "${root}/docs/mcp-tools.json"
     "${root}/docs/anchors.md" "${root}/docs/variation-join.md" "${root}/docs/unsubdivide.md"

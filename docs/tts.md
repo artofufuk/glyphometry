@@ -26,11 +26,11 @@ to verify under the delivery publisher. Opening repeats this check.
 Use OpenSSL 3.2 or later with HPKE enabled. The build checks the
 provider API. Set both switches explicitly when encryption is required.
 
-~~~sh
+```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
   -DGLYPHOMETRY_BUILD_TYQ=ON -DGLYPHOMETRY_BUILD_TTS=ON
 cmake --build build --target glyphometry_tyq_cli glyphometry_tts_cli --parallel 2
-~~~
+```
 
 For an installed SDK, request `find_package(glyphometry 0.37 CONFIG
 REQUIRED COMPONENTS tts)` and link `glyphometry::tts`. For an optional
@@ -46,11 +46,11 @@ It uses the public [component fixture](../fixtures/components/before.ttf)
 and disposable keys. The private keys were discarded. The sample only
 exercises public verification. Never trust its address for real deliveries.
 
-~~~sh
+```sh
 sample=fixtures/tts
 build/glyphometry-tts verify "$(cat "$sample/publisher.txt")" \
   "$(cat "$sample/receipt.txt")" "$sample/parcel.tts"
-~~~
+```
 
 Expect `signatureVerified` to be true and `plaintextVerified` to be false.
 The latter is true only after a successful `open`. Reject a nonzero exit
@@ -64,7 +64,7 @@ key on its own machine. Authenticate both public addresses through an
 independent channel before using them. Use a new recipient key for each
 font if other deliveries must stay private when one key is exposed.
 
-~~~sh
+```sh
 umask 077
 work=$(mktemp -d)
 tts=build/glyphometry-tts
@@ -84,7 +84,7 @@ printf '%s\n' "$receipt"
 "$tts" open "$work/recipient.ttskey" "$publisher" "$receipt" \
   "$work/font.tts" "$work/recovered.ttf"
 cmp "$font" "$work/recovered.ttf"
-~~~
+```
 
 The demonstration leaves its files in `$work`. Use a durable private
 directory outside the repository for real keys. Back up encrypted key
@@ -110,7 +110,7 @@ address independently to avoid sending a font to an unintended key.
 All offsets are zero based. Integers are unsigned and big endian.
 The X25519 and Ed25519 fields use their native byte encodings.
 
-~~~text
+```text
 offset   bytes   value
      0       8   54 54 53 46 4e 54 0d 0a
      8       2   version 1
@@ -121,7 +121,7 @@ offset   bytes   value
     80       N   ciphertext
   80+N      16   GCM tag
   96+N      64   Ed25519 signature
-~~~
+```
 
 The file is exactly N + 160 bytes. The source is a standalone TrueType
 or OpenType outline font up to 16 MiB, or a TYQ publication up to
@@ -179,4 +179,4 @@ prove a licence or protect an endpoint running modified software.
 Private operations stay outside [MCP](mcp-guide.md). An operator may choose
 to bind a recovered font after checking its provenance and sharing
 rights. See [key custody](../SECURITY.md) and the
-[validation record](../VALIDATION.md).
+[validation record](validation.md).

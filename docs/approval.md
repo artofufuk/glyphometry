@@ -18,7 +18,7 @@ Build with OpenSSL 3 or later, `GLYPHOMETRY_BUILD_TYQ=ON` and the CLI
 enabled. The two example signatures were created with Apple CryptoKit
 using disposable keys. No password or private key is needed here.
 
-~~~sh
+```sh
 tyq=build/glyphometry-tyq
 sample=fixtures/ownership
 font=fixtures/components/before.ttf
@@ -30,7 +30,7 @@ ticket=$("$tyq" prove "store:$work/trust" "$sample/example.gma" \
   "$work/one.gmp" "$font" "$sample/example.gmow")
 "$tyq" approved "store:$work/trust" "$ticket" "$work/one.gmp" \
   "$font" "$sample/example.gmow"
-~~~
+```
 
 Expect `signatureVerified` and `approvalVerified` to be true. The
 public example tests interoperability. Never use its addresses as trust
@@ -46,7 +46,7 @@ The approval operator must independently confirm the publisher address,
 owner, source digest, copy ID and order before including the copy.
 Blindly approving every submission defeats the second control.
 
-~~~sh
+```sh
 umask 077
 work=$(mktemp -d)
 tyq=build/glyphometry-tyq
@@ -59,7 +59,7 @@ authority=$("$tyq" authority-keygen "$work/authority.gmakey")
 "$tyq" owner "$pub" "$work/one.ttf"
 "$tyq" approve "$work/authority.gmakey" "$pub" "$work/list.gma" \
   --font "$work/one.ttf"
-~~~
+```
 
 Repeat `--font` for more copies. For fonts that must stay byte-exact
 use `attest` and `--detached FONT RECORD.gmow`. An existing DSIG can
@@ -75,12 +75,12 @@ and `gak1` approval addresses and confirms the intended initial list
 through a separate trusted channel. The following exercise uses the
 values from the same local session.
 
-~~~sh
+```sh
 "$tyq" start-approval "$pub" "$authority" "$work/list.gma" "$work/trust"
 current="store:$work/trust"
 ticket=$("$tyq" prove "$current" "$work/list.gma" "$work/one.gmp" "$work/one.ttf")
 "$tyq" approved "$current" "$ticket" "$work/one.gmp" "$work/one.ttf"
-~~~
+```
 
 Keep the expected ticket with the order in a trusted register. A ticket
 supplied by the party presenting the font cannot select the intended
@@ -100,7 +100,7 @@ With [TTS](tts.md) enabled, the recipient generates a separate private
 key and gives the publisher its authenticated public address. In this
 local exercise the same machine plays both roles.
 
-~~~sh
+```sh
 tts=build/glyphometry-tts
 recipient=$("$tts" keygen "$work/recipient.ttskey")
 receipt=$("$tts" seal-approved "$work/publisher.tyqkey" "$recipient" \
@@ -108,7 +108,7 @@ receipt=$("$tts" seal-approved "$work/publisher.tyqkey" "$recipient" \
 "$tts" open-approved "$work/recipient.ttskey" "$current" "$ticket" \
   "$work/one.gmp" "$receipt" "$work/one.tts" "$work/received.ttf"
 cmp "$work/one.ttf" "$work/received.ttf"
-~~~
+```
 
 For a detached claim append the record path to both commands. The
 approval proof selects a copy. The independent TTS receipt selects an
@@ -124,9 +124,9 @@ For a review without font delivery, keep all files and the server on
 the operator's machine. The [fixed preview](ownership.md#fixed-preview)
 accepts a dual approval at startup.
 
-~~~sh
+```sh
 "$mcp" --approved-preview "$work/one.ttf" "$current" "$ticket" "$work/one.gmp" "İZ AVA"
-~~~
+```
 
 Only `font_owner` and `preview_owner` are available. Each call checks
 expiry and rechecks the local store when one was selected. A changed
@@ -139,14 +139,14 @@ their recipients.
 Each successor is a complete replacement list. Include every retained
 copy and omit withdrawn ones. Use `--empty` explicitly to withdraw all.
 
-~~~sh
+```sh
 "$tyq" approve "$work/authority.gmakey" "$pub" "$work/next.gma" \
   --previous "$current" --empty
 "$tyq" update-approval "$work/trust" "$work/next.gma"
 "$tyq" approval-head "$work/trust"
 # This call must now fail.
 "$tyq" approved "$current" "$ticket" "$work/one.gmp" "$work/one.ttf"
-~~~
+```
 
 Each update checks the signature, keys, complete set, next edition and
 previous header digest. It creates a new numbered header exclusively.
@@ -180,11 +180,11 @@ approval stops proof issuance, approved delivery and preview. The
 archive example above intentionally has no expiry and cannot be used
 in guarded mode. The clock must be trustworthy.
 
-~~~sh
+```sh
 minimum=$(cat /trusted/register/latest.gmac)
 current="guard:$minimum:$work/trust"
 "$tyq" approved "$current" "$ticket" "$work/one.gmp" "$work/one.ttf"
-~~~
+```
 
 This example assumes a currently approved copy. The entire local chain
 must contain that exact signed header at the expected edition. A shorter
@@ -205,10 +205,10 @@ All integers below are unsigned big-endian. `H` is SHA-256 with raw
 the embedded 240-byte GMOW record or the exact detached record.
 The mode byte is 01 for embedded and 02 for detached.
 
-~~~text
+```text
 leaf = H(00 || 47 4d 4f 57 00 01 || mode || H(font) || H(record))
 node = H(01 || left || right)
-~~~
+```
 
 Sort the leaf digests lexicographically and reject duplicates. Split
 each subtree at the largest power of two strictly below its size.
@@ -218,7 +218,7 @@ byte string. This follows the binary tree construction in
 Each edition signs a new set. This is a local policy with chained
 checkpoints. It provides no external log or independent timestamp.
 
-~~~text
+```text
 offset  bytes  field
      0      8  47 4d 41 4c 00 01 00 00
      8     32  GMOW publisher public key
@@ -229,7 +229,7 @@ offset  bytes  field
     92     32  H(previous signed header) or zeros for edition one
    124     32  Merkle root
    156     64  approval key Ed25519 signature of bytes [0,156)
-~~~
+```
 
 A `.gma` file appends the sorted 32-byte leaves to the 220-byte signed
 header. A `.gmp` file appends the zero-based four-byte leaf index and
@@ -238,10 +238,10 @@ directions and path length from count and index. It rejects extra or
 missing bytes. Proof size is 224 to 736 bytes. A `.gmah` file contains
 one complete signed header.
 
-~~~text
+```text
 checkpoint = gma1@PUBLISHER@AUTHORITY@EDITION@hex(H(signed header))
 ticket     = gmc1@hex(leaf)
-~~~
+```
 
 Hex is lowercase and the decimal edition has no leading zeros.
 The local approval key format uses the [TYQ key protection](tyq.md)

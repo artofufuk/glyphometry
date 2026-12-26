@@ -1,19 +1,17 @@
 # documentation
 
-C++20 font geometry and production library with C11 bindings, exact outline measurements, variable font analysis, a local MCP server and verifiable font delivery.
-
-Use the task guide and the JSON catalogue to plan a job. Inspect the running server's profile and tools before calling them. Signed publications add tools. Checked exports and limited reviews restrict the available tools.
+Reference documentation for glyphometry: C++20 geometry library, C11 bindings, variable font analysis, local MCP server and signed font delivery.
 
 ## MCP server
 
-- [Build and test](../CONTRIBUTING.md) gives the native build, checks and key handling rules.
-- [Software metadata](../codemeta.json) identifies the project, version, license and dependencies.
-- [Task guide](mcp-guide.md) covers operation selection, prerequisites and result handling.
-- [Checked stdio configuration](../examples/mcp/stdio.json) starts the editor with --require-preflight when glyphometry-mcp is on PATH.
-- [MCP schemas](mcp-tools.json) lists the unbound tools, parameters, prompts and protocol versions.
-- [MCP transport](mcp.md) covers stdio, reference fonts and local requests.
-- [Font studio](studio.md) describes revisions, proposals, kerning, preflight_export and export_checked for UFO, JSON and TrueType files.
-- [Example project](../examples/typeface/studio.json) is a runnable run_recipe request.
+- [Build and test](../CONTRIBUTING.md) covers native builds, tests and key handling.
+- [Software metadata](../codemeta.json) lists the project version, license and dependencies.
+- [MCP guide](mcp-guide.md) covers server profiles, workflows and error handling.
+- [Stdio configuration](../examples/mcp/stdio.json) starts `glyphometry-mcp` with `--require-preflight`.
+- [Tool schemas](mcp-tools.json) lists the default tools, parameters, prompts and protocol versions.
+- [MCP transport](mcp.md) covers stdio framing, reference fonts and batch requests.
+- [Font studio](studio.md) describes revisions, proposals, kerning, `preflight_export` and `export_checked` for UFO, JSON and TrueType files.
+- [Example project](../examples/typeface/studio.json) is a runnable `run_recipe` request.
 
 ## geometry and integration
 
@@ -33,4 +31,4 @@ Use the task guide and the JSON catalogue to plan a job. Inspect the running ser
 - [TYQ](tyq.md) specifies signed optical spacing and release history.
 - [TTS](tts.md) specifies encrypted single-recipient font deliveries and receipt checks.
 - [Security](../SECURITY.md) describes key custody and private reporting.
-- [Validation](../VALIDATION.md) records tests, benchmark scope and limitations.
+- [Validation](validation.md) records tests, benchmark scope and limitations.

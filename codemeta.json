@@ -17,11 +17,7 @@
     "OpenSSL >= 3.0 for TYQ", "OpenSSL >= 3.2 with HPKE for TTS"
   ],
   "keywords": [
-    "font geometry", "typography", "Bézier curves", "OpenType", "TrueType",
-    "WOFF2", "text shaping", "GSUB", "GPOS", "GDEF",
-    "variable fonts", "kerning", "font verification", "Model Context Protocol",
-    "MCP server", "encrypted font delivery", "font ownership signatures", "font proofing",
-    "Merkle inclusion proofs", "dual approval", "UFO 3", "C11",
-    "font engineering", "Ed25519", "HPKE", "font editor", "glyph analysis"
+    "font geometry", "typography", "OpenType", "TrueType",
+    "WOFF2", "text shaping", "variable fonts", "UFO 3", "MCP"
   ]
 }
