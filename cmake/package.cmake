@@ -14,7 +14,7 @@ if(EXISTS "${stage}")
     message(FATAL_ERROR "Staging path already exists")
 endif()
 file(MAKE_DIRECTORY "${stage}/${name}")
-foreach(item .github .gitignore codemeta.json CMakeLists.txt CMakePresets.json LICENSE README.md CONTRIBUTING.md SECURITY.md
+foreach(item .github .gitignore codemeta.json CITATION.cff CMakeLists.txt CMakePresets.json LICENSE NOTICE README.md CONTRIBUTING.md SECURITY.md
         apps cmake docs evidence examples experiments fixtures include notices profiles src tests verifier)
     file(COPY "${root}/${item}" DESTINATION "${stage}/${name}"
         PATTERN ".DS_Store" EXCLUDE PATTERN "._*" EXCLUDE PATTERN "*.tyqkey" EXCLUDE PATTERN "*.ttskey" EXCLUDE PATTERN "*.gmakey" EXCLUDE)

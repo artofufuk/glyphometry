@@ -251,4 +251,4 @@ Use `--all` in place of the glyph ID to check the entire font. Supply
 - [Supported geometry and limits](docs/geometry.md)
 - [Experiments](docs/experiments.md) and [validation](docs/validation.md)
 - [Contributing](CONTRIBUTING.md) and [security reporting](SECURITY.md)
-- [Changes](docs/changes.md) and [MIT license](LICENSE)
+- [Changes](docs/changes.md), [Apache-2.0 license](LICENSE) and [attribution notice](NOTICE)

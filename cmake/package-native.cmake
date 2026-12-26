@@ -44,7 +44,7 @@ if(EXISTS "${PREFIX}/include/glyphometry/studio.h")
     file(COPY "${root}/examples/studio-client/CMakeLists.txt" "${root}/examples/studio-client/main.c"
         DESTINATION "${stage}/${name}/examples/studio-client")
 endif()
-file(COPY "${root}/LICENSE" "${root}/SECURITY.md" "${root}/codemeta.json"
+file(COPY "${root}/LICENSE" "${root}/NOTICE" "${root}/CITATION.cff" "${root}/SECURITY.md" "${root}/codemeta.json"
     DESTINATION "${stage}/${name}")
 file(COPY "${root}/docs/ink.md" "${root}/docs/shapes.md" "${root}/docs/sweep.md"
     "${root}/docs/contact.md" "${root}/docs/area.md" "${root}/docs/joins.md"
