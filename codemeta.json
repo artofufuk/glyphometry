@@ -4,7 +4,7 @@
   "name": "glyphometry",
   "description": "C++20 font geometry library and local MCP server for glyph analysis, variable fonts, kerning and TrueType design. Verify signed font copies and encrypt deliveries for individual recipients.",
   "applicationCategory": "DeveloperApplication",
-  "softwareHelp": "https://github.com/artofufuk/glyphometry/blob/main/docs/agents.md",
+  "softwareHelp": "https://github.com/artofufuk/glyphometry/blob/main/docs/mcp-guide.md",
   "version": "0.37.0",
   "developmentStatus": "development",
   "codeRepository": "https://github.com/artofufuk/glyphometry",

@@ -55,7 +55,9 @@ Their clusters name the first character they came from; the characters of a
 grapheme always share one.
 
 A font with Apple's `morx` table gets its glyphs from there and not from GSUB,
-as on macOS, except down the page. Ligatures, small capitals, stylistic sets
+as on macOS, except down the page. Its `kerx` table, with the anchors of
+`ankr`, then places them: pairs, single glyphs of a context, movement across
+the line and marks. Ligatures, small capitals, stylistic sets
 and other features that both kinds of fonts have keep their OpenType tags.
 
 A font without GPOS gets its kerning from the `kern` table, and its marks are
@@ -94,7 +96,8 @@ Text can also run down the page, with vertical advances and origins.
 
 Not done: joining forms for Arabic fonts without GSUB, the stretching of the
 Syriac abbreviation mark (`stch`), the private characters of old Thai fonts,
-and the tables `kerx` and `trak` of some of Apple's fonts.
+the tracking of Apple's `trak` table, and marks that `kerx` attaches by points
+of the outlines.
 
 ## robustness
 

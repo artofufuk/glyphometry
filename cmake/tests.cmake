@@ -453,8 +453,8 @@ endif()
 if(TARGET glyphometry_mcp)
     add_test(NAME mcp_describe COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:glyphometry_mcp>"
         "-DVERSION=${PROJECT_VERSION}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/describe.cmake")
-    add_test(NAME agent_docs COMMAND "${CMAKE_COMMAND}" "-DROOT=${CMAKE_CURRENT_SOURCE_DIR}"
-        "-DVERSION=${PROJECT_VERSION}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/agent_docs.cmake")
+    add_test(NAME docs COMMAND "${CMAKE_COMMAND}" "-DROOT=${CMAKE_CURRENT_SOURCE_DIR}"
+        "-DVERSION=${PROJECT_VERSION}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/docs.cmake")
 endif()
 if(TARGET glyphometry_tts)
     glyphometry_cpp_test(tts tts_test tests/unit/tts_test.cpp glyphometry_tts OpenSSL::Crypto)

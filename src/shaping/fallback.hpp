@@ -19,6 +19,10 @@ class KernTable {
     explicit KernTable(std::span<const std::uint8_t> bytes);
 
     bool empty() const { return subtables_.empty(); }
+    // A table that also moves glyphs across the line, or by state machines,
+    // is one of Apple's that places marks by itself.
+    bool places_across() const { return places_across_; }
+    bool has_machine() const { return has_machine_; }
     // Changes glyphs whose mask has a bit of `feature`.
     void apply(GlyphRun &run, Mask feature, Direction direction, std::vector<Position> &positions) const;
 
@@ -30,6 +34,7 @@ class KernTable {
         bool horizontal, cross_stream;
     };
     std::vector<Subtable> subtables_;
+    bool places_across_ = false, has_machine_ = false;
 
     static std::int32_t pair(const Subtable &subtable, GlyphId first, GlyphId second);
 };

@@ -43,6 +43,8 @@ class ShapePlan {
     ShapePlan(const Shaper &shaper, const ShapeOptions &options, Tag script, Direction direction, bool has_text);
 
     const ScriptShaper &script_shaper() const { return *script_shaper_; }
+    // How the script treats marks, also where Apple's tables do the rest.
+    const ScriptShaper &mark_rules() const { return *mark_rules_; }
     Tag script() const { return script_; }
     Direction direction() const { return direction_; }
 
@@ -85,7 +87,7 @@ class ShapePlan {
     const ShapeOptions &options_;
     Tag script_;
     Direction direction_;
-    const ScriptShaper *script_shaper_;
+    const ScriptShaper *script_shaper_, *mark_rules_;
     const LayoutTable *tables_[2];
     const LayoutTable::Language *languages_[2]{};
     std::string chosen_scripts_[2];

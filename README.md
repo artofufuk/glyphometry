@@ -7,7 +7,7 @@ editable UFO 3 sources or static TrueType fonts. The C11 interface and
 command line tools use the same geometry engine. A separate verifier
 replays geometric certificates.
 
-For agent integrations start with the [task guide](docs/agents.md),
+To drive it from another program start with the [task guide](docs/mcp-guide.md),
 [stdio configuration](examples/mcp/stdio.json) and
 [machine-readable tool catalogue](docs/mcp-tools.json).
 
@@ -47,10 +47,10 @@ Request the `verifier` component and link `glyphometry::verifier` for
 independent replay. Set `GLYPHOMETRY_BUILD_SHARED_C_API=ON` to build the
 shared C11 library.
 
-## edit with a local agent
+## edit through the local server
 
 The [studio](docs/studio.md) exposes 23 MCP tools and three review prompts.
-An agent can inspect stems and counters, stage node edits, attach marks,
+A client can inspect stems and counters, stage node edits, attach marks,
 fit pair spacing, remap characters and compare proofs before committing.
 Review the source changes and preflight the intended output format.
 `export_checked` verifies the project, revision and file digests before

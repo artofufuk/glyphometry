@@ -30,6 +30,7 @@ ShapePlan::ShapePlan(const Shaper &shaper, const ShapeOptions &options, Tag scri
     choose_language(0);
     choose_language(1);
     script_shaper_ = has_text ? &layout::script_shaper(script, direction, chosen_scripts_[0]) : &default_shaper();
+    mark_rules_ = script_shaper_;
     if (shaper.uses_morx(direction)) {
         tables_[0] = nullptr;
         // Apple's tables do all that a script needs.

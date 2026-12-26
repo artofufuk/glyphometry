@@ -170,7 +170,7 @@ disabled. Five installed client configurations exercised the SDK.
 
 ~~~sh
 ctest --test-dir build --output-on-failure \
-  -R '^(approval|approval_cli|ownership|ownership_vector|tts|tts_cli|tts_vector|tyq|tyq_crypto|tyq_cli|mcp_transport|mcp_describe|design_workflow|agent_docs)$'
+  -R '^(approval|approval_cli|ownership|ownership_vector|tts|tts_cli|tts_vector|tyq|tyq_crypto|tyq_cli|mcp_transport|mcp_describe|design_workflow|docs)$'
 ~~~
 
 The [approval tests](tests/unit/approval_test.cpp) check all proof
@@ -204,7 +204,7 @@ with leak detection disabled.
 
 ~~~sh
 ctest --test-dir build --output-on-failure \
-  -R '^(ownership|ownership_vector|tts|tts_cli|tts_vector|tyq|tyq_crypto|tyq_cli|mcp_transport|mcp_describe|design_workflow|agent_docs)$'
+  -R '^(ownership|ownership_vector|tts|tts_cli|tts_vector|tyq|tyq_crypto|tyq_cli|mcp_transport|mcp_describe|design_workflow|docs)$'
 ~~~
 
 The [ownership test](tests/unit/ownership_test.cpp) changes one bit
@@ -246,7 +246,7 @@ with leak detection disabled. Run the focused selection with
 
 ~~~sh
 ctest --test-dir build --output-on-failure \
-  -R '^(tts|tts_cli|tts_vector|tyq|tyq_crypto|tyq_cli|mcp_describe|agent_docs)$'
+  -R '^(tts|tts_cli|tts_vector|tyq|tyq_crypto|tyq_cli|mcp_describe|docs)$'
 ~~~
 
 The [delivery tests](tests/unit/tts_test.cpp) seal the same design twice

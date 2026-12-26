@@ -2,6 +2,12 @@ changes
 
 0.37.0 (unreleased)
 
+- place glyphs with Apple's `kerx` and `ankr` tables in `Shaper`: pairs and
+  classes, kerning in a context, movement across the line and marks on
+  anchors. A script keeps its rules for marks in a font with `morx`. Random
+  texts in 151 fonts of macOS give the glyphs and positions of HarfBuzz in
+  142 of them. The others differ in a few unusual sequences, in the tracking of
+  a `trak` table, and in the direction of Old Hungarian.
 - read the colors of fonts with `ColorFont`: palettes, COLR layers and paints
   at any location of a variable font, pictures of CBDT and sbix, and SVG
   documents. `glyphometry-color` writes a glyph as SVG. The colored
@@ -127,7 +133,7 @@ changes
 - add [TTS v1](tts.md) for signed, encrypted delivery of one font to
   one recipient. require a separate trusted publisher and pin the
   source and envelope digests. keep the TYQ wire format unchanged.
-- expose the local MCP catalogue with [--describe](agents.md), including
+- expose the local MCP catalogue with [--describe](mcp-guide.md), including
   the tools enabled by verified TYQ bindings. check the unbound schemas
   against the executable.
 - add an optional installed C++20 delivery component and check both

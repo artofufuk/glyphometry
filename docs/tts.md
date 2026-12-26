@@ -96,7 +96,7 @@ On POSIX systems the initial mode is at most 0600.
 Choose independent, long random passphrases. Prompts suppress echo.
 For automation the trailing option `--password-stdin` reads a single
 line from redirected input. Use a protected pipe. Never place credentials
-in arguments, environment variables, project files or agent messages.
+in arguments, environment variables, project files or client messages.
 
 For repeat deliveries, keep the expected receipt in an authenticated
 order record. Treat a receipt from the same channel as the file as
@@ -176,7 +176,7 @@ not revoke an old one. Track consumed receipts in the application for
 single-use workflows. The format cannot prevent copying after opening,
 prove a licence or protect an endpoint running modified software.
 
-Private operations stay outside [MCP](agents.md). An operator may choose
+Private operations stay outside [MCP](mcp-guide.md). An operator may choose
 to bind a recovered font after checking its provenance and sharing
 rights. See [key custody](../SECURITY.md) and the
 [validation record](../VALIDATION.md).

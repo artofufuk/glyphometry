@@ -29,6 +29,14 @@ installed C-only host and a module built with `BUILD_PLUGIN_HOST=OFF`.
 Keep the published prefix of a versioned table intact. Check cancellation,
 a stale document revision and ownership of results after module unload.
 
+After a change to the version, prompts, limits or tools of the MCP server,
+write `docs/mcp-tools.json` again with `build/glyphometry-mcp --describe` and
+keep the version in `codemeta.json` current. The `mcp_describe` and `docs`
+tests check both, and the links of the [documentation](docs/index.md).
+
+Keep signing keys, recipient keys, passphrases and fonts of customers outside
+of the checkout. See [security](SECURITY.md).
+
 ## find the code
 
 - `include/glyphometry/` holds the public C++ and C headers. Everything in a
