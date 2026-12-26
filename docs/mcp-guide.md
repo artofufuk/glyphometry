@@ -1,4 +1,4 @@
-# agent integration
+# working with the MCP server
 
 Use the C++20 or C11 library for in-process geometry. Use
 `glyphometry-mcp` for a local font workflow with typed inputs,

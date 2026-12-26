@@ -11,7 +11,7 @@ proof images and UFO output, see the [studio workflow](studio.md).
 Use the [checked configuration](../examples/mcp/stdio.json) for
 revision-bound file export. `--require-preflight` accepts reference
 fonts and projects. It cannot be combined with TYQ or limited review.
-Check the [active profile](agents.md#select-a-profile) before choosing
+Check the [active profile](mcp-guide.md#select-a-profile) before choosing
 a workflow.
 
 With a [verified TYQ publication](tyq.md#mcp) at startup, two more
@@ -28,8 +28,8 @@ to require a signed expiry and a separately retained minimum checkpoint.
 
 For offline discovery, run `glyphometry-mcp --describe`. The
 [checked-in JSON](mcp-tools.json) covers the unbound server. See the
-[task guide](agents.md) for tool selection, error handling and the
-boundary between local key operations and the agent.
+[task guide](mcp-guide.md) for tool selection, error handling and the
+boundary between local key operations and the client.
 
 ## build and try a font
 

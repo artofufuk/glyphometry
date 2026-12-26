@@ -1,4 +1,4 @@
-# editing fonts with a local agent
+# editing fonts through the local server
 
 The same C++20 engine drives an MCP server, a single-request command
 and an optional [C11 host library](../include/glyphometry/studio.h).
@@ -46,7 +46,7 @@ writer emits each closed start once and places closing off-curves at
 the end of the contour. Keep `project.json` to reopen in glyphometry.
 The server does not import arbitrary UFO archives.
 
-## working with an agent
+## working with a client
 
 The server advertises three optional [MCP prompts](https://modelcontextprotocol.io/specification/2026-07-28/server/prompts).
 Use `review_typeface`, `space_a_word` or `derive_accent` for a guided
